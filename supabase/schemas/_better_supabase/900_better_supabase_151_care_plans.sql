@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:efefdf9a1e9f8d3da35d0ff03e8210021109fc4d382ff4383ae4bb911864af33
+-- @bsb-hash sha256:ae9bc71bb7c5d6f2f80cecdf927179b5611b4dc6964e85e0e572e9d3ce533a12
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2207,7 +2207,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."care_plans" as restr
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."care_plans"."subject_type", "better_supabase"."care_plans"."subject_id"::text, 'read'), false))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('care_plans.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."care_plans" as restrictive
   for insert to public

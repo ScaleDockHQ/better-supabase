@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:b92857e640681327b43df4d5eeacef30ced5ef4b83dcadaf109fb39f793e6657
+-- @bsb-hash sha256:190e378951277c925f305d58681611cd76f195691daf3fd6abed6ed82d327647
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1996,6 +1996,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -2020,7 +2024,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5e760e3c79eacde24168f184ad238ce54eba065c45ee863a7b46737aacda1140
+-- @bsb-hash sha256:5b0f8fc6d78df047120e226b1778e916320a6c462a76443c67a9ef45a22d9449
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4190,6 +4194,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -4219,7 +4227,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:357ede71527762c76def5ba9012e42cb6388e82a64726970753105dcef9125f3
+-- @bsb-hash sha256:d643fcf6294d5c12f983690f0cc57d60f50ac30217cfc9a4fc1541f91bd3c59c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6219,6 +6227,10 @@ create policy bsb_tenant_scope_delete on "app_private"."contract_coverages" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "contract_coverages_tenant_idx" on "app_private"."contract_coverages" ("tenant_id");
+
 create trigger bsb_updated_at before update on "app_private"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -6243,7 +6255,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bcb435c34dbad2382bfebaef481df4ef5b508cd1819d94d179c22843d9bf5946
+-- @bsb-hash sha256:bf474cf1bc736bc95bf8656db8604ec3ffab1f0d8678e7a5ec933d3f90a329da
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8238,6 +8250,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -8475,7 +8491,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:6a505fda6c663260fb963e4bfe4ac654ac4eb8a3e35c0730006f1ae76bcfcdf8
+-- @bsb-hash sha256:cf2acc7556e4c109f8f30e874f432378123194477bbd03133c310b72aa83e10c
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10405,6 +10421,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index if not exists "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("tenant_id");
+
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -10429,7 +10449,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:902717770dcf6f3da131e32c28ab6218dff6676d36aa8dcd81f7559deb0eec7d
+-- @bsb-hash sha256:5bb3a6a5ab3f085ed75fc0085d11a64ba4d12c02c6507ebe49c437ffb26f2d1f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12423,6 +12443,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" 
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "contract_coverages_tenant_idx" on "better_supabase"."contract_coverages" ("org_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."contracts"
   for each row

@@ -4,50 +4,9 @@ import type { SnapshotSource } from "./snapshot.ts";
 
 import { stdinDatabaseUrl } from "../config.ts";
 import { CliError } from "../core/errors.ts";
+import { DB_URL_STDIN_ARG, SOURCE_ARGS, STACK_ARG } from "./shared-args.ts";
 
-/**
- * The connection string from stdin, for commands that connect but read no
- * schema.
- */
-export const DB_URL_STDIN_ARG = {
-  "db-url-stdin": {
-    type: "boolean",
-    description:
-      "Read the connection string from stdin instead of the config, $DATABASE_URL or $SUPABASE_DB_URL",
-  },
-} as const;
-
-/** The named local stack, for commands that connect to one. */
-export const STACK_ARG = {
-  stack: {
-    type: "string",
-    description:
-      "Use the stack in supabase/stacks/<name>/config.toml (default $BETTER_SUPABASE_STACK) instead of the default local stack",
-    valueHint: "name",
-  },
-} as const;
-
-/**
- * Where to read the schema from, shared by gen, introspect, doctor, adopt and
- * apply.
- */
-export const SOURCE_ARGS = {
-  snapshot: {
-    type: "string",
-    description: "Read a saved snapshot instead of the database",
-    valueHint: "file",
-  },
-  "db-url-stdin": {
-    type: "boolean",
-    description:
-      "Read the connection string from stdin instead of the config, $DATABASE_URL or $SUPABASE_DB_URL",
-  },
-  "project-ref": {
-    type: "string",
-    description: "Read a hosted project through the Management API",
-    valueHint: "ref",
-  },
-} as const;
+export { DB_URL_STDIN_ARG, SOURCE_ARGS, STACK_ARG };
 
 /** The source flags `args` sets, as typed on the command line. */
 export function sourceFlags(args: CliOptions<typeof SOURCE_ARGS>): string[] {

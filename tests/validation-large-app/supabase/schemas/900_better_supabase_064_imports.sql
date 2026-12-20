@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:8def00d0e1ee0f8548c70b5b49ba63cc7b74b70689af72b4c7e28eb3c8675389
+-- @bsb-hash sha256:67d625b76706026038045725de3ec70ff8715e04b3d8e0bad2088b4d256d4977
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,6 +47,7 @@ create table "better_supabase"."import_records" (
   constraint "import_records_key" unique ("tenant_id", "source", "scope", "entity", "external_key", "role")
 );
 create index "import_records_subject_idx" on "better_supabase"."import_records" ("tenant_id", "subject_type", "subject_id");
+create index "import_records_export_hashes_idx" on "better_supabase"."import_records" ("tenant_id", "source", "role", "entity", "scope", "external_key");
 alter table "better_supabase"."import_records" enable row level security;
 revoke all on "better_supabase"."import_records" from public, anon, authenticated;
 grant select on "better_supabase"."import_records" to authenticated;
@@ -85,6 +86,7 @@ alter table "better_supabase"."import_chunks" enable row level security;
 revoke all on "better_supabase"."import_chunks" from public, anon, authenticated;
 grant all on "better_supabase"."import_chunks" to service_role;
 create index "import_chunks_tenant_idx" on "better_supabase"."import_chunks" ("tenant_id");
+create index "import_chunks_open_idx" on "better_supabase"."import_chunks" ("run_id", "entity") where "status" <> 'done';
 
 
 create table "better_supabase".import_run_issues (
@@ -101,6 +103,8 @@ create table "better_supabase".import_run_issues (
   "resolved_at" timestamptz,
   constraint bsb_import_run_issues_kind check ("kind" in ('conflict', 'error', 'warning'))
 );
+create index import_run_issues_tenant_idx
+  on "better_supabase".import_run_issues ("tenant_id");
 create index import_run_issues_open_idx
   on "better_supabase".import_run_issues ("tenant_id", "source", "entity", "key")
   where "resolved_at" is null;
@@ -190,8 +194,7 @@ as $$
 $$;
 revoke execute on function "better_supabase"."start_import"(uuid, text, jsonb) from public, anon;
 grant execute on function "better_supabase"."start_import"(uuid, text, jsonb) to authenticated, service_role;
-
-create or replace function "better_supabase"."get_import_run"(id uuid)
+create or replace function "better_supabase"."get_import_run"(id uuid, include_details boolean default true)
 returns jsonb
 language plpgsql
 security definer
@@ -212,7 +215,8 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_run."tenant_id", 'imports.manage'), false)) then
     raise exception 'not allowed to read this import' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+  if coalesce(get_import_run.include_details, true) then
+    return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', v_run."errors", 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
     select jsonb_build_object(
       'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
       'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
@@ -231,10 +235,30 @@ begin
     from "better_supabase"."import_chunks" k
     where k."run_id" = v_run."id"
   ));
+  end if;
+  return jsonb_build_object('id', v_run."id", 'organizationId', v_run."tenant_id", 'source', v_run."source", 'status', v_run."status", 'outcome', v_run."outcome", 'plan', v_run."plan", 'mapping', v_run."mapping", 'counts', v_run."counts", 'errors', '[]'::jsonb, 'dryRun', v_run."dry_run", 'full', v_run."full", 'inputChecksum', v_run."input_checksum", 'correlationId', v_run."correlation_id", 'mapperVersion', v_run."mapper_version", 'scopeAliases', v_run."scope_aliases", 'leaseUntil', v_run."lease_expires_at", 'heartbeatAt', v_run."heartbeat_at", 'stagingClosedAt', v_run."staging_closed_at", 'createdBy', v_run."created_by", 'createdAt', v_run."created_at", 'startedAt', v_run."started_at", 'finishedAt', v_run."finished_at", 'issues', (
+    select jsonb_build_object(
+      'conflict', count(*) filter (where i."kind" = 'conflict' and i."resolved_at" is null),
+      'error', count(*) filter (where i."kind" = 'error' and i."resolved_at" is null),
+      'warning', count(*) filter (where i."kind" = 'warning' and i."resolved_at" is null)
+    )
+    from "better_supabase".import_run_issues i
+    where i."run_id" = v_run."id"
+  ), 'chunks', (
+    select jsonb_build_object(
+      'pending', count(*) filter (where k."status" = 'pending'),
+      'claimed', count(*) filter (where k."status" = 'claimed'),
+      'done', count(*) filter (where k."status" = 'done'),
+      'failed', count(*) filter (where k."status" = 'failed'),
+      'bytes', 0
+    )
+    from "better_supabase"."import_chunks" k
+    where k."run_id" = v_run."id"
+  ));
 end;
 $$;
-revoke execute on function "better_supabase"."get_import_run"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_import_run"(uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."get_import_run"(uuid, boolean) from public, anon;
+grant execute on function "better_supabase"."get_import_run"(uuid, boolean) to authenticated, service_role;
 
 -- Newest first. filters is { source, status (each a value or a list), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }
@@ -1048,8 +1072,10 @@ declare
   v_issue text;
   v_message text;
   v_hint text;
+  v_isolate boolean := false;
+  v_clear_keys text[] := '{}';
   v_known jsonb;
-  v_seen text[] := '{}';
+  v_seen jsonb := '{}'::jsonb;
   v_slot text;
 begin
   select * into v_run from "large_app"."import_runs" r where r."id" = v_run_id;
@@ -1071,27 +1097,42 @@ begin
       )
   ), '{}'::jsonb);
 
-  for v_item in
-    select e.value from jsonb_array_elements(v_items) e
-    order by e.value #>> '{data,orderBy}', e.value #>> '{data,readAt}', e.value ->> 'key'
+  -- Happy path runs the whole batch inside one subtransaction to avoid
+  -- exceeding Postgres's 64-entry subtransaction cache; any failure rolls
+  -- back and replays row-by-row with per-item isolation.
   loop
-    v_issue := null;
-    v_key := v_item ->> 'key';
-    v_scope := coalesce(v_item ->> 'scope', '');
-    v_data := v_item -> 'data';
-
-    if v_key is null or v_key = '' or jsonb_typeof(v_data) is distinct from 'object' then
-      v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', 'IMPORT_ITEM_INVALID', 'message', 'an item needs a key and a data object'));
-      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, coalesce(v_key, ''), 'error', 'IMPORT_ITEM_INVALID', 'an item needs a key and a data object');
-      continue;
-    end if;
-
-    
-
+    v_diff := '[]'::jsonb;
+    v_inserted := 0;
+    v_updated := 0;
+    v_unchanged := 0;
+    v_conflicted := 0;
+    v_conflict_keys := '[]'::jsonb;
+    v_errors := '[]'::jsonb;
+    v_warnings := '[]'::jsonb;
+    v_clear_keys := '{}';
+    v_seen := '{}'::jsonb;
     begin
+      for v_item in
+        select e.value from jsonb_array_elements(v_items) e
+        order by e.value #>> '{data,orderBy}', e.value #>> '{data,readAt}', e.value ->> 'key'
+      loop
+        v_issue := null;
+        v_key := v_item ->> 'key';
+        v_scope := coalesce(v_item ->> 'scope', '');
+        v_data := v_item -> 'data';
+
+        if v_key is null or v_key = '' or jsonb_typeof(v_data) is distinct from 'object' then
+          v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', 'IMPORT_ITEM_INVALID', 'message', 'an item needs a key and a data object'));
+          perform "better_supabase"."import_note_issue"(v_run_id, v_entity, coalesce(v_key, ''), 'error', 'IMPORT_ITEM_INVALID', 'an item needs a key and a data object');
+          continue;
+        end if;
+
+        
+
+        if not v_isolate then
       v_done := false;
       v_slot := v_scope || chr(31) || v_key;
-      if v_slot = any (v_seen) then
+      if v_seen ? v_slot then
         select * into v_rec from "better_supabase"."import_records" x
         where x."tenant_id" = v_run."tenant_id" and x."source" = v_run."source" and x."scope" = v_scope
           and x."entity" = v_entity and x."external_key" = v_key and x."role" = 'primary';
@@ -1103,7 +1144,7 @@ begin
         v_rec := null;
         v_found := false;
       end if;
-      v_seen := v_seen || v_slot;
+      v_seen := v_seen || jsonb_build_object(v_slot, true);
       v_source_at := nullif(v_item ->> 'sourceUpdatedAt', '')::timestamptz;
       if v_found and v_source_at is not null and v_rec."source_updated_at" is not null and v_source_at <= v_rec."source_updated_at" then
         v_unchanged := v_unchanged + 1;
@@ -1190,8 +1231,6 @@ begin
           v_conflict_keys := v_conflict_keys || to_jsonb(v_key);
         end if;
         perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_key, 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
-      else
-        perform "better_supabase"."import_clear_issues"(v_run_id, v_entity, v_key);
       end if;
 
       if not v_done and v_run."dry_run" and jsonb_typeof(v_item -> 'previous') = 'object' and jsonb_array_length(v_diff) < 20 then
@@ -1271,16 +1310,222 @@ begin
   else
     v_inserted := v_inserted + 1;
   end if;
+  v_clear_keys := v_clear_keys || v_key;
   
       end if;
-    exception when others then
-      get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
-      v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
-      perform "better_supabase"."import_note_issue"(v_run_id, v_entity, coalesce(v_key, ''), 'error', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), v_message);
-    end;
+        else
+          begin
+      v_done := false;
+      v_slot := v_scope || chr(31) || v_key;
+      if v_seen ? v_slot then
+        select * into v_rec from "better_supabase"."import_records" x
+        where x."tenant_id" = v_run."tenant_id" and x."source" = v_run."source" and x."scope" = v_scope
+          and x."entity" = v_entity and x."external_key" = v_key and x."role" = 'primary';
+        v_found := found;
+      elsif v_known ? v_slot then
+        v_rec := jsonb_populate_record(null::"better_supabase"."import_records", v_known -> v_slot);
+        v_found := true;
+      else
+        v_rec := null;
+        v_found := false;
+      end if;
+      v_seen := v_seen || jsonb_build_object(v_slot, true);
+      v_source_at := nullif(v_item ->> 'sourceUpdatedAt', '')::timestamptz;
+      if v_found and v_source_at is not null and v_rec."source_updated_at" is not null and v_source_at <= v_rec."source_updated_at" then
+        v_unchanged := v_unchanged + 1;
+        v_done := true;
+      else
+        v_hash := encode(extensions.digest(v_data::text, 'sha256'), 'hex');
+      end if;
+
+      if v_done then
+        null;
+      elsif not v_found then
+        v_natural := null;
+        null;
+        if v_natural is not null then
+          v_found := true;
+          v_rec."subject_id" := v_natural;
+          v_rec."content_hash" := '';
+        end if;
+      end if;
+
+      if v_done then
+        null;
+      elsif not v_found then
+        -- A cloned administration reuses the subjects of the scope it aliases
+        -- when the content is equal there.
+        for v_other in
+          select a."of" from jsonb_to_recordset(v_run."scope_aliases") as a(scope text, "of" text, entities jsonb)
+          where a.scope = v_scope
+            and (a.entities is null or jsonb_typeof(a.entities) <> 'array' or jsonb_array_length(a.entities) = 0 or a.entities ? v_entity)
+        loop
+          if exists (
+            select 1 from "better_supabase"."import_records" x
+            where x."tenant_id" = v_run."tenant_id" and x."source" = v_run."source" and x."scope" = v_other
+              and x."entity" = v_entity and x."external_key" = v_key and x."role" = 'primary' and x."content_hash" = v_hash
+          ) then
+            insert into "better_supabase"."import_records" ("tenant_id", "source", "scope", "entity", "external_key", "role", "subject_type", "subject_id", "content_hash", "first_run_id", "last_run_id", "subject_imported_updated_at")
+            select x."tenant_id", x."source", v_scope, x."entity", x."external_key", x."role", x."subject_type", x."subject_id", x."content_hash", v_run_id, v_run_id, x."subject_imported_updated_at"
+            from "better_supabase"."import_records" x
+            where x."tenant_id" = v_run."tenant_id" and x."source" = v_run."source" and x."scope" = v_other
+              and x."entity" = v_entity and x."external_key" = v_key
+            on conflict ("tenant_id", "source", "scope", "entity", "external_key", "role") do nothing;
+            v_unchanged := v_unchanged + 1;
+            v_done := true;
+            exit;
+          end if;
+        end loop;
+      elsif v_rec."content_hash" = v_hash then
+        update "better_supabase"."import_records" x set "last_run_id" = v_run_id, "went_missing_at" = null
+        where x."tenant_id" = v_rec."tenant_id" and x."source" = v_rec."source" and x."scope" = v_rec."scope"
+          and x."entity" = v_rec."entity" and x."external_key" = v_rec."external_key"
+          and (x."last_run_id" is distinct from v_run_id or x."went_missing_at" is not null);
+        v_unchanged := v_unchanged + 1;
+        v_done := true;
+      else
+        -- A row a user changed after the last import stays as it is.
+        v_current := null;
+        v_owned := null;
+        case v_entity
+        when 'organization_profile' then
+          v_current := "better_supabase"."organization_profile_updated_at"(v_rec."subject_id");
+          else null;
+        end case;
+        null;
+        if v_owned is not null and v_rec."owned_hash" is not null and v_owned is distinct from v_rec."owned_hash" then
+          update "better_supabase"."import_records" x set "last_run_id" = v_run_id, "went_missing_at" = null
+          where x."id" = v_rec."id";
+          v_conflicted := v_conflicted + 1;
+          v_issue := 'conflict';
+          v_done := true;
+        elsif v_owned is not null and v_current is not null and v_rec."subject_imported_updated_at" is not null and v_current > v_rec."subject_imported_updated_at" then
+          update "better_supabase"."import_records" x set "last_run_id" = v_run_id, "subject_imported_updated_at" = v_current, "owned_hash" = v_owned
+          where x."id" = v_rec."id";
+        elsif v_owned is null and v_current is not null and v_rec."subject_imported_updated_at" is not null and v_current > v_rec."subject_imported_updated_at" then
+          update "better_supabase"."import_records" x set "last_run_id" = v_run_id, "went_missing_at" = null
+          where x."id" = v_rec."id";
+          v_conflicted := v_conflicted + 1;
+          v_issue := 'conflict';
+          v_done := true;
+        end if;
+      end if;
+
+      if v_issue = 'conflict' then
+        if jsonb_array_length(v_conflict_keys) < 100 then
+          v_conflict_keys := v_conflict_keys || to_jsonb(v_key);
+        end if;
+        perform "better_supabase"."import_note_issue"(v_run_id, v_entity, v_key, 'conflict', 'IMPORT_CONFLICT', 'the subject changed after the last import');
+      end if;
+
+      if not v_done and v_run."dry_run" and jsonb_typeof(v_item -> 'previous') = 'object' and jsonb_array_length(v_diff) < 20 then
+        v_diff := v_diff || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'fields', (
+          select coalesce(jsonb_agg(jsonb_build_object('field', k, 'old', v_item -> 'previous' -> k, 'new', v_data -> k)), '[]'::jsonb)
+          from jsonb_object_keys(v_data) k where (v_data -> k) is distinct from (v_item -> 'previous' -> k))));
+      end if;
+      if not v_done then
+        v_subject_id := case when v_found then v_rec."subject_id" else null end;
+        v_call := v_item || jsonb_build_object('tenant', v_run."tenant_id", 'scope', v_scope);
+        
+        case v_entity
+      when 'organization_profile' then
+        v_subject_type := 'organization_profile';
+        v_out := "better_supabase"."import_organization_profile"(v_run_id, v_call, v_subject_id);
+      when 'attachment' then
+        v_subject_type := 'attachment';
+        v_out := "better_supabase"."import_attachment"(v_run_id, v_call, v_subject_id);
+      when 'data_lifecycle_row' then
+        v_subject_type := 'data_lifecycle_row';
+        v_out := "better_supabase"."restore_data_row"(v_run_id, v_call, v_subject_id);
+      when 'field_value' then
+        v_subject_type := 'field_value';
+        v_out := "better_supabase"."import_field_value"(v_run_id, v_call, v_subject_id);
+      else
+        raise exception 'no import target for this entity' using errcode = '22023', hint = 'IMPORT_TARGET_UNKNOWN';
+    end case;
+
+          v_subjects := case jsonb_typeof(v_out) when 'array' then v_out else jsonb_build_array(v_out) end;
+  if not exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and nullif(s.value ->> 'subjectId', '') is not null
+  ) then
+    raise exception 'the import target returned no primary subject' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+
+  -- set_fixed_number(..., 'next_free') replaced a taken number.
+  if nullif(current_setting('better_supabase.number_reassigned', true), '') is not null then
+    v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_NUMBER_REASSIGNED', 'message', 'number ' || current_setting('better_supabase.number_reassigned', true) || ' was taken; the next free number was assigned', 'entity', v_entity, 'key', v_key));
+    perform set_config('better_supabase.number_reassigned', '', true);
+  end if;
+
+  for v_subject in select s.value from jsonb_array_elements(v_subjects) s loop
+    if jsonb_typeof(v_subject -> 'warnings') = 'array' then
+      v_warnings := v_warnings || (select coalesce(jsonb_agg(w.value || jsonb_build_object('entity', v_entity, 'key', v_key)), '[]'::jsonb) from jsonb_array_elements(v_subject -> 'warnings') w);
+    end if;
+    insert into "better_supabase"."import_records" ("tenant_id", "source", "scope", "entity", "external_key", "role", "subject_type", "subject_id", "content_hash", "first_run_id", "last_run_id", "subject_imported_updated_at", "source_updated_at", "went_missing_at")
+    values (
+      v_run."tenant_id", v_run."source", v_scope, v_entity, v_key,
+      coalesce(v_subject ->> 'role', 'primary'),
+      coalesce(v_subject ->> 'subjectType', v_subject_type),
+      v_subject ->> 'subjectId',
+      v_hash, v_run_id, v_run_id,
+      coalesce((v_subject ->> 'updatedAt')::timestamptz, now()),
+      v_source_at,
+      null
+    )
+    on conflict ("tenant_id", "source", "scope", "entity", "external_key", "role") do update set
+      "subject_type" = excluded."subject_type",
+      "subject_id" = excluded."subject_id",
+      "content_hash" = excluded."content_hash",
+      "last_run_id" = excluded."last_run_id",
+      "subject_imported_updated_at" = excluded."subject_imported_updated_at",
+      "source_updated_at" = coalesce(excluded."source_updated_at", "better_supabase"."import_records"."source_updated_at"),
+      "went_missing_at" = null;
   end loop;
 
+  -- A target that left its subject as it is (a posted entry, say) answers
+  -- unchanged: true; the record still takes the new hash and run.
+  if exists (
+    select 1 from jsonb_array_elements(v_subjects) s
+    where coalesce(s.value ->> 'role', 'primary') = 'primary' and s.value ->> 'unchanged' = 'true'
+  ) then
+    v_unchanged := v_unchanged + 1;
+  elsif v_found then
+    v_updated := v_updated + 1;
+  else
+    v_inserted := v_inserted + 1;
+  end if;
+  v_clear_keys := v_clear_keys || v_key;
   
+      end if;
+          exception when others then
+            get stacked diagnostics v_message = message_text, v_hint = pg_exception_hint;
+            v_errors := v_errors || jsonb_build_array(jsonb_build_object('entity', v_entity, 'key', v_key, 'code', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), 'message', v_message));
+            perform "better_supabase"."import_note_issue"(v_run_id, v_entity, coalesce(v_key, ''), 'error', coalesce(nullif(v_hint, ''), 'IMPORT_ITEM_INVALID'), v_message);
+          end;
+        end if;
+      end loop;
+
+      
+
+      if cardinality(v_clear_keys) > 0 then
+        update "better_supabase".import_run_issues i
+        set "resolved_at" = now()
+        where i."tenant_id" = v_run."tenant_id"
+          and i."source" = v_run."source"
+          and i."entity" = v_entity
+          and i."key" = any (v_clear_keys)
+          and i."resolved_at" is null;
+      end if;
+
+      exit;
+    exception when others then
+      if v_isolate then
+        raise;
+      end if;
+      v_isolate := true;
+    end;
+  end loop;
 
   perform "better_supabase"."import_note_warnings"(v_run_id, v_entity, v_warnings);
 
@@ -2247,6 +2492,59 @@ as $$
 $$;
 revoke execute on function "better_supabase"."export_import_hashes"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."export_import_hashes"(uuid, text, text) to service_role;
+
+-- Keyset-paginated record map of a source as typed columns, avoiding jsonb
+-- construction and unbounded scans on large imports.
+create or replace function "better_supabase"."export_import_hashes_page"(
+  p_tenant_id uuid,
+  p_source text,
+  p_entity text default null,
+  p_role text default null,
+  p_after_entity text default null,
+  p_after_scope text default null,
+  p_after_key text default null,
+  p_limit integer default 1000
+)
+returns table (
+  entity text,
+  scope text,
+  external_key text,
+  role text,
+  content_hash text,
+  subject_type text,
+  subject_id text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    x."entity" as entity,
+    x."scope" as scope,
+    x."external_key" as external_key,
+    x."role" as role,
+    x."content_hash" as content_hash,
+    x."subject_type" as subject_type,
+    x."subject_id" as subject_id
+  from "better_supabase"."import_records" x
+  where x."tenant_id" = export_import_hashes_page.p_tenant_id
+    and x."source" = export_import_hashes_page.p_source
+    and (export_import_hashes_page.p_entity is null or x."entity" = export_import_hashes_page.p_entity)
+    and (export_import_hashes_page.p_role is null or x."role" = export_import_hashes_page.p_role)
+    and (
+      export_import_hashes_page.p_after_entity is null
+      or (x."entity", x."scope", x."external_key") > (
+        export_import_hashes_page.p_after_entity,
+        coalesce(export_import_hashes_page.p_after_scope, ''),
+        coalesce(export_import_hashes_page.p_after_key, '')
+      )
+    )
+  order by x."entity", x."scope", x."external_key", x."role"
+  limit least(greatest(coalesce(export_import_hashes_page.p_limit, 1000), 1), 10000)
+$$;
+revoke execute on function "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."export_import_hashes_page"(uuid, text, text, text, text, text, text, integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

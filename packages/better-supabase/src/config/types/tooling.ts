@@ -112,6 +112,13 @@ export interface GenConfig {
    */
   readonly serverTables?: "lazy" | "eager";
   /**
+   * Includes Postgres `COMMENT ON TABLE` and `COMMENT ON COLUMN` prose as
+   * `description` fields inside generated table metadata (`tables/*.ts` and
+   * `generated.meta.js`). Set to `false` to keep runtime bundles smaller while
+   * keeping `@deprecated` flags. Defaults to `true`.
+   */
+  readonly descriptions?: boolean;
+  /**
    * Writes `enums.ts` and `columns.ts` next to `generated.ts`. `enums.ts` holds
    * every enum and CHECK value list as a constant array and its union type.
    * `columns.ts` holds one constant per table, mapping each column's row name

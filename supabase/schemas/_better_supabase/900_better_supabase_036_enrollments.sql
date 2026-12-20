@@ -1,6 +1,6 @@
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:9f707a0fbd07884afa679b18a5d0d848f658becbad148ae9e0922810bac6b2df
+-- @bsb-hash sha256:dce7ebb3c994add9062c414faf340669807a2a36e5c3e7fc7de52e6dde37570f
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1561,6 +1561,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."enrollment_steps" as
 create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "enrollment_steps_tenant_idx" on "better_supabase"."enrollment_steps" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
   for each row

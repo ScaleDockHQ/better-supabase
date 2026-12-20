@@ -812,7 +812,16 @@ function toTableModels(
           meta.sensitive = true;
         }
 
-        Object.assign(meta, commentMeta(column.snapshot.comment));
+        const columnComment = commentMeta(column.snapshot.comment);
+
+        if (config.gen.descriptions === false) {
+          if (columnComment.deprecated) {
+            meta.deprecated = true;
+          }
+        } else {
+          Object.assign(meta, columnComment);
+        }
+
         columnMeta[column.app] = meta;
       }
 
@@ -851,7 +860,11 @@ function toTableModels(
           uniqueKeys,
           relations: relationMeta,
           flags,
-          ...commentMeta(table.comment),
+          ...(config.gen.descriptions === false
+            ? commentMeta(table.comment).deprecated
+              ? { deprecated: true as const }
+              : {}
+            : commentMeta(table.comment)),
           ...(share
             ? {
                 share: {

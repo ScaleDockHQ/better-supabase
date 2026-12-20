@@ -102,8 +102,23 @@ begin
     'q_' || queue
   );
   execute format(
+    'create index if not exists %I on pgmq.%I (vt)',
+    'q_' || queue || '_vt_idx',
+    'q_' || queue
+  );
+  execute format(
     'create index if not exists %I on pgmq.%I ((message ->> ''dedupe_key'')) where message ? ''dedupe_key''',
     'a_' || queue || '_dedupe_idx',
+    'a_' || queue
+  );
+  execute format(
+    'create index if not exists %I on pgmq.%I (msg_id desc) where message ? ''dead''',
+    'a_' || queue || '_dead_idx',
+    'a_' || queue
+  );
+  execute format(
+    'create index if not exists %I on pgmq.%I (archived_at)',
+    'a_' || queue || '_archived_at_idx',
     'a_' || queue
   );
 end;

@@ -107,9 +107,7 @@ describe("search module", () => {
     expect(sql).toContain("websearch_to_tsquery('simple', v_norm)");
     expect(sql).toContain("quote_literal(w) || ':*'");
     expect(sql).toContain("operator(extensions.%) v_norm");
-    expect(sql).toContain(
-      `"better_supabase"."can_subject"(f.subject_type, f.subject_id, 'read')`,
-    );
+    expect(sql).toContain(`"better_supabase"."can_subjects"(`);
     expect(sql).toContain("better_supabase.tenant_ids_with('search.read')");
     expect(sql).not.toContain("vector_hits");
   });
@@ -186,10 +184,14 @@ describe("search module", () => {
     expect(sql).toContain(
       `search_documents_browse_idx on "better_supabase"."search_documents" ("tenant_id", "subject_type", "sort_key", "subject_id")`,
     );
+    expect(sql).toContain(
+      `search_documents_browse_all_idx on "better_supabase"."search_documents" ("tenant_id", "sort_key", "subject_id", "subject_type")`,
+    );
     expect(sql).not.toContain("search_documents_tenant_idx on");
     expect(sql).toContain(
-      `left("better_supabase"."search_normalize"(v_title), 200)`,
+      `v_title_norm := "better_supabase"."search_normalize"(v_title);`,
     );
+    expect(sql).toContain(`left(v_title_norm, 200)`);
     expect(sql).toContain(`"better_supabase"."search_page"(q text`);
     expect(sql).toContain("limit 500");
     expect(sql).toContain(`d."facets" @> v_filter`);

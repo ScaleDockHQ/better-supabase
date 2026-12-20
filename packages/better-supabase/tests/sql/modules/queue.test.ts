@@ -158,4 +158,12 @@ describe("queue block", () => {
     expect(sql).toContain("perform pgmq.archive(queue, dead);");
     expect(sql).not.toContain("perform pgmq.archive(queue, r.msg_id);");
   });
+
+  it("indexes vt, dead-letter archive rows and archived_at in index_job_queue", () => {
+    const sql = jobs();
+    expect(sql).toContain(`q_' || queue || '_vt_idx`);
+    expect(sql).toContain(`a_' || queue || '_dead_idx`);
+    expect(sql).toContain(`where message ? ''dead''`);
+    expect(sql).toContain(`a_' || queue || '_archived_at_idx`);
+  });
 });

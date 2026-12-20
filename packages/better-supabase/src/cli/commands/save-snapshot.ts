@@ -5,6 +5,7 @@ import type { CliIo, CommandResult } from "../core/io.ts";
 import type { CliLog } from "../core/log.ts";
 import type { CliEnv } from "../env.ts";
 import type { Paint } from "../style.ts";
+import type { SAVE_SNAPSHOT_ARGS } from "./shared-args.ts";
 import type { SOURCE_ARGS } from "./source-args.ts";
 
 import { CliError } from "../core/errors.ts";
@@ -16,27 +17,6 @@ import {
   serializeSnapshot,
 } from "./snapshot.ts";
 import { sourceArgs } from "./source-args.ts";
-
-/** The flags `gen --save-snapshot` reads. */
-export const SAVE_SNAPSHOT_ARGS = {
-  "save-snapshot": {
-    type: "boolean",
-    description:
-      "Read the database and save the schema as a snapshot file instead of generating",
-  },
-  out: {
-    type: "string",
-    description:
-      "With --save-snapshot: the snapshot file, defaulting to database.source.snapshot, supabase/snapshot.json, or supabase/generator-metadata.json. With --metadata: the directory to write every generated file into",
-    valueHint: "file",
-  },
-  kind: {
-    type: "string",
-    description:
-      "With --save-snapshot: snapshot (the default) or generator-metadata (postgrest-typegen's input)",
-    valueHint: "snapshot|generator-metadata",
-  },
-} as const;
 
 type SaveSnapshotArgs = CliValues<
   typeof SAVE_SNAPSHOT_ARGS &

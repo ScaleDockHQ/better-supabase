@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:713baaa7bd7d517e3acd1606bbdce589ab4827da1cd981334fcdf4f3106d2838
+-- @bsb-hash sha256:369c231ba94a80854562ee4cdd90898f3db2f416d81e4ee9540a2e39c48928b0
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1388,11 +1388,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public
@@ -1429,7 +1425,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:76f42d6cdd104bb1588a3341781e89d59c4d4b6c7bb2c2f71bd3af940aa45bbb
+-- @bsb-hash sha256:30983251dc9a410ae6818172d09fbcbcfb90c5f2e8c840cc8d53857db98420c9
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2896,11 +2892,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public
@@ -2941,7 +2933,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:4a9c585eba56b1713fd18eb2ace5b76775f7ef9da015e3d7c7ad2b2322063e6c
+-- @bsb-hash sha256:a95d674caa16db9481fcb9a3269739f208c46145422a1fd8d6eb6ce5ef5b159c
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4333,11 +4325,7 @@ create policy bsb_tenant_scope_select on "app_private"."posts" as restrictive
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."posts" as restrictive
   for insert to public
@@ -4374,7 +4362,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:2997e30de12ebc1b51bd82de5d63b0fb85fa6a4d86e8c4fe37c4c1504635395b
+-- @bsb-hash sha256:d8f4f8f5cc5f539e7cb7113787f99ff661425da7d5c43ecfbd19e4f5a1381989
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5761,11 +5749,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public
@@ -5937,7 +5921,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:8271ba55f40a3c59804cdbf1b39e37c257f0285060a14bd2d072af7100443dc8
+-- @bsb-hash sha256:437ef9174505cb5c02e5b031bfafa5189997d89abc79dde194d4493e2e9b2998
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7317,11 +7301,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictiv
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public
@@ -7358,7 +7338,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@2 managed
--- @bsb-hash sha256:fa7768904bc7188a0e828e04fa44b1e4bf882d635ceee9c6752d1d348a935b3b
+-- @bsb-hash sha256:3a08761b5257d567252c7c0cabe7b8b125ea2219afa612c5c9356d596f8ec65f
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8745,11 +8725,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."posts" as restrictiv
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))) and (
-    "moderation_status" = 'visible'
-    or "author_id" = (select auth.uid())
-    or "org_id" = any(array(select better_supabase.tenant_ids_with('posts.moderate')))
-  ))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('posts.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."posts" as restrictive
   for insert to public

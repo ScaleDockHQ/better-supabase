@@ -1,6 +1,6 @@
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:d288f007c3c1520d6f6f950f332ec68ab99b27f2dd15642a53e9476038a44152
+-- @bsb-hash sha256:a182bd603f58ce6d226ad365be87bbb9c87f2378e77cea425179b6a52845bc52
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1486,7 +1486,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_reviews" a
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_reviews" as restrictive
   for insert to public
@@ -1534,7 +1534,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."appraisal_review_rat
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))) and not "better_supabase"."appraisal_review_hidden"("review_id"))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('appraisals.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."appraisal_review_ratings" as restrictive
   for insert to public

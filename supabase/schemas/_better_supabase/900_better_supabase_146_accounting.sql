@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:e5bd5216fa936d61c577374ac3478577da65346780011cdb138e09e3269119c9
+-- @bsb-hash sha256:013749e21e90a78492277e3899cb0a12529312471f6661b9815903b2a895c0a5
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6197,6 +6197,7 @@ create table "better_supabase"."accounting_recognition_rows" (
   "entry_id" uuid,
   "posted_at" timestamptz
 );
+create index accounting_recognition_rows_tenant_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id");
 create index accounting_recognition_rows_schedule_idx on "better_supabase"."accounting_recognition_rows" ("schedule_id");
 create index accounting_recognition_rows_due_idx on "better_supabase"."accounting_recognition_rows" ("tenant_id", "due_on") where "status" = 'pending';
 alter table "better_supabase"."accounting_recognition_rows" enable row level security;
@@ -7061,6 +7062,7 @@ create policy bsb_tenant_scope_delete on "better_supabase"."accounting_budget_li
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
+create index "accounting_entry_lines_tenant_idx" on "better_supabase"."accounting_entry_lines" ("tenant_id");
 create index "accounting_dimension_values_tenant_idx" on "better_supabase"."accounting_dimension_values" ("tenant_id");
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("tenant_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");

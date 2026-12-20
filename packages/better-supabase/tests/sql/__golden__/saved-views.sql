@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:774a88f681e2b472024a32f9782c7ea64e9e2d329263b283b9549ffa51dfe719
+-- @bsb-hash sha256:dc154105ac2d7d46cf3de679520012c5c0015cc346b168f2299250419aee9045
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1070,12 +1070,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_views" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and false)
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_views" as restrictive
   for insert to public
@@ -1132,7 +1127,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:bd17fd9a085b1a0fa4f760bd95ee5f4682edbe45bda3f503b2f3c91a7ac00d46
+-- @bsb-hash sha256:6aabb8f11f513a30790abe98cd1f14bc9237901d1eef53e3716e86734b76e0e1
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2241,12 +2236,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_views" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_views" as restrictive
   for insert to public
@@ -2306,7 +2296,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:5ac0113ca8151911ad58461e4b0c8b1491cb093d6f71c27433dbd1396b8dc412
+-- @bsb-hash sha256:cddabbae516059f0af1712072dcba18512f6b24c3195f560493110032238b5e6
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3380,12 +3370,7 @@ create policy bsb_tenant_scope_select on "app_private"."saved_views" as restrict
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and false)
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."saved_views" as restrictive
   for insert to public
@@ -3442,7 +3427,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:13bac97c285d6de59377b117881f910cdd97dd1da1675794563cb0797f3c1d5e
+-- @bsb-hash sha256:017eccf76413ba74576b0dd80fc51f2aa44fe90265d6e31dbe1ccc3fe6fd5d03
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4511,12 +4496,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_views" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and false)
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_views" as restrictive
   for insert to public
@@ -4708,7 +4688,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:d8eccd1f5a2880d069e7aa5995af561520cd546ce854787cf710d8b4182790de
+-- @bsb-hash sha256:7a85c6a4937c9da84453a05fd1b5d9203807a4aa7314a1bf07a6302afd1c0b06
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5772,12 +5752,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_views" as rest
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and false)
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_views" as restrictive
   for insert to public
@@ -5834,7 +5809,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_067_saved_views.sql
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:1800afbf89f731df5cf05e31e563744e08cb7febd7927883481abb3e346d7098
+-- @bsb-hash sha256:b6250f4b4c9895ed748363a321a639ab60bf964b8331a5c1bddcad016d792710
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6903,12 +6878,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."saved_views" as rest
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("org_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and false)
-    or "scope" = 'tenant'
-  ))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."saved_views" as restrictive
   for insert to public

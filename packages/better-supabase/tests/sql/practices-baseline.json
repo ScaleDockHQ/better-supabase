@@ -77,8 +77,7 @@
   },
   "approvals": {
     "security-definer-functions": 211,
-    "row-triggers": 6,
-    "tenant-table-without-tenant-index": 1
+    "row-triggers": 6
   },
   "assets": {
     "security-definer-functions": 248,
@@ -342,8 +341,7 @@
   "flags": {
     "security-definer-functions": 78,
     "row-triggers": 12,
-    "table-without-created-at": 1,
-    "tenant-table-without-tenant-index": 1
+    "table-without-created-at": 1
   },
   "forecasts": {
     "security-definer-functions": 30
@@ -528,8 +526,7 @@
   },
   "notifications": {
     "security-definer-functions": 175,
-    "row-triggers": 24,
-    "tenant-table-without-tenant-index": 1
+    "row-triggers": 24
   },
   "numbering": {
     "security-definer-functions": 48,
@@ -663,8 +660,7 @@
   },
   "rate-limit": {
     "security-definer-functions": 35,
-    "table-without-created-at": 1,
-    "tenant-table-without-tenant-index": 1
+    "table-without-created-at": 1
   },
   "reactions": {
     "security-definer-functions": 30,

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:aae46a87aadc61cbb8d5b02144be3bc4ba16accb1e6bd92cf19ff67864350300
+-- @bsb-hash sha256:1504a4f485f8f356a4a513b572ef4fa01c31b392268077bb1bda8c712739da62
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3971,9 +3971,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
   for insert to public
@@ -4106,7 +4106,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:6bbc0968fb4c761181885f841a2e0d3036837a1fe93f8a4d094b51d7cc5ba061
+-- @bsb-hash sha256:cad27cc04c251d30d22f0a5c5fe05bb39f0c76b5b1aacdfacec23c30f89eac99
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8034,9 +8034,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text, ("better_supabase"."ai_chats"."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())) or (pa."kind"::text = 'team' and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = pa."team_id"::text and tm."user_id" = (select auth.uid())))) or (pa."kind"::text = 'customer' and pa."customer_id" = (select auth.uid()) and (("better_supabase"."ai_chats"."tenant_id")::text, ('ai-chat')::text, ("better_supabase"."ai_chats"."id"::text)::text) in (select g.tenant, g.subject_type, g.subject_id from better_supabase.portal_subjects('read') g))))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
   for insert to public
@@ -8173,7 +8173,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:4235da73ec243c273170364180257f469f11bbf8c217e6a3d80a467f1f8cc008
+-- @bsb-hash sha256:10d1f237daeea1dbda388e6a27126f1fe09a1a864a0ef76ab68a3cb6d6dd5e5f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12148,9 +12148,9 @@ create policy bsb_tenant_scope_select on "app_private"."ai_chats" as restrictive
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("app_private"."ai_chats"."visibility" <> 'private' and exists (select 1 from "app_private"."ai_chat_participants" pa where pa."chat_id" = "app_private"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("app_private"."ai_chats"."visibility" <> 'private' and exists (select 1 from "app_private"."ai_chat_participants" pa where pa."chat_id" = "app_private"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
   );
 create policy bsb_tenant_scope_insert on "app_private"."ai_chats" as restrictive
   for insert to public
@@ -12283,7 +12283,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:9c751cda6b8b8afe200210b527b8e6ba722e396858b379b635bd7038388a04b2
+-- @bsb-hash sha256:0632b69e22aaeb56eff88eedb018f6d36187f6355e99680dd0842af6e5c58d02
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16253,9 +16253,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
   for insert to public
@@ -17107,7 +17107,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:5ccdaab4486c796bd2ea8fe510a5b0f9bfc9755ad703ebd3bdf8a156316f7650
+-- @bsb-hash sha256:00c76b903b35bfc3a20e4662a50323d39b78688c2af9501c083a1a63585d1b1f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -21034,9 +21034,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restric
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility"::text = 'organization' and "tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility"::text <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("better_supabase"."ai_chats"."visibility"::text <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
   for insert to public
@@ -21169,7 +21169,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@9 managed
--- @bsb-hash sha256:26ee53c410e8d2aefea46b2c47c390371a999126aa6b19460f17ca952e7c594f
+-- @bsb-hash sha256:f8b38ab86f6e4dfc1162d74bc872baec37bed75b78eac6de6651f2d75d26668f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, receipts of the AI notice a person was shown, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25139,9 +25139,9 @@ create policy bsb_tenant_scope_select on "better_supabase"."ai_chats" as restric
   for select to public
   using (
     "org_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("owner_id" = (select auth.uid())
-    or ("visibility" = 'organization' and "org_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
-    or ("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
+    or ("owner_id" = (select auth.uid()))
+    or ("org_id" = any(array(select better_supabase.tenant_ids_with('ai_chat.read'))))
+    or (("better_supabase"."ai_chats"."visibility" <> 'private' and exists (select 1 from "better_supabase"."ai_chat_participants" pa where pa."chat_id" = "better_supabase"."ai_chats"."id" and (((pa."kind"::text = 'user' and pa."user_id" = (select auth.uid())))))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."ai_chats" as restrictive
   for insert to public

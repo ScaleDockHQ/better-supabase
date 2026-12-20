@@ -1,6 +1,6 @@
 -- better-supabase module: goals
 -- @bsb-block goals@2 managed
--- @bsb-hash sha256:ef9382bf29982d782b3f2cd5083207f70a1a010c87c6a76689e58ee587180fa3
+-- @bsb-hash sha256:b8316cbc2178b383302f23dbfad03e6ee30cce0b1f507cf5baae71dd88736964
 -- Goals per period for a member, a team or the organization, with progress the database computes for won deals, completed work items and paid invoices, or a value the app keeps.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -136,6 +136,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."goals" as restrictiv
 create policy bsb_tenant_scope_delete on "better_supabase"."goals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "goals_tenant_idx" on "better_supabase"."goals" ("tenant_id");
 
 create trigger bsb_updated_at before update on "better_supabase"."goals"
   for each row

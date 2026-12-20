@@ -1,6 +1,6 @@
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:5f92b34c8a5363774442c980dd257687cfdc50e67e362611bf7cebf30afe8a54
+-- @bsb-hash sha256:8e479b39863a52986ef1033b2e675dac99488f70384d82d998649bc38f95df12
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1109,12 +1109,7 @@ create policy bsb_tenant_scope_select on "better_supabase"."shared_views" as res
   for select to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read')))
-  and (
-    ("scope" = 'user' and "owner_id" = (select auth.uid()))
-    or ("scope" = 'team' and "team_id" in (select t::text from "better_supabase"."team_ids_of"((select auth.uid())) t))
-    or "scope" = 'tenant'
-  ))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('saved_views.read'))))
   );
 create policy bsb_tenant_scope_insert on "better_supabase"."shared_views" as restrictive
   for insert to public

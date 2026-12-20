@@ -83,16 +83,19 @@ function build(ctx: BlockSqlContext): string {
     ? "on constraint rate_limits_pkey"
     : `(${c("scope")}, ${c("key")})`;
 
-  const counterIndex = ctx.owns("counters")
-    ? ""
-    : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("counters").name}_scope_key_key`)} on ${counters} (${c("scope")}, ${c("key")});`;
+  const counterIndex = `${
+    ctx.owns("counters")
+      ? ""
+      : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("counters").name}_scope_key_key`)} on ${counters} (${c("scope")}, ${c("key")});`
+  }\ncreate index if not exists ${sqlIdent(`bsb_${ctx.tableName("counters").name}_window_idx`)} on ${counters} (${c("windowStart")});`;
 
   const ruleTable = ctx.tableName("rules").name;
 
   // One global rule per scope and one rule per scope and organization.
   const scopeIndex = `
 create unique index if not exists ${sqlIdent(`bsb_${ruleTable}_scope_global_key`)} on ${rules} (${r("scope")}) where ${r("organization")} is null;
-create unique index if not exists ${sqlIdent(`bsb_${ruleTable}_scope_org_key`)} on ${rules} (${r("scope")}, ${r("organization")}) where ${r("organization")} is not null;`;
+create unique index if not exists ${sqlIdent(`bsb_${ruleTable}_scope_org_key`)} on ${rules} (${r("scope")}, ${r("organization")}) where ${r("organization")} is not null;
+create index if not exists ${sqlIdent(`bsb_${ruleTable}_tenant_idx`)} on ${rules} (${r("organization")});`;
 
   return `${schemaPreamble(ctx)}
 
@@ -205,9 +208,9 @@ set search_path = ''
 as $$
 declare
   method text := current_setting('request.method', true);
-  path text := current_setting('request.path', true);
-  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
-  headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  path text;
+  claims jsonb;
+  headers jsonb;
   rule ${rules};
   caller text;
   used integer;
@@ -220,16 +223,21 @@ begin
   if current_setting('transaction_read_only', true) = 'on' then
     return;
   end if;
+  claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
   if claims ->> 'role' = 'service_role' then
     return;
   end if;
+  path := current_setting('request.path', true);
   for rule in
     select * from ${rules} r where r.${r("scope")} in ('*', path) and r.${r("organization")} is null order by r.${r("scope")}
   loop
-    caller := coalesce(
-      claims ->> rule.${r("keyClaim")},
-      'ip:' || coalesce(nullif(trim(reverse(split_part(reverse(headers ->> 'x-forwarded-for'), ',', 1))), ''), 'unknown')
-    );
+    caller := claims ->> rule.${r("keyClaim")};
+    if caller is null then
+      if headers is null then
+        headers := nullif(current_setting('request.headers', true), '')::jsonb;
+      end if;
+      caller := 'ip:' || coalesce(nullif(trim(reverse(split_part(reverse(headers ->> 'x-forwarded-for'), ',', 1))), ''), 'unknown');
+    end if;
     insert into ${counters} as l (${c("scope")}, ${c("key")}, ${c("windowStart")}, ${c("hits")}, ${c("period")})
     values (rule.${r("scope")}, caller, now(), 1, rule.${r("period")})
     on conflict ${counterKey} do update set
@@ -361,6 +369,8 @@ declare
   longest integer := 0;
   passed boolean;
   results jsonb := '[]'::jsonb;
+  seen_pairs jsonb := '{}'::jsonb;
+  pair_key text;
 begin
   if jsonb_typeof(hits) is distinct from 'array' or jsonb_array_length(hits) = 0 then
     raise exception 'check_rate_limits needs a non-empty array of hits'
@@ -388,12 +398,12 @@ begin
       raise exception 'The rate limit for % needs a positive max_requests and period', hit ->> 'scope'
         using errcode = '22023', hint = 'RATE_LIMIT_HITS';
     end if;
-    for j in 1 .. i - 1 loop
-      if scopes[j] = hit ->> 'scope' and keys[j] = hit ->> 'key' then
-        raise exception 'Hits % and % of check_rate_limits count the same scope % and key; give each limit its own scope', j - 1, i - 1, hit ->> 'scope'
-          using errcode = '22023', hint = 'RATE_LIMIT_HITS';
-      end if;
-    end loop;
+    pair_key := (hit ->> 'scope') || chr(31) || (hit ->> 'key');
+    if seen_pairs ? pair_key then
+      raise exception 'Hits % and % of check_rate_limits count the same scope % and key; give each limit its own scope', (seen_pairs ->> pair_key)::integer, i - 1, hit ->> 'scope'
+        using errcode = '22023', hint = 'RATE_LIMIT_HITS';
+    end if;
+    seen_pairs := seen_pairs || jsonb_build_object(pair_key, i - 1);
     scopes := scopes || (hit ->> 'scope');
     keys := keys || (hit ->> 'key');
     maxes := maxes || limit_max;

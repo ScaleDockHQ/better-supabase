@@ -1,6 +1,6 @@
 -- better-supabase module: rate-limit
 -- @bsb-block rate-limit@2 managed
--- @bsb-hash sha256:65260504bd3e52de2688562fcfc105d8c8f8bdf95d14ce4737c086387772baf1
+-- @bsb-hash sha256:37ce816b50d4d8a118edacebbd6705d5d6924fcb106f2b063f7b50c78b0d3989
 -- Fixed-window limits on Data API writes (POST, PATCH, PUT, DELETE) per user or claim, checked by pgrst.db_pre_request. Over the limit: 429 with Retry-After.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20,6 +20,7 @@ create table "better_supabase"."rate_limit_rules" (
 
 create unique index "bsb_rate_limit_rules_scope_global_key" on "better_supabase"."rate_limit_rules" ("scope") where "tenant_id" is null;
 create unique index "bsb_rate_limit_rules_scope_org_key" on "better_supabase"."rate_limit_rules" ("scope", "tenant_id") where "tenant_id" is not null;
+create index "bsb_rate_limit_rules_tenant_idx" on "better_supabase"."rate_limit_rules" ("tenant_id");
 
 create unlogged table "better_supabase"."rate_limits" (
   "scope" text not null,
@@ -28,6 +29,7 @@ create unlogged table "better_supabase"."rate_limits" (
   "hits" integer not null,
   primary key ("scope", "key")
 );
+create index "bsb_rate_limits_window_idx" on "better_supabase"."rate_limits" ("window_started_at");
 -- The window length the counter was last hit with, so purge_rate_limits keeps
 -- a counter for its whole window when no rule names its period.
 alter table "better_supabase"."rate_limits" add column "period" interval;
@@ -116,9 +118,9 @@ set search_path = ''
 as $$
 declare
   method text := current_setting('request.method', true);
-  path text := current_setting('request.path', true);
-  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
-  headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
+  path text;
+  claims jsonb;
+  headers jsonb;
   rule "better_supabase"."rate_limit_rules";
   caller text;
   used integer;
@@ -131,16 +133,21 @@ begin
   if current_setting('transaction_read_only', true) = 'on' then
     return;
   end if;
+  claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
   if claims ->> 'role' = 'service_role' then
     return;
   end if;
+  path := current_setting('request.path', true);
   for rule in
     select * from "better_supabase"."rate_limit_rules" r where r."scope" in ('*', path) and r."tenant_id" is null order by r."scope"
   loop
-    caller := coalesce(
-      claims ->> rule."key_claim",
-      'ip:' || coalesce(nullif(trim(reverse(split_part(reverse(headers ->> 'x-forwarded-for'), ',', 1))), ''), 'unknown')
-    );
+    caller := claims ->> rule."key_claim";
+    if caller is null then
+      if headers is null then
+        headers := nullif(current_setting('request.headers', true), '')::jsonb;
+      end if;
+      caller := 'ip:' || coalesce(nullif(trim(reverse(split_part(reverse(headers ->> 'x-forwarded-for'), ',', 1))), ''), 'unknown');
+    end if;
     insert into "better_supabase"."rate_limits" as l ("scope", "key", "window_started_at", "hits", "period")
     values (rule."scope", caller, now(), 1, rule."period")
     on conflict on constraint rate_limits_pkey do update set
@@ -272,6 +279,8 @@ declare
   longest integer := 0;
   passed boolean;
   results jsonb := '[]'::jsonb;
+  seen_pairs jsonb := '{}'::jsonb;
+  pair_key text;
 begin
   if jsonb_typeof(hits) is distinct from 'array' or jsonb_array_length(hits) = 0 then
     raise exception 'check_rate_limits needs a non-empty array of hits'
@@ -299,12 +308,12 @@ begin
       raise exception 'The rate limit for % needs a positive max_requests and period', hit ->> 'scope'
         using errcode = '22023', hint = 'RATE_LIMIT_HITS';
     end if;
-    for j in 1 .. i - 1 loop
-      if scopes[j] = hit ->> 'scope' and keys[j] = hit ->> 'key' then
-        raise exception 'Hits % and % of check_rate_limits count the same scope % and key; give each limit its own scope', j - 1, i - 1, hit ->> 'scope'
-          using errcode = '22023', hint = 'RATE_LIMIT_HITS';
-      end if;
-    end loop;
+    pair_key := (hit ->> 'scope') || chr(31) || (hit ->> 'key');
+    if seen_pairs ? pair_key then
+      raise exception 'Hits % and % of check_rate_limits count the same scope % and key; give each limit its own scope', (seen_pairs ->> pair_key)::integer, i - 1, hit ->> 'scope'
+        using errcode = '22023', hint = 'RATE_LIMIT_HITS';
+    end if;
+    seen_pairs := seen_pairs || jsonb_build_object(pair_key, i - 1);
     scopes := scopes || (hit ->> 'scope');
     keys := keys || (hit ->> 'key');
     maxes := maxes || limit_max;

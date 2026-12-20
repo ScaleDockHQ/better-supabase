@@ -4,6 +4,7 @@ import type { ResourceHandler } from "../server/resource-types.ts";
 import type { ToolResult } from "./protocol.ts";
 
 import { jsonReplacer } from "../core/json.ts";
+import { pageCursorFor } from "../core/page-cursor.ts";
 import { isObject } from "./json-rpc.ts";
 import { textResult } from "./protocol.ts";
 
@@ -89,14 +90,16 @@ function bytesOf(value: unknown): number {
 
 /**
  * How many leading `items` fit in `maxBytes` of JSON, at least one; `undefined`
- * when all of them fit.
+ * when all of them fit. `envelopeBytes` accounts for the page fields around
+ * `items`.
  */
 function rowsWithin(
   items: readonly unknown[],
   maxBytes: number,
+  envelopeBytes = 0,
 ): number | undefined {
-  // Two brackets, and a comma between rows.
-  let total = 2;
+  // Two brackets, the enclosing page fields, and a comma between rows.
+  let total = 2 + envelopeBytes;
 
   for (const [index, item] of items.entries()) {
     total += bytesOf(item) + (index === 0 ? 0 : 1);
@@ -294,9 +297,11 @@ export function untrustedText(value: unknown, id: string): string {
 
 /** A tool result whose text marks the rows as untrusted data. */
 export function rowResult(value: unknown, id: string): ToolResult {
+  const structured = isObject(value) ? value : undefined;
+
   return {
-    ...textResult(value),
     content: [{ type: "text", text: untrustedText(value, id) }],
+    ...(structured ? { structuredContent: structured } : {}),
   };
 }
 
@@ -473,7 +478,8 @@ export async function listWithin(
   }
 
   const items: readonly unknown[] = page["items"];
-  const kept = rowsWithin(items.slice(0, maxRows), maxBytes);
+  const envelopeBytes = Math.max(0, bytesOf({ ...page, items: [] }) - 2);
+  const kept = rowsWithin(items.slice(0, maxRows), maxBytes, envelopeBytes);
 
   if (kept === undefined && items.length <= maxRows) {
     return pageResult(page, undefined, maxBytes);
@@ -489,6 +495,21 @@ export async function listWithin(
   };
 
   if (resource.pagination === "cursor") {
+    const derived = pageCursorFor(page, returned - 1);
+
+    if (derived !== undefined) {
+      return pageResult(
+        {
+          ...page,
+          items: items.slice(0, returned),
+          nextCursor: derived,
+          hasMore: true,
+        },
+        { ...truncated },
+        maxBytes,
+      );
+    }
+
     const again = await run({ ...query, size: returned });
 
     if (!again.ok) {

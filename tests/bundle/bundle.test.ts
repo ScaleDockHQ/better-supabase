@@ -727,6 +727,53 @@ describe("bundle", () => {
     },
   );
 
+  it(
+    "loads no SQL templates or native parsers for gen --help and doctor --help",
+    { timeout: 30_000 },
+    async () => {
+      const trace = [
+        'import { registerHooks } from "node:module";',
+        "const loaded = new Set();",
+        "registerHooks({ load(url, context, next) { loaded.add(url); return next(url, context); } });",
+        "process.on('exit', () => process.stderr.write('\\n@@' + JSON.stringify([...loaded])));",
+      ].join("\n");
+
+      for (const command of ["gen", "doctor"]) {
+        const { stderr } = await promisify(execFile)(process.execPath, [
+          "--import",
+          `data:text/javascript,${encodeURIComponent(trace)}`,
+          SHIM,
+          command,
+          "--help",
+        ]);
+
+        const loaded = (JSON.parse(stderr.split("\n@@")[1]!) as string[]).map(
+          (url) => (url.startsWith("file:") ? fileURLToPath(url) : url),
+        );
+
+        const heavy = loaded.filter(
+          (file) =>
+            file.includes("/dist/sql/") ||
+            file.includes("oxc-parser") ||
+            file.includes("@supabase/pg-parser") ||
+            file.includes("@supabase/postgrest-typegen"),
+        );
+
+        expect(heavy, `${command} --help loaded heavy modules`).toEqual([]);
+      }
+    },
+  );
+
+  it("keeps SQL block templates out of eager ./create/lite", async () => {
+    const eager = await closure(
+      join(PACKAGE, "dist/create/lite/index.js"),
+      false,
+    );
+
+    expect(eager.files.some((file) => file.includes("/dist/sql/"))).toBe(false);
+    expect(eager.gzip).toBeLessThan(150_000);
+  });
+
   it('keeps "use client" on the react and next/client entries', async () => {
     for (const file of [
       "dist/react/index.js",

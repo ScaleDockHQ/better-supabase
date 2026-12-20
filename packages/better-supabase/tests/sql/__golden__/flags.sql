@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:56841186dc80e634c6ce47ccf01d54516cb53c1f053defe84e818dbf08be8276
+-- @bsb-hash sha256:a3af45420555710058ad47a250fbdf94a6632463b9c516092370d9405397152a
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -49,6 +49,7 @@ create table "better_supabase"."flag_overrides" (
   constraint bsb_flag_overrides_target check (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
   constraint flag_overrides_key unique nulls not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
 );
+create index flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("tenant_id");
 create index flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
 revoke all on "better_supabase"."flag_overrides" from public, anon, authenticated;
@@ -637,7 +638,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:1f54eb9b12ad37aaa7d6cafbb4b0671196593918ffd9c10c390df2fd2d45b568
+-- @bsb-hash sha256:43cb9e581838dae358d5b019de6c264a67ed63119cb3701a0ce0273ed66e12b0
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -685,6 +686,7 @@ create table "better_supabase"."flag_overrides" (
   constraint bsb_flag_overrides_target check (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
   constraint flag_overrides_key unique nulls not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
 );
+create index flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("tenant_id");
 create index flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
 revoke all on "better_supabase"."flag_overrides" from public, anon, authenticated;
@@ -1313,7 +1315,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:faa3fd2720141f82ade108365bd098708b0f347190330eda08cb9431b0c73024
+-- @bsb-hash sha256:703c5df06ad08d1d82539c339d09aaae6fae28c5e06fed384266709d91d62430
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1366,6 +1368,7 @@ create table "app_private"."flag_overrides" (
   constraint bsb_flag_overrides_target check (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
   constraint flag_overrides_key unique nulls not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
 );
+create index flag_overrides_tenant_idx on "app_private"."flag_overrides" ("tenant_id");
 create index flag_overrides_user_idx on "app_private"."flag_overrides" ("user_id");
 alter table "app_private"."flag_overrides" enable row level security;
 revoke all on "app_private"."flag_overrides" from public, anon, authenticated;
@@ -1954,7 +1957,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:8b05c94a87c8c2444927cad2f171d20d2ef4442befc881be64fcea00277987db
+-- @bsb-hash sha256:366fcd0a7f6515494a6ba123480579fea892b0f9bb027fc41e7c54d0164d987b
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2002,6 +2005,7 @@ create table "better_supabase"."flag_overrides" (
   constraint bsb_flag_overrides_target check (num_nonnulls("tenant_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
   constraint flag_overrides_key unique nulls not distinct ("flag_key", "tenant_id", "user_id", "context", "context_key")
 );
+create index flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("tenant_id");
 create index flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
 revoke all on "better_supabase"."flag_overrides" from public, anon, authenticated;
@@ -2748,7 +2752,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:79abe0df02d97a45584edb3cb0ad1d5e7ac9b750dfa76005ae4062b651b58766
+-- @bsb-hash sha256:d27281a5b690ec467edc48a6fa33fe093610318898c8e143ab16095aa24f825b
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2793,6 +2797,7 @@ alter table "better_supabase"."flag_overrides" add column if not exists "variant
 alter table "better_supabase"."flag_overrides" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "flag_overrides_id_idx" on "better_supabase"."flag_overrides" ("id");
 create unique index if not exists "bsb_flag_overrides_target_key" on "better_supabase"."flag_overrides" ("flag_key", "tenant_id", "user_id", "context", "context_key") nulls not distinct;
+create index if not exists flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("tenant_id");
 create index if not exists flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
 grant all on "better_supabase"."flag_overrides" to service_role;
@@ -3378,7 +3383,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_flags.sql
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:3397050efc7551231fdd3ff592dbd24d7543c5fe95ac9163c3dbbb04b49fa565
+-- @bsb-hash sha256:428d691df0a3ae23b271eaeb60dc015a47a27a3f9bc83d8121d6af69442d647d
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3426,6 +3431,7 @@ create table "better_supabase"."flag_overrides" (
   constraint bsb_flag_overrides_target check (num_nonnulls("org_id", "user_id", "context") = 1 and ("context" is null) = ("context_key" is null)),
   constraint flag_overrides_key unique nulls not distinct ("flag_key", "org_id", "user_id", "context", "context_key")
 );
+create index flag_overrides_tenant_idx on "better_supabase"."flag_overrides" ("org_id");
 create index flag_overrides_user_idx on "better_supabase"."flag_overrides" ("user_id");
 alter table "better_supabase"."flag_overrides" enable row level security;
 revoke all on "better_supabase"."flag_overrides" from public, anon, authenticated;
