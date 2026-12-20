@@ -259,8 +259,11 @@ export function createVersionCache(
   options: CreateVersionCacheOptions,
 ): VersionCache {
   const local = new Map<string, VersionStoreEntry>();
+  const generations = new Map<string, number>();
   const { store, maxStaleMs } = options;
   const maxEntries = Math.max(1, options.maxEntries ?? DEFAULT_MAX_ENTRIES);
+
+  const generationOf = (userId: string): number => generations.get(userId) ?? 0;
 
   // Map keeps insertion order, so deleting before setting makes the last key
   // the most recently used and the first key the one to drop.
@@ -279,6 +282,7 @@ export function createVersionCache(
 
   return {
     async get(userId) {
+      const started = generationOf(userId);
       const hit = local.get(userId);
 
       if (hit && Date.now() - hit.at <= maxStaleMs) {
@@ -292,7 +296,7 @@ export function createVersionCache(
       const shared: unknown = await store?.get(userId);
       const now = Date.now();
 
-      if (!isEntry(shared)) {
+      if (generationOf(userId) !== started || !isEntry(shared)) {
         return;
       }
 
@@ -308,6 +312,7 @@ export function createVersionCache(
       return shared.version;
     },
     async seed(userId, version) {
+      const started = generationOf(userId);
       const now = Date.now();
       const current = local.get(userId);
 
@@ -318,8 +323,31 @@ export function createVersionCache(
 
       remember(userId, entry);
       await store?.set(userId, entry.version, entry.at);
+
+      if (generationOf(userId) !== started) {
+        const held = local.get(userId);
+
+        if (
+          held !== undefined &&
+          held.version === entry.version &&
+          held.at === entry.at
+        ) {
+          local.delete(userId);
+        }
+
+        const shared: unknown = await store?.get(userId);
+
+        if (
+          isEntry(shared) &&
+          shared.version === entry.version &&
+          shared.at === entry.at
+        ) {
+          await store?.delete(userId);
+        }
+      }
     },
     async evict(userId) {
+      generations.set(userId, generationOf(userId) + 1);
       local.delete(userId);
       await store?.delete(userId);
     },
