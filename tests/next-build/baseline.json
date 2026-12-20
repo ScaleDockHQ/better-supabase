@@ -1016,7 +1016,7 @@
   },
   "/[locale]/(app)/settings/jobs/runs/page": {
     "raw": 1633866,
-    "gzip": 522807,
+    "gzip": 524117,
     "brotli": 456180
   },
   "/[locale]/(app)/settings/marketplace/[resource]/page": {
