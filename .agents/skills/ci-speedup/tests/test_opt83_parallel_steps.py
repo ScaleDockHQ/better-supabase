@@ -450,6 +450,30 @@ def test_verifier_passes_an_honest_finding(tmp_path):
     assert c.ok, c.detail
 
 
+def test_separate_job_card_and_verifier_rederive_saving_and_added_cost(tmp_path):
+    y = _SPLIT_YAML
+    steps = [("Lint", "test", 60.0), ("Typecheck", "test", 40.0),
+             ("Checkout", "checkout", 10.0), ("Set up job", "setup", 5.0)]
+    pole = _pole(steps, job_p50=115.0)
+    findings, withheld, _ = _run(y, pole)
+    assert len(findings) == 1, withheld
+    finding = findings[0]
+    report = _head(pole) + "\n".join(bp._opt83_card(finding, "https://x/c.md")) + "\n"
+    doc = {"findings": [finding], "pr_critical_path": {"poles": [pole]}}
+
+    assert "re-derived from measured p50s):** up to 40s" in report
+    assert "added cost, at least +0.25 runner-min per run" in report
+    assert "aggregator job's own pickup" in report
+    assert "one additional concurrent runner" in report
+    assert "always()" in report and "keeps the required check name" in report
+    checked = _check(tmp_path, doc, report)
+    assert checked.ok, checked.detail
+
+    doc["findings"][0]["runner_minute_effect"]["direction"] = "saving"
+    checked = _check(tmp_path, doc, report)
+    assert not checked.ok and "runner-minute effect" in checked.detail
+
+
 @pytest.mark.parametrize("edit,needle", [
     (lambda d: d["findings"][0].__setitem__("wall_clock_p50_s", 50.0), "uncredited"),
     (lambda d: d["findings"][0].__setitem__("runner_min_saving", 12.0), "runner_min_saving"),
@@ -922,13 +946,21 @@ def test_a_working_directory_outside_the_checkout_shares_every_tree(wd):
     _held(y, "siblings_share_a_build_tree", steps)
 
 
-@pytest.mark.parametrize("a,b", [("npx jest --coverage", "npx vitest run --coverage"),
-                                 ("go test -coverprofile=c.out ./a/...",
-                                  "go test -coverprofile=c.out ./b/...")])
+@pytest.mark.parametrize("a,b", [("npx jest --coverage", "npx vitest run --coverage")])
 def test_two_coverage_writers_of_any_common_tool_are_held_back(a, b):
     y = _BASE_YAML.replace("run: npx biome check .", f"run: {a}").replace(
         "run: npx tsc --noEmit", f"run: {b}")
     _held(y, "siblings_share_tool_state")
+
+
+def test_two_go_coverage_steps_use_separate_jobs_instead_of_sharing_state():
+    y = _BASE_YAML.replace(
+        "run: npx biome check .", "run: go test -coverprofile=a.out ./a/...").replace(
+        "run: npx tsc --noEmit", "run: go test -coverprofile=b.out ./b/...").replace(
+        "      - name: Unit tests\n        run: npm test\n", "")
+    out, withheld, _ = _run(y, _pole([s for s in _STEPS if s[0] != "Unit tests"]))
+    assert len(out) == 1, withheld
+    assert out[0]["independent_steps"]["kind"] == "opt83_separate_jobs"
 
 
 # ---- fail-open gaps closed (install, build-tool state, containers, YAML keys) ---
@@ -982,6 +1014,13 @@ jobs:
         run: go test ./c/...
 """
 
+# Two Go test steps with only setup before them and nothing after: the shape the
+# separate-job extension of OPT83 recommends splitting into sibling jobs.
+_SPLIT_YAML = (_GO_YAML.replace("      - name: Start database\n        run: docker compose up -d postgres\n", "")
+               .replace("      - name: Unit tests\n        run: go test ./c/...\n", ""))
+_SPLIT_STEPS = [("Lint", "test", 60.0), ("Typecheck", "test", 40.0),
+                ("Checkout", "checkout", 10.0), ("Set up job", "setup", 5.0)]
+
 
 def test_a_container_started_by_an_earlier_step_is_held_back():
     _held(_GO_YAML, "job_starts_a_container_or_background_server", _NO_INSTALL_STEPS)
@@ -1002,8 +1041,72 @@ def test_a_background_server_before_the_candidates_is_held_back():
 def test_go_tests_with_no_container_or_server_still_fire():
     y = _GO_YAML.replace("        run: docker compose up -d postgres\n",
                          "        run: go mod download\n")
-    out, withheld, _ = _run(y, _pole(_NO_INSTALL_STEPS))
+    # Measured as an install, so the split's duplicated setup is known.
+    out, withheld, _ = _run(y, _pole(_NO_INSTALL_STEPS + [("Start database", "install", 5.0)]))
     assert len(out) == 1, withheld
+
+
+def test_full_runner_go_steps_move_to_separate_parallel_jobs_with_signed_cost():
+    y = _SPLIT_YAML
+    steps = [("Lint", "test", 60.0), ("Typecheck", "test", 40.0),
+             ("Checkout", "checkout", 10.0), ("Set up job", "setup", 5.0)]
+    out, withheld, cands = _run(y, _pole(steps, job_p50=115.0))
+
+    assert len(out) == 1, withheld
+    f = out[0]
+    stamp = f["independent_steps"]
+    assert stamp["kind"] == "opt83_separate_jobs"
+    assert stamp["setup_s"] == 15.0
+    assert f["wall_clock_p50_s"] == 40.0
+    assert f["runner_minute_effect"] == {
+        "direction": "added_cost", "runner_min_per_run": 0.25,
+        "additional_concurrent_runners": 1,
+    }
+    assert "always()" in f["fix_strategy_detail"]
+    assert "keeps the required check name" in f["fix_strategy_detail"]
+    assert cands == []
+
+
+@pytest.mark.parametrize("after", [
+    "      - name: Coverage gate\n        run: go tool cover -func=b.out\n",
+    "      - name: Upload coverage\n        run: ./scripts/upload.sh a.out b.out\n",
+])
+def test_a_later_step_that_may_read_the_moved_output_holds_the_split_back(after):
+    """Moved unchanged to its own runner, a step's coverage file or report is gone
+    from the original job: a later step reading it would fail or check less."""
+    y = _SPLIT_YAML.replace("run: go test ./b/...", "run: go test -coverprofile=b.out ./b/...")
+    _held(y + after, "separate_job_later_step_may_read_moved_output", _SPLIT_STEPS)
+
+
+def test_a_job_output_reading_a_candidate_holds_the_split_back():
+    y = _SPLIT_YAML.replace("    runs-on: ubuntu-latest\n",
+                            "    runs-on: ubuntu-latest\n    outputs:\n"
+                            "      cov: ${{ steps.b.outputs.cov }}\n").replace(
+        "      - name: Typecheck\n", "      - name: Typecheck\n        id: b\n")
+    _held(y, "separate_job_later_step_may_read_moved_output", _SPLIT_STEPS)
+
+
+def test_an_unclassified_step_before_the_candidates_holds_the_split_back():
+    """A sibling job must repeat what the moved step needs; a code-generation step
+    is neither setup, checkout nor install, so the duplicated work is unmeasured."""
+    y = _SPLIT_YAML.replace("      - name: Lint\n",
+                            "      - name: Generate\n        run: go generate ./...\n"
+                            "      - name: Lint\n")
+    steps = _SPLIT_STEPS + [("Generate", "build", 10.0)]
+    _held(y, "separate_job_prerequisite_unclassified", steps)
+
+
+def test_a_matrix_job_holds_the_split_back():
+    y = _SPLIT_YAML.replace("    runs-on: ubuntu-latest\n",
+                            "    runs-on: ubuntu-latest\n    strategy:\n"
+                            "      matrix:\n        go: ['1.22', '1.23']\n")
+    _held(y, "separate_job_matrix_job", _SPLIT_STEPS)
+
+
+def test_steps_that_can_share_one_runner_do_not_get_the_separate_job_variant():
+    out, withheld, _ = _run()
+    assert len(out) == 1, withheld
+    assert out[0]["independent_steps"]["kind"] == "opt83_independent_steps"
 
 
 def test_a_step_with_yaml_boolean_keys_does_not_crash_the_detector():
@@ -1244,7 +1347,7 @@ def test_render_puts_opt83_before_an_opt81_card_on_the_same_pole():
     import test_opt81_faster_runner as t81
     f81 = t81._a1_finding()
     f81.update({"id": "f50", "workflow_file": _WF, "affected_jobs": ["quality"]})
-    md = bp.render(_render_doc([_render_pole(p50=120.0)], [_finding(), f81]))
+    md = bp.render(_render_doc([_render_pole(p50=120.0)], [_finding(), f81]), bmf=True)
     a83, a81 = md.find('<a id="opt83-f41"></a>'), md.find('<a id="opt81-f50"></a>')
     assert a83 != -1 and a81 != -1, (a83, a81)
     assert a83 < a81
@@ -1500,3 +1603,141 @@ def test_the_unreadable_group_reason_reuses_the_shared_phrase_lead():
     assert phrase.startswith(lead), phrase
     assert bp._OPT79_HELD_BACK_REASONS["job_has_an_unreadable_parallel_group"].startswith(lead)
     assert vr._VR_OPT83_WITHHOLD_PHRASES["job_has_an_unreadable_parallel_group"] == phrase
+
+
+@pytest.mark.parametrize("start", [
+    "docker compose up --wait db",
+    "docker run --rm -d --name db -p 5432:5432 postgres:16",
+    None,
+])
+def test_database_start_can_overlap_install(tmp_path, start):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    out = _database_overlap(tmp_path, start)
+    assert [f["independent_steps"]["ceiling_s"] for f in out] == [25.0]
+    assert out[0]["wall_clock_p50_s"] is None
+    assert out[0]["runner_min_saving"] is None
+    card = "\n".join(bp._opt83_card(out[0], "catalog"))
+    assert "fail the job if the database is unhealthy" in card
+
+
+@pytest.mark.parametrize("compose", [
+    "services:\n  db:\n    image: postgres:16\n    build: .\n",
+    "services:\n  db:\n    image: postgres:16\n    volumes: [./node_modules:/data]\n",
+    "services:\n  db:\n    image: postgres:16\n    depends_on: [other]\n",
+    "services:\n  db:\n    image: web:latest\n",
+    None,
+])
+def test_database_overlap_requires_independent_compose(tmp_path, compose):
+    if compose:
+        (tmp_path / "compose.yaml").write_text(compose)
+    assert _database_overlap(tmp_path, "docker compose up --wait db") == []
+
+
+@pytest.mark.parametrize("start,extra,reverse", [
+    ("docker run -d -v ./node_modules:/data postgres:16", {}, False),
+    ("docker compose up --wait db", {"if": "success()"}, False),
+    ("docker compose up --wait db", {"env": {"NAME": "${{ steps.install.outputs.name }}"}}, False),
+    ("docker compose up --wait db", {}, True),
+])
+def test_database_overlap_withholds_unknown_or_already_parallel_work(tmp_path, start, extra, reverse):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    assert _database_overlap(tmp_path, start, extra, reverse) == []
+
+
+def test_database_already_starting_during_install_is_quiet(tmp_path):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    assert _database_overlap(tmp_path, "docker compose up --wait db", prior=[
+        {"run": "docker compose up -d db"},
+    ]) == []
+
+
+def test_database_overlap_includes_a_separately_measured_wait(tmp_path):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    finding, = _database_overlap(tmp_path, "docker compose up -d db", wait=True)
+    assert finding["independent_steps"]["ceiling_s"] == 18
+
+
+def _database_overlap(root, start, extra=None, reverse=False, prior=(), wait=False):
+    start_step = {"run": start} if start else {"uses": "supercharge/redis-github-action@v1"}
+    middle = [{"name": "Install dependencies", "run": "npm ci"},
+              {"name": "Start database", **start_step, **(extra or {})}]
+    if reverse:
+        middle.reverse()
+    if wait:
+        middle.append({"name": "Wait for database", "run": "docker compose up --wait db"})
+    doc = {"jobs": {"quality": {"runs-on": "ubuntu-latest", "steps": [
+        {"uses": "actions/checkout@v4"}, *prior, *middle, {"run": "npm test"}]}}}
+    return cr._detect_opt83_parallel_steps(
+        [_database_pole(wait)], {_WF: doc}, {}, 0, root=root)
+
+
+def _database_pole(wait=False):
+    database = [("Start database", "setup", 8 if wait else 32)]
+    if wait:
+        database.append(("Wait for database", "setup", 10))
+    return _pole([("Install dependencies", "install", 25),
+                  *database, ("Run npm test", "test", 100)])
+
+
+def test_database_overlap_verifier_rederives_uncredited_ceiling(tmp_path):
+    out = _database_overlap(tmp_path, None)
+    pole = _database_pole()
+    doc = {"findings": out, "pr_critical_path": {"poles": [pole]}}
+    report = _head(pole) + "\n".join(bp._opt83_card(out[0], "catalog")) + "\n"
+    checked = _check(tmp_path, doc, report)
+    assert checked.ok, checked.detail
+    out[0]["independent_steps"]["ceiling_s"] = 32
+    checked = _check(tmp_path, doc, report)
+    assert not checked.ok and "re-derived 25.0" in checked.detail
+
+
+def test_database_overlap_below_the_floor_is_quiet(tmp_path):
+    # A few seconds of overlap is not worth a card on a long pole.
+    out = cr._detect_opt83_parallel_steps([_pole([
+        ("Install dependencies", "install", 4), ("Start database", "setup", 3),
+        ("Run npm test", "test", 100)])], {_WF: _database_doc(None)}, {}, 0,
+        root=tmp_path)
+    assert out == []
+
+
+def test_compose_card_asks_for_a_readiness_health_check_and_names_services(tmp_path):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    finding, = _database_overlap(tmp_path, "docker compose up --wait db")
+    card = " ".join("\n".join(bp._opt83_card(finding, "catalog")).split())
+    assert "add a `healthcheck`" in card
+    assert "job-level `services:`" in card
+
+
+@pytest.mark.parametrize("tamper", [
+    lambda c: c.replace("- **Where:**", "- **Saving:** 45s faster\n- **Where:**"),
+    lambda c: c.replace("`Start database` 32s", "`Run npm test` 32s"),
+])
+def test_database_overlap_verifier_rejects_a_tampered_card(tmp_path, tamper):
+    out = _database_overlap(tmp_path, None)
+    pole = _database_pole()
+    doc = {"findings": out, "pr_critical_path": {"poles": [pole]}}
+    card = "\n".join(bp._opt83_card(out[0], "catalog"))
+    report = _head(pole) + tamper(card) + "\n"
+    assert report != _head(pole) + card + "\n"
+    assert not _check(tmp_path, doc, report).ok
+
+
+def test_database_overlap_verifier_rejects_steps_out_of_workflow_order(tmp_path):
+    (tmp_path / "compose.yaml").write_text("services:\n  db:\n    image: postgres:16\n")
+    out = _database_overlap(tmp_path, "docker compose up -d db", wait=True)
+    pole = _database_pole(wait=True)
+    st = out[0]["independent_steps"]
+    st["steps"] = [st["steps"][2], st["steps"][0], st["steps"][1]]
+    st["ceiling_s"] = 10.0
+    doc = {"findings": out, "pr_critical_path": {"poles": [pole]}}
+    report = _head(pole) + "\n".join(bp._opt83_card(out[0], "catalog")) + "\n"
+    checked = _check(tmp_path, doc, report)
+    assert not checked.ok and "workflow order" in checked.detail
+
+
+def _database_doc(start):
+    start_step = {"run": start} if start else {"uses": "supercharge/redis-github-action@v1"}
+    return {"jobs": {"quality": {"runs-on": "ubuntu-latest", "steps": [
+        {"uses": "actions/checkout@v4"},
+        {"name": "Install dependencies", "run": "npm ci"},
+        {"name": "Start database", **start_step}, {"run": "npm test"}]}}}

@@ -155,6 +155,19 @@ def test_finding_seed_workflow_paths_excludes_source_file_findings():
     assert cr._finding_seed_workflow_paths("malformed", workflow_paths) == set()
 
 
+def test_finding_seed_workflow_paths_normalizes_windows_paths():
+    assert cr._finding_seed_workflow_paths([
+        {"workflow_file": r".github\workflows\ci.yml"},
+        {"workflow_file": r"tests\conftest.py"},
+    ], {".github/workflows/ci.yml"}) == {".github/workflows/ci.yml"}
+
+
+def test_finding_seed_workflow_paths_keeps_a_literal_backslash_api_path():
+    literal = ".github/workflows/a\\b.yml"
+    assert cr._finding_seed_workflow_paths(
+        [{"workflow_file": literal}], {literal}) == {literal}
+
+
 def test_runner_minute_spine_uses_billable_basis_and_occurrence_frequency():
     wf = ".github/workflows/ci.yml"
     runs = [
@@ -868,6 +881,52 @@ def test_opt36_schedule_burn_floors():
     assert _opt36(_SCHEDULE_WF, runs, jpr=_jobs_per_run(n_runs=2)) == []
 
 
+_SCHEDULE_SCANNER_WF = {
+    "on": {"schedule": [{"cron": "0 * * * *"}]},
+    "jobs": {"scan": {"steps": [
+        {"uses": "github/codeql-action/init@v4", "with": {
+            "languages": "javascript-typescript", "config": """
+paths-ignore:
+  - tests/**
+  - docs/**
+"""}},
+        {"uses": "github/codeql-action/analyze@v4"},
+    ]}},
+}
+
+
+def test_opt36_reports_consecutive_scans_whose_inputs_did_not_change():
+    runs = _schedule_runs("base", "head")
+    for run in runs:
+        run["conclusion"] = "success"
+    out = cr._detect_opt36_schedule_burn(
+        "codeql.yml", runs, _jobs_per_run(), _SCHEDULE_SCANNER_WF, 30, 0,
+        changed_paths_by_pair={("base", "head"): ["tests/a.test.ts", "docs/api.md"]})
+
+    assert len(out) == 1
+    finding = out[0]
+    assert finding["opt36_unchanged_inputs"]["excluded_only_pairs"] == 1
+    assert finding["runner_minute_effect"]["direction"] == "saving"
+    assert "runner-minute saving" in finding["evidence"]
+    assert "last successful scan" in finding["fix_strategy_detail"]
+    assert "comparison cannot complete" in finding["fix_strategy_detail"]
+
+
+def test_opt36_keeps_a_scan_when_a_relevant_input_changed_or_diff_is_unreadable():
+    runs = _schedule_runs("base", "head")
+    for run in runs:
+        run["conclusion"] = "success"
+    relevant = cr._detect_opt36_schedule_burn(
+        "codeql.yml", runs, _jobs_per_run(), _SCHEDULE_SCANNER_WF, 30, 0,
+        changed_paths_by_pair={("base", "head"): ["src/server.ts"]})
+    unreadable = cr._detect_opt36_schedule_burn(
+        "codeql.yml", runs, _jobs_per_run(), _SCHEDULE_SCANNER_WF, 30, 0,
+        changed_paths_by_pair={("base", "head"): None})
+
+    assert relevant == []
+    assert unreadable == []
+
+
 # ========================= OPT35 fail-fast waste =========================
 
 def _ff_job(name, start_min, end_min, conclusion="success", run_id="run-1"):
@@ -1444,8 +1503,45 @@ def test_opt46_pending_run_replacement_recipe_has_a_per_run_escape_hatch():
     assert finding["runner_min_saving"] > 0
     assert "runner-minute (bill) only" in finding["size_note"]
     assert "one pending run" in guardrail
-    assert "event-and-PR-number" in guardrail
+    # #493: one pending run is the default (`queue: single`), not a hard cap.
+    assert "By default (`queue: single`)" in guardrail
+    assert "combined group" in guardrail
+    # Feature-branch pushes are non-PR runs the combined key still cancels, so
+    # the condition must name the runs it actually protects.
+    assert "every non-PR commit" not in guardrail
+    assert "default-branch and tag runs select their unique `github.run_id`" in guardrail
+    combined = ("${{ github.workflow }}-${{ (github.ref == "
+                "format('refs/heads/{0}', github.event.repository.default_branch) || "
+                "startsWith(github.ref, 'refs/tags/')) && github.run_id || "
+                "format('{0}/{1}', github.event.pull_request.head.repo.full_name || "
+                "github.repository, github.head_ref || github.ref_name) }}")
+    assert combined in guardrail
+    # #458: the finding hands out the catalog's fork-safe key verbatim, not a
+    # stale copy keyed on the bare branch name.
+    catalog = (Path(__file__).resolve().parents[1] / "references"
+               / "optimization-patterns.md").read_text(encoding="utf-8")
+    opt46 = catalog.split("\n### OPT46 ", 1)[1].split("\n### OPT47 ", 1)[0]
+    assert re.findall(r"^  group: (.+)$", opt46, re.MULTILINE) == [combined, combined]
+    # Finding text is a second place users get the recipe. Pin the overlapping
+    # safety explanations alongside the exact key, so neither copy can drift.
+    catalog_prose = " ".join(opt46.split())
+    for first, last in [
+        ("The PR-scoped predicate", "incoming pull requests."),
+        ("The widened predicate", "feature-branch pushes."),
+        ("By default (`queue: single`)", "and OPT47 dedup."),
+        ("Do not add `github.event_name`", "supersede or cancel one another."),
+        ("If a dedicated default-branch workflow", "with a `cancel-in-progress` value of `true`."),
+    ]:
+        start = catalog_prose.index(first)
+        end = catalog_prose.index(last, start) + len(last)
+        assert catalog_prose[start:end] in guardrail
+    assert "github.event.repository.default_branch" in guardrail
+    assert "startsWith(github.ref, 'refs/tags/')" in guardrail
     assert "`github.run_id`" in guardrail
+    assert "OPT47" in guardrail
+    assert "`github.event_name`" in guardrail
+    assert "up to 100 pending runs" in guardrail
+    assert "`queue: max` cannot be combined with a `cancel-in-progress` value of `true`" in guardrail
 
     safe = {
         "on": {"push": {}, "pull_request": {}},

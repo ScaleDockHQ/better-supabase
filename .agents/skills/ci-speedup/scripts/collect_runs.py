@@ -45,7 +45,7 @@ from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 _DIR = Path(__file__).resolve().parent
 if str(_DIR) not in sys.path:
@@ -69,6 +69,12 @@ from pr_sample_contract import (
 # traceable without spamming the default run. Named, not `__name__`: run as a
 # program, `__name__` is "__main__", and every line would read `__main__:`.
 logger = logging.getLogger("collect_runs")
+# Detector modules import collector primitives with `from collect_runs import
+# ...`. Run as a script this module is `__main__`; without the alias that
+# import would execute a second copy whose run-time globals were never set.
+sys.modules.setdefault("collect_runs", sys.modules[__name__])
+
+import sling_source  # noqa: E402  (sling-first run timings, issue #562)
 
 # The wall-clock lever model (critical-path / cross-workflow bound cascade)
 # lives in its own leaf module so the bounds are unit-testable in isolation.
@@ -96,6 +102,13 @@ from wall_clock import (  # noqa: E402
 # jobs API's `steps` with timestamps — is a different list and is not walked.)
 from workflow_steps import is_group_step, job_walk  # noqa: E402
 import joint_scenario as joint  # noqa: E402
+from tsconfig import project_no_emit  # noqa: E402
+from detectors import (  # noqa: E402
+    PATTERNS as _REGISTERED_PATTERNS,
+    CollectedRuns,
+    append_collected_findings,
+    registered_mapping,
+)
 
 
 # =============================================================================
@@ -226,7 +239,7 @@ def _resolve_fetch_concurrency() -> int:
     return clamped
 
 
-_FETCH_CONCURRENCY = _resolve_fetch_concurrency()
+_FETCH_CONCURRENCY = _resolve_fetch_concurrency()  # report-defaults: internal
 
 # PEAK-MEMORY bound on the raw-log (text) prefetch — see `GhClient.prefetch_text`.
 #
@@ -783,6 +796,14 @@ class GhClient:
     def __init__(self) -> None:
         self.queries = 0
         self.errors = 0
+        self.rest_request_budget: int | None = None
+        self.rest_budget_exhausted = False
+        self._rest_core_attempts = 0
+        self._rest_search_attempts = 0
+        self._rest_remaining: int | None = None
+        self._graphql_attempts = 0
+        self._graphql_points: int | None = 0
+        self._graphql_remaining: int | None = None
         # The check-run sampling fetches concurrently (see _select_repr_shas), so
         # the `queries`/`errors` counters are read-modify-write under threads — guard
         # them. The gh subprocess itself is thread-safe (its own process); only these
@@ -841,6 +862,10 @@ class GhClient:
         self._gave_up = False
         self._had_successful_invoke = False
         self._consecutive_auth_failures = 0
+        self._consecutive_plain_job_forbidden = 0
+        # Of those tentative plain 403s, how many were NOT already counted in
+        # `errors` (only `allow_missing` callers skip the count).
+        self._plain_job_forbidden_uncounted = 0
         self.auth_interrupted = False
         self.job_fetch_count = 0
         self.job_fetch_failed_count = 0
@@ -851,6 +876,7 @@ class GhClient:
         # jobs-endpoint 502 fallback; every other failure keeps the ordinary loud-gap
         # path. Cleared when the same endpoint later succeeds.
         self._failure_status_by_endpoint: dict[str, int | None] = {}
+        self._failure_message_by_endpoint: dict[str, str] = {}
         # Deterministic offline replay/record — see `_fixture_name` above. Read
         # once here (not re-checked per call) so a run's mode is fixed for its
         # lifetime. Both unset (the default) is byte-identical to the live path
@@ -882,6 +908,56 @@ class GhClient:
             self.queries += int(query)
             self.errors += int(error)
 
+    def _reserve_rest_request(self, endpoint: str) -> bool:
+        """Reserve one real invocation, including retries, before spawning gh."""
+        with self._lock:
+            if self._gave_up:
+                self.errors += 1
+                return False
+            if endpoint.partition("/")[0] == "search":
+                self._rest_search_attempts += 1
+                return True
+            if (self.rest_request_budget is not None
+                    and self._rest_core_attempts >= self.rest_request_budget):
+                self.errors += 1
+                self.rest_budget_exhausted = True
+                self._gave_up = True
+                logger.warning("GitHub REST request budget exhausted; collection will stop")
+                return False
+            self._rest_core_attempts += 1
+            return True
+
+    def _observe_rest_quota(self, headers: dict[str, str]) -> None:
+        if headers.get("x-ratelimit-resource", "core") != "core":
+            return
+        remaining = headers.get("x-ratelimit-remaining", "")
+        if not remaining.isdecimal():
+            return
+        with self._lock:
+            value = int(remaining)
+            # Responses can race: retain the lowest returned balance in this pass.
+            if self._rest_remaining is None or value < self._rest_remaining:
+                self._rest_remaining = value
+            if self.rest_request_budget is not None:
+                # A concurrent client may have spent quota since preflight.
+                self.rest_request_budget = min(
+                    self.rest_request_budget, self._rest_core_attempts + max(0, value - 1))
+                if value <= 1:
+                    self.rest_budget_exhausted = True
+                    self._gave_up = True
+
+    def api_usage(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "rest_core_requests": self._rest_core_attempts,
+                "rest_search_requests": self._rest_search_attempts,
+                "rest_remaining": self._rest_remaining,
+                "graphql_requests": self._graphql_attempts,
+                "graphql_points": self._graphql_points,
+                "graphql_remaining": self._graphql_remaining,
+                "rest_budget_exhausted": self.rest_budget_exhausted,
+            }
+
     def record_job_fetch(self, failed: bool) -> None:
         """Count logical run-job fetches, not pages, retries or memo hits.
 
@@ -891,18 +967,29 @@ class GhClient:
             self.job_fetch_count += 1
             self.job_fetch_failed_count += int(failed)
 
-    def _remember_failure_status(self, endpoint: str, status: int | None) -> None:
+    def _remember_failure_status(
+            self, endpoint: str, status: int | None, message: str = "") -> None:
         with self._lock:
             self._failure_status_by_endpoint[endpoint] = status
+            if message:
+                self._failure_message_by_endpoint[endpoint] = message
+            else:
+                self._failure_message_by_endpoint.pop(endpoint, None)
 
     def _clear_failure_status(self, endpoint: str) -> None:
         with self._lock:
             self._failure_status_by_endpoint.pop(endpoint, None)
+            self._failure_message_by_endpoint.pop(endpoint, None)
 
     def failure_status(self, endpoint: str) -> int | None:
         """Final HTTP status from this endpoint's latest failed live request."""
         with self._lock:
             return self._failure_status_by_endpoint.get(endpoint)
+
+    def failure_message(self, endpoint: str) -> str | None:
+        """GitHub's structured message from this endpoint's latest failure."""
+        with self._lock:
+            return self._failure_message_by_endpoint.get(endpoint)
 
     def recover_failure(self, endpoint: str) -> None:
         """Remove a counted endpoint failure after its complete fallback succeeds."""
@@ -910,6 +997,7 @@ class GhClient:
             if endpoint in self._failure_status_by_endpoint:
                 self.errors = max(0, self.errors - 1)
                 del self._failure_status_by_endpoint[endpoint]
+                self._failure_message_by_endpoint.pop(endpoint, None)
 
     @property
     def gave_up(self) -> bool:
@@ -1289,10 +1377,12 @@ class GhClient:
         with self._lock:
             self._blocked_until = max(self._blocked_until, time.time() + wait)
 
-    def _sleep_until_unblocked(self) -> None:
+    def _sleep_until_unblocked(self, *, retry_at_cap: bool = False) -> None:
         """Sleep off any block another worker (or a previous attempt) recorded.
         The single place a backoff is actually served, so a thread never
-        double-sleeps its own block.
+        double-sleeps its own block. A retry already clamped to the cap serves
+        that full wait even if publishing the deadline and logging took time;
+        other workers join the shared block at its remaining duration.
 
         RE-CHECKS after waking: another worker can EXTEND `_blocked_until` while this
         thread is asleep, and a single-shot sleep would wake straight back into the
@@ -1314,7 +1404,8 @@ class GhClient:
             if delay <= 0:
                 return
             served_until = until
-            served = min(delay, _GH_MAX_BACKOFF_S)
+            served = _GH_MAX_BACKOFF_S if retry_at_cap else min(delay, _GH_MAX_BACKOFF_S)
+            retry_at_cap = False  # any later extension uses its own remaining delay
             time.sleep(served)
             self._spend_backoff(served)
 
@@ -1345,7 +1436,9 @@ class GhClient:
           - auth rejection (401, or an auth-shaped 403): never retried per endpoint.
             After a successful call, three consecutive auth rejections trip the
             global breaker: the token stopped working, so trying more queued
-            endpoints cannot recover it.
+            endpoints cannot recover it. Three consecutive plain 403s from late
+            run-job fetches take the same path; permission-shaped 403s elsewhere
+            remain optional and never trip it.
           - Exhausting the retries on any of those is a REAL COVERAGE GAP: it
             counts toward `errors` (tripping the report's partial-coverage banner)
             EVEN on an `allow_missing` endpoint. `allow_missing` means "a 404
@@ -1367,8 +1460,10 @@ class GhClient:
             logger.debug("gh api %s: skipped — the client gave up (rate-limit "
                          "breaker tripped); counted as a coverage gap", endpoint)
             return None
+        retry_at_cap = False
         for attempt in range(1, _GH_MAX_ATTEMPTS + 1):
-            self._sleep_until_unblocked()
+            self._sleep_until_unblocked(retry_at_cap=retry_at_cap)
+            retry_at_cap = False
             if self.gave_up:            # the breaker can trip while we were asleep
                 self._bump(error=True)
                 return None
@@ -1379,11 +1474,11 @@ class GhClient:
             # replay short-circuits in `_json_live`/`_text_live` and never reaches here — so
             # the governor is acquired once per real subprocess and never in offline tests.
             self._governor.acquire(_route_key(endpoint))
-            if self.gave_up:
-                self._bump(error=True)
+            if not self._reserve_rest_request(endpoint):
                 return None
             headers: dict[str, str] = {}
             status: int | None = None
+            failure_message = ""
             try:
                 r = subprocess.run(
                     _gh_argv(endpoint),
@@ -1409,6 +1504,8 @@ class GhClient:
                     # once, so an unmetered re-issue would be a pool-width burst
                     # the pacing never saw and the call budget never recorded.
                     self._governor.acquire(_route_key(endpoint))
+                    if not self._reserve_rest_request(endpoint):
+                        return None
                     self._bump(query=True)
                     r = subprocess.run(
                         _gh_argv(endpoint),
@@ -1443,6 +1540,7 @@ class GhClient:
                 return None
             else:
                 status, headers, body = _split_headers_body(r.stdout or "")
+                self._observe_rest_quota(headers)
                 body = _strip_terminal_escapes(body)
                 if r.returncode == 0:
                     # A success means the failure (if any) was transient — don't let two
@@ -1452,13 +1550,65 @@ class GhClient:
                     with self._lock:
                         self._had_successful_invoke = True
                         self._consecutive_auth_failures = 0
+                        self._consecutive_plain_job_forbidden = 0
+                        self._plain_job_forbidden_uncounted = 0
                     return body
                 stderr = (r.stderr or "").strip()
+                try:
+                    error_doc = json.loads(body)
+                    if isinstance(error_doc, dict) and isinstance(
+                            error_doc.get("message"), str):
+                        failure_message = error_doc["message"]
+                except json.JSONDecodeError:
+                    pass
                 # GitHub puts auth diagnostics in the JSON response body on some
                 # 403s, while gh's stderr can be only "HTTP 403". Classification
                 # needs both pieces of the same failed response; logging below still
                 # uses stderr so a response body is not sprayed into logs.
                 kind = _classify_gh_failure("\n".join((stderr, body)), status, headers)
+            # Some expired credentials yield only ``403 Forbidden`` after the
+            # earlier run-list calls succeeded.  Do not globally reinterpret a
+            # 403: optional branch-protection and permission probes legitimately
+            # use it.  Three consecutive *plain* responses from distinct late
+            # run-job fetches are the narrow evidence that the credential died.
+            plain_late_job_forbidden = (
+                kind == "forbidden"
+                and status == 403
+                and "/actions/runs/" in endpoint
+                and endpoint.split("?", 1)[0].endswith("/jobs")
+                and (failure_message or "").strip().lower() in ("", "forbidden")
+                and not any(cue in (stderr or "").lower() for cue in (
+                    "resource not accessible", "admin rights", "permission",
+                ))
+            )
+            if plain_late_job_forbidden:
+                with self._lock:
+                    if self._had_successful_invoke:
+                        self._consecutive_plain_job_forbidden += 1
+                    else:
+                        self._consecutive_plain_job_forbidden = 0
+                        self._plain_job_forbidden_uncounted = 0
+                    plain_forbidden = self._consecutive_plain_job_forbidden
+                    if plain_forbidden >= 3:
+                        # The first two were tentatively treated as ordinary
+                        # 403s. Once the third proves an auth interruption,
+                        # count the ones an `allow_missing` caller left out of
+                        # `errors` (the paginated main-sample fetch already
+                        # counted its own), and preload the existing auth
+                        # breaker with the same evidence.
+                        self.errors += self._plain_job_forbidden_uncounted
+                        self._plain_job_forbidden_uncounted = 0
+                        self._consecutive_auth_failures = max(
+                            self._consecutive_auth_failures,
+                            plain_forbidden - 1,
+                        )
+                        kind = "auth"
+                    elif self._had_successful_invoke and allow_missing:
+                        self._plain_job_forbidden_uncounted += 1
+            else:
+                with self._lock:
+                    self._consecutive_plain_job_forbidden = 0
+                    self._plain_job_forbidden_uncounted = 0
             if kind != "auth":
                 with self._lock:
                     self._consecutive_auth_failures = 0
@@ -1467,6 +1617,7 @@ class GhClient:
                     if kind == "rate_limit":
                         wait = self._rate_limit_wait(headers, attempt)
                         self._record_block(wait)    # pauses every worker, not just this one
+                        retry_at_cap = wait == _GH_MAX_BACKOFF_S
                     else:
                         wait = (_GH_TRANSIENT_BASE_S * (2 ** (attempt - 1))
                                 + random.uniform(0, 0.5))
@@ -1481,7 +1632,7 @@ class GhClient:
                         _GH_MAX_ATTEMPTS, wait, stderr[:200])
                     continue
                 self._bump(error=True)
-                self._remember_failure_status(endpoint, status)
+                self._remember_failure_status(endpoint, status, failure_message)
                 logger.warning(
                     "gh api %s: %s — GAVE UP after %d attempts. This is a REAL "
                     "COVERAGE GAP (the data exists; we were blocked from it), not "
@@ -1508,7 +1659,7 @@ class GhClient:
                 # fetch, including calls short-circuited after the breaker opens, so
                 # the report states the full sample gap without continuing to hit gh.
                 self._bump(error=True)
-                self._remember_failure_status(endpoint, status)
+                self._remember_failure_status(endpoint, status, failure_message)
                 first_stop = False
                 with self._lock:
                     if self._had_successful_invoke:
@@ -1531,16 +1682,32 @@ class GhClient:
                 return None
             if not allow_missing:
                 self._bump(error=True)
-            self._remember_failure_status(endpoint, status)
+            self._remember_failure_status(endpoint, status, failure_message)
             logger.debug("gh api %s failed (rc=%s, %s): %s",
                          endpoint, r.returncode, kind, stderr[:200])
             return None
         return None                                             # pragma: no cover
 
-    def graphql(self, query: str) -> Any:
-        """One read-only GraphQL request. No retries: lifecycle has a hard call cap."""
+    @property
+    def use_bulk_graphql(self) -> bool:
+        return not self._fixtures_dir and not self._record_dir
+
+    def graphql(self, query: str, variables: dict[str, str | int] | None = None) -> Any:
+        """One read-only GraphQL request. No retries: lifecycle has a hard call cap.
+
+        `variables` carry every value a query depends on: strings go raw (`-f`,
+        never read as `@file`), integers typed (`-F`)."""
         import hashlib
-        key = "graphql/lifecycle/" + hashlib.sha256(query.encode()).hexdigest()
+        variable_args: list[str] = []
+        for name, value in (variables or {}).items():
+            if type(value) is int:
+                variable_args += ["-F", f"{name}={value}"]
+            elif isinstance(value, str):
+                variable_args += ["-f", f"{name}={value}"]
+            else:
+                raise TypeError(f"GraphQL variable {name} must be a string or an integer")
+        keyed = query if not variables else query + "\n" + json.dumps(variables, sort_keys=True)
+        key = "graphql/lifecycle/" + hashlib.sha256(keyed.encode()).hexdigest()
         self._bump(query=True)
         if self._fixtures_dir:
             return self._replay_json(key, True)
@@ -1548,13 +1715,24 @@ class GhClient:
             return None
         self._sleep_until_unblocked()
         self._governor.acquire("graphql")
+        # Keep the recorded key of the original query stable. Live responses also
+        # carry the actual cost and balance, which are separate from REST.
+        query = query.rstrip()
+        if query.endswith("}"):
+            query = query[:-1] + " rateLimit { cost remaining } }"
+        rate = {}
+        with self._lock:
+            self._graphql_attempts += 1
         try:
-            result = subprocess.run(_gh_argv("graphql") + ["-f", "query=" + query],
-                                    capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                _gh_argv("graphql") + ["-f", "query=" + query] + variable_args,
+                capture_output=True, text=True, timeout=60)
             if result.returncode:
                 return None
             _, _, body = _split_headers_body(result.stdout or "")
             data = json.loads(_strip_terminal_escapes(body))
+            if isinstance(data, dict) and isinstance(data.get("data"), dict):
+                rate = data["data"].get("rateLimit") or {}
             if not isinstance(data, dict) or data.get("errors"):
                 return None
             if self._record_dir:
@@ -1562,6 +1740,17 @@ class GhClient:
             return data
         except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired, json.JSONDecodeError):
             return None
+        finally:
+            with self._lock:
+                cost = rate.get("cost") if isinstance(rate, dict) else None
+                remaining = rate.get("remaining") if isinstance(rate, dict) else None
+                if type(cost) is int and cost >= 0:
+                    if self._graphql_points is not None:
+                        self._graphql_points += cost
+                else:
+                    self._graphql_points = None
+                if type(remaining) is int and remaining >= 0:
+                    self._graphql_remaining = remaining
 
     def json(self, endpoint: str, allow_missing: bool = False) -> Any:
         """Run `gh api <endpoint>` and parse JSON. Returns None on failure.
@@ -1677,6 +1866,9 @@ class GhClient:
         except (OSError, subprocess.TimeoutExpired) as e:
             self.probe_failure = f"`gh auth status` could not run: {e}"
             return False
+        # `gh auth status` verifies the token with one live API request.
+        with self._lock:
+            self._rest_core_attempts += 1
         if r.returncode == 0:
             return True
         # Keep the probe's own words: a sandboxed / offline shell and a logged-out gh
@@ -1996,6 +2188,21 @@ def _partial_kind(errors: int,
     return None
 
 
+_BUDGET_ABORT_CAUSE = "because the reserved REST request budget was reached"
+
+
+def _stamp_budget_exhaustion(ds: dict[str, Any], client: GhClient) -> None:
+    """Name the request budget, not API failures, as the cause of a budget stop."""
+    if getattr(client, "rest_budget_exhausted", False) is not True:
+        return
+    reason = str(ds.get("partial_reason") or "")
+    ds["partial_reason"] = (reason.replace(_GENERIC_ABORT_CAUSE, _BUDGET_ABORT_CAUSE)
+                            if _GENERIC_ABORT_CAUSE in reason else
+                            "the reserved REST request budget was reached before "
+                            "measurement completed"
+                            + ("; " + reason.replace(" (gh API error)", "") if reason else ""))
+
+
 def _stamp_auth_interruption(ds: dict[str, Any], client: GhClient) -> None:
     """Preserve the cause and logical job-fetch counts on every collector exit."""
     if getattr(client, "auth_interrupted", False) is not True:
@@ -2143,6 +2350,8 @@ def _chain_facts_for_pr(
     caps: dict[str, float],
     job_graph: "dict[str, dict[str, dict[str, Any]]] | None",
     crit_by_wf: dict[str, dict[str, Any]],
+    *,
+    output_nodes: dict[tuple[str, str], str] | None = None,
 ) -> "dict[str, Any] | None":
     """ENG-1 PR-N1: the per-PR chain TIMING facts — the longest path through each
     workflow-local `needs:` DAG, path length = sum of the members' CAPPED spans
@@ -2176,7 +2385,7 @@ def _chain_facts_for_pr(
     node_checks: dict[tuple[str, str], list[str]] = {}
     peers: list[str] = []
     for name in sorted(capped):
-        node = _check_to_job_node(name, graph, crit_by_wf)
+        node = _check_to_job_node(name, graph, crit_by_wf, output_nodes=output_nodes)
         if node is None:
             peers.append(name)
         else:
@@ -2386,6 +2595,7 @@ def _cite_chain_in_opt21_evidence(findings: "list[dict[str, Any]]",
                     "sizing_basis": "measured",
                     "wall_clock_p50_s": round(before - projection.projected_s, 1),
                     "runner_min_saving": None,
+                    "runner_min_no_effect_reason": _OPT21_NO_RUNNER_MIN_EFFECT,
                     "tier": 1,
                     "realization": "direct",
                     "size_note": "measured change in the workflow's longest dependency path",
@@ -2464,6 +2674,8 @@ def _stamp_chain_facts(
     job_graph: "dict[str, dict[str, dict[str, Any]]] | None",
     crit_by_wf: dict[str, dict[str, Any]],
     sha_intervals: "dict[str, dict[str, tuple[str, str]]]",
+    *,
+    output_nodes_by_sha: dict[str, dict[tuple[str, str], str]] | None = None,
 ) -> "list[dict[str, Any]]":
     """PR-N2 requirement (i), as a pure seam so its revert turns a unit test
     red: BOTH legs of the chain cross-check are scoped to the SPINE's check
@@ -2475,7 +2687,10 @@ def _stamp_chain_facts(
     out: list[dict[str, Any]] = []
     for sha, sha_checks in zip(repr_shas, per_sha_checks):
         scoped = {n: v for n, v in sha_checks.items() if n in spine_checks}
-        cf = _chain_facts_for_pr(scoped, caps, job_graph, crit_by_wf)
+        cf = _chain_facts_for_pr(
+            scoped, caps, job_graph, crit_by_wf,
+            output_nodes=(None if output_nodes_by_sha is None
+                          else output_nodes_by_sha.get(sha, {})))
         if cf is None:
             continue
         intervals = {n: iv for n, iv in (sha_intervals.get(sha) or {}).items()
@@ -2751,58 +2966,252 @@ def _partition_fileless_checks(
     return groundable, fileless
 
 
+# Names the long-pole rule stamped with `pole_basis`, so a reader of the findings can tell it
+# from the retired p50-capped longest-span rule. Pinned equal in blocking_path and verify_report.
+_POLE_BASIS_RULE = "finish_last_measured_p95_v1"
+
+
+def _pole_basis_rows(
+    per_sha_checks: list[dict[str, float]],
+    candidates: "set[str] | frozenset[str]",
+    intervals: "list[dict[str, tuple[str, str]]] | None" = None,
+    attempts: "list[dict[str, int]] | None" = None,
+) -> list[dict[str, Any]]:
+    """The per-PR basis the long-pole ranking reads, one row per sampled PR that ran >=1 positive
+    candidate check (`intervals` / `attempts` are index-aligned with `per_sha_checks`; both come
+    from data already fetched, no extra gh call). Each row holds:
+
+    - `spans_s`: each check's MEASURED job time on that PR, start to finish (no queue), from its
+      interval when both timestamps parse, else the per-PR span; 0.1s-rounded. Never capped at a
+      p50: the P95 clip `_pole_basis_winners` applies is the only clip.
+    - `offsets_s`: each timed check's start minus the earliest start among the row's checks.
+    - `retried`: checks whose interval came from a re-run attempt (`run_attempt` > 1), so the
+      late-re-run rule can drop a re-run that started after the PR's other checks finished.
+
+    Stamped verbatim as `pr_critical_path.pole_basis.per_pr` so the renderer and `verify_report`
+    re-derive exactly what this ranking credits."""
+    rows: list[dict[str, Any]] = []
+    for idx, m in enumerate(per_sha_checks):
+        ivs = (intervals[idx] if intervals is not None and idx < len(intervals) else None) or {}
+        atts = (attempts[idx] if attempts is not None and idx < len(attempts) else None) or {}
+        spans: dict[str, float] = {}
+        starts: dict[str, float] = {}
+        for c, v in m.items():
+            if c not in candidates or not isinstance(v, (int, float)) or isinstance(v, bool):
+                continue
+            iv = ivs.get(c)
+            a = _parse_dt(iv[0]) if iv else None
+            b = _parse_dt(iv[1]) if iv else None
+            span = ((b - a).total_seconds() if a is not None and b is not None and b >= a
+                    else float(v))
+            span = round(span, 1)
+            if span <= 0:
+                continue
+            spans[c] = span
+            if a is not None:
+                starts[c] = a.timestamp()
+        if not spans:
+            continue
+        first = min(starts.values(), default=0.0)
+        row: dict[str, Any] = {
+            "spans_s": spans,
+            "offsets_s": {c: round(t - first, 1) for c, t in starts.items()},
+        }
+        retried = {c: int(atts[c]) for c in spans
+                   if isinstance(atts.get(c), int) and not isinstance(atts.get(c), bool)
+                   and atts[c] > 1}
+        if retried:
+            row["retried"] = retried
+        rows.append(row)
+    return rows
+
+
+def _finish_times(spans: dict[str, float],
+                  offsets: "dict[str, float] | None") -> dict[str, float]:
+    """Each check's effective FINISH on one PR: its (clipped, 0.1s-rounded) span plus its start
+    offset relative to the earliest start among the checks in `spans` that carry one. Only
+    positive spans take an offset: a skipped or zero-length job can carry a late timestamp but is
+    never the work a PR waits on. No offset (no start timestamp) means 0. Rounded to 0.1s;
+    mirrored verbatim by `blocking_path._finish_times` and `verify_report._vr_finish_times`."""
+    offs = offsets or {}
+    timed = [offs[c] for c, v in spans.items() if c in offs and v > 0]
+    base = min(timed, default=0.0)
+    return {c: round(v + (offs[c] - base if c in offs and v > 0 else 0.0), 1)
+            for c, v in spans.items()}
+
+
+def _late_reruns(row: dict[str, Any]) -> set[str]:
+    """The checks a PR's long-pole competition drops as LATE RE-RUNS: a re-run attempt
+    (`retried`) that started at or after the moment every first-attempt check on that PR had
+    finished. That attempt did not run with the PR's other checks (someone re-ran it later), so
+    its offset measures the re-run, not the PR's wait. A re-run that overlapped the first-attempt
+    checks keeps competing, and with no timed first-attempt check (the whole PR re-ran) nothing
+    is dropped. Mirrored verbatim by `blocking_path` and `verify_report`."""
+    spans = row.get("spans_s") or {}
+    offs = row.get("offsets_s") or {}
+    retried = set(row.get("retried") or {})
+    first_ends = [offs[c] + v for c, v in spans.items() if c not in retried and c in offs]
+    if not retried or not first_ends:
+        return set()
+    last_end = max(first_ends)
+    return {c for c in retried if c in spans and c in offs and offs[c] >= last_end}
+
+
+def _pole_basis_winners(rows: list[dict[str, Any]]) -> list[list[str]]:
+    """Per row of `_pole_basis_rows`, every check that FINISHES LAST on that PR (ties all
+    listed, in row order). Late re-runs (`_late_reruns`) sit out; each remaining span is clipped
+    only at that check's P95 across the sampled PRs (the outlier clip: a run above the check's
+    own P95 counts at its P95), then `_finish_times` adds the start offset. Every check in the row
+    competes, displayed or not. Mirrored verbatim by `blocking_path` and `verify_report`."""
+    late = [_late_reruns(row) for row in rows]
+    by_check: dict[str, list[float]] = {}
+    for row, drop in zip(rows, late):
+        for c, v in (row.get("spans_s") or {}).items():
+            if c not in drop:
+                by_check.setdefault(c, []).append(float(v))
+    p95 = {c: _percentile(vals, 95) for c, vals in by_check.items()}
+    out: list[list[str]] = []
+    for row, drop in zip(rows, late):
+        kept = {c: round(min(float(v), p95[c]), 1)
+                for c, v in (row.get("spans_s") or {}).items() if c not in drop}
+        if not kept:
+            out.append([])
+            continue
+        fin = _finish_times(kept, row.get("offsets_s"))
+        mx = max(fin.values())
+        out.append([c for c in kept if fin[c] == mx])
+    return out
+
+
 def _pole_frequencies(per_sha_checks: list[dict[str, float]],
                       candidates: "set[str] | frozenset[str]",
-                      caps: dict[str, float] | None = None) -> dict[str, int]:
-    """Per candidate check, on how many sampled PRs it is the ACTUAL critical path — i.e. the
-    SLOWEST candidate check that PR ran (its concurrent checks run in parallel, so the slowest
-    is the one the developer waits on). This is the honest "is it the merge gate?" signal behind
-    the recurrence floor: a check that is the slowest on many PRs genuinely gates; one that is
-    NEVER the slowest (however often it runs) is not the gate. Computed from the per-PR check
-    maps already in hand (no extra gh call).
+                      intervals: "list[dict[str, tuple[str, str]]] | None" = None,
+                      attempts: "list[dict[str, int]] | None" = None,
+                      *, pole_basis: "list[dict[str, Any]] | None" = None) -> dict[str, int]:
+    """Per candidate check, on how many sampled PRs it is the ACTUAL critical path — the check
+    that FINISHES LAST on that PR, the one the developer waits on. Checks do not all run side by
+    side: a job that `needs:` another starts only when it ends, so a 6-minute job behind a
+    4-minute setup job finishes after a 9-minute job that started at once. This is the honest "is
+    it the merge gate?" signal behind the recurrence floor. Computed from data already in hand.
 
-    Each per-PR span is CAPPED at `caps` (the job-p50 bound from `_pole_caps`) before the argmax
-    — the SAME de-inflation `_segment_pr_populations` applies to build `populations`. Without it
-    the ranker would argmax on raw check-run spans (inflatable by queue / re-run time), so a
-    queue-spiked light check could out-rank a real gate AND the headline could disagree with the
-    `populations` `verify_report.check_headline_pole_actually_gates` re-derives from. `caps=None`
-    (tests / legacy) means no capping.
+    The basis is `_pole_basis_rows` (or `pole_basis`, the same rows already built): each run's
+    measured job time, start to finish with no queue, plus its start offset. Nothing is capped at
+    a p50: only a run above its check's P95 is clipped, and only a re-run that started after the
+    PR's other checks had all finished sits out (`_pole_basis_winners`).
 
-    TIES credit EVERY co-slowest check on the PR (not just the first): two suites with identical
-    (capped) durations both genuinely gate that PR, so both earn the recurrence credit —
+    TIES credit EVERY co-last check on the PR (not just the first): two suites finishing at the
+    same (0.1s-rounded) moment both genuinely gate that PR, so both earn the recurrence credit —
     otherwise insertion order would starve one co-equal gate of all credit and wrongly demote it.
     The sum can therefore exceed the PR count (it is a per-check gate rate, not a partition). Kept
-    behaviour-coupled to `verify_report._vr_pole_frequencies` by a self-test."""
+    behaviour-coupled to `verify_report._vr_pole_basis_frequencies` by a self-test."""
+    rows = (pole_basis if pole_basis is not None
+            else _pole_basis_rows(per_sha_checks, candidates, intervals, attempts))
     freq: dict[str, int] = {c: 0 for c in candidates}
-    for m in per_sha_checks:
-        scoped: dict[str, float] = {}
-        for c, v in m.items():
-            # The caller already removed proven bookkeeping. Short required or
-            # `needs:` jobs remain real gate candidates even below the display cutoff.
-            if c in candidates and isinstance(v, (int, float)):
-                # Round to 0.1s to match `_segment_pr_populations`'s `round(eff, 1)` EXACTLY, so the
-                # engine's argmax and the verifier's re-derivation from `populations` can never
-                # disagree on a sub-decisecond tie (a no-op on real second-granularity data, but the
-                # code shouldn't rely on that — adversarial-review latent gap).
-                scoped[c] = round(min(v, caps[c]) if caps and c in caps else v, 1)
-        if not scoped:
-            continue
-        mx = max(scoped.values())
-        for c, v in scoped.items():
-            if v == mx:
+    for winners in _pole_basis_winners(rows):
+        for c in winners:
+            if c in freq:
                 freq[c] += 1
     return freq
+
+
+def _short_pole_exclusion_sets(
+    pr_check_p50: dict[str, float],
+    _span_caps: dict[str, float],
+    _era_sha_intervals: "dict[str, dict[str, tuple[str, str]]]",
+    _era_check_wf_of: "Callable[[str], str | None]",
+    _confirmed_gate_checks: "frozenset[str] | None",
+    spine_required_scoped: bool,
+    req_names: "frozenset[str] | set[str]",
+    _job_graph: "dict[str, dict[str, dict[str, Any]]] | None",
+    crit_by_wf: dict[str, dict[str, Any]],
+) -> "tuple[set[str], set[str], set[str]]":
+    """The short checks kept off the pole basis: (bookkeeping, protected_short_gates,
+    short_required_aggregators). Bookkeeping = a sub-`GATE_BOOKKEEPING_CUTOFF_S` check that
+    finished last in its workflow on a sampled PR and is not a confirmed gate; protected =
+    the bookkeeping checks kept anyway because nothing substantive remains; short required
+    aggregators = tiny required jobs with `needs:`, excluded from poles but still part of the
+    confirmed gate chain. `bookkeeping` and `short_required_aggregators` are removed from the
+    spine by the caller. A short collecting job that `needs:` long work is kept off the pole
+    basis too: it finishes last only because it waits on that work, so the finish-time ranking
+    credits the upstream check it waited on (that check finishes last among what remains)."""
+    # Duration alone does not make a job bookkeeping. It must also have
+    # actually finished last on a sampled PR (the distortion this filter is
+    # meant to remove), and a confirmed required/needs-reachable chain remains
+    # real developer wait even when its stages are fast.
+    _bookkeeping_last_finishers: set[str] = set()
+    _bookkeeping_last_freq: dict[str, int] = defaultdict(int)
+    for _intervals in _era_sha_intervals.values():
+        _completed_by_wf: dict[str, dict[str, datetime]] = defaultdict(dict)
+        for _name, (_start, _end) in _intervals.items():
+            _ended = _parse_dt(_end)
+            if _name not in pr_check_p50 or _ended is None:
+                continue
+            _wf_key = _era_check_wf_of(_name) or f"<unmapped:{_name}>"
+            _completed_by_wf[_wf_key][_name] = _ended
+        for _completed in _completed_by_wf.values():
+            _latest = max(_completed.values())
+            for _name, _ended in _completed.items():
+                if _ended == _latest:
+                    _bookkeeping_last_finishers.add(_name)
+                    _bookkeeping_last_freq[_name] += 1
+    _bookkeeping_checks = {
+        name for name, span in pr_check_p50.items()
+        if float(_span_caps.get(name, span)) < _GATE_BOOKKEEPING_CUTOFF_S
+        and name in _bookkeeping_last_finishers
+        and (_confirmed_gate_checks is None or name not in _confirmed_gate_checks)
+    }
+    _protected_short_gates: set[str] = set()
+    if _confirmed_gate_checks is None and _bookkeeping_checks:
+        _remaining = set(pr_check_p50) - _bookkeeping_checks
+        _remaining_has_substantive = any(
+            float(_span_caps.get(name, pr_check_p50[name]))
+            >= _GATE_BOOKKEEPING_CUTOFF_S
+            for name in _remaining)
+        if (not _remaining_has_substantive
+                and not any(_bookkeeping_last_freq.get(name, 0) > 0
+                            for name in _remaining)):
+            # With no readable required set, duration alone must not erase the
+            # only observed gate and crown a faster check that finished last on
+            # zero sampled PRs. Preserve the most frequent last finisher; ties
+            # remain ties rather than depending on insertion order.
+            _best = max(_bookkeeping_last_freq.get(name, 0)
+                        for name in _bookkeeping_checks)
+            _protected_short_gates = {
+                name for name in _bookkeeping_checks
+                if _bookkeeping_last_freq.get(name, 0) == _best}
+            _bookkeeping_checks.difference_update(_protected_short_gates)
+    _short_required_aggregators: set[str] = set()
+    if spine_required_scoped and req_names and _job_graph:
+        for _name, _span in pr_check_p50.items():
+            if (_name not in req_names
+                    or _name not in _bookkeeping_last_finishers
+                    or float(_span_caps.get(_name, _span)) >= _GATE_BOOKKEEPING_CUTOFF_S):
+                continue
+            _node = _check_to_job_node(_name, _job_graph, crit_by_wf)
+            if _node is None:
+                _node = _check_to_job_node_scanned(_name, _job_graph)
+            if _node is None:
+                continue
+            _wf, _jid = _node
+            _meta = (_job_graph.get(_wf) or {}).get(_jid) or {}
+            if _meta.get("needs"):
+                # A tiny required aggregation job is not the work a developer
+                # waits to optimize; its `needs:` dependencies are. Exclude it
+                # from poles without calling it bookkeeping, because it remains
+                # part of the confirmed gate chain.
+                _short_required_aggregators.add(_name)
+    return _bookkeeping_checks, _protected_short_gates, _short_required_aggregators
 
 
 def _rank_spine_present_first(
     pr_check_p50: dict[str, float],
     per_sha_checks: list[dict[str, float]],
     req_names: "frozenset[str] | set[str]",
-    caps: dict[str, float] | None = None,
     confirmed_gate_checks: "frozenset[str] | set[str] | None" = None,
+    pole_basis: "list[dict[str, Any]] | None" = None,
 ) -> tuple[tuple[tuple[str, float], ...], dict[str, int], int, dict[str, int]]:
-    """Order the merge-wait spine so checks that ACTUALLY gate the merge — the slowest job a PR
-    waits on, on at least `_POLE_RECUR_FLOOR` sampled PRs — rank ABOVE one-path outliers, each
+    """Order the merge-wait spine so checks that ACTUALLY gate the merge — the job a PR
+    waits on (finishes last, `_pole_frequencies`), on at least `_POLE_RECUR_FLOOR` sampled PRs — rank ABOVE one-path outliers, each
     tier by p50 desc, so the headline pole is a genuine recurring gate, not a lightweight
     always-present check nor a single-PR giant. A required check gates by definition and is
     EXEMPT (never demoted). INERT (plain p50 order) below `_RARE_PRESENCE_MIN_PR` PRs, where the
@@ -2818,18 +3227,16 @@ def _rank_spine_present_first(
     check-packages, the actual pole on 0/20 PRs, drops out of the headline)."""
     all_checks = set(pr_check_p50)
     present, n_pr = _check_presence(per_sha_checks, all_checks)
-    # Once required reachability has been resolved, an unpinnable conservative keep is not
-    # evidence about which check blocked merging. Keep it in the spine for disclosure, but
-    # compute recurrence only among checks confirmed required/needs-reachable. None means
-    # reachability was unreadable and preserves the historical basis exactly.
-    gate_checks = (all_checks if confirmed_gate_checks is None
-                   else all_checks & set(confirmed_gate_checks))
-    gate_freq = _pole_frequencies(per_sha_checks, gate_checks, caps)
+    # Every spine check competes on each PR, confirmed or not: a PR waits on whichever check
+    # finishes last, so a win by a check that cannot be confirmed as merge-blocking is that
+    # check's win, never handed to the next check. Confirmation only decides the display tier
+    # below (an unconfirmed check is never crowned over a confirmed one).
+    gate_freq = _pole_frequencies(per_sha_checks, all_checks, pole_basis=pole_basis)
     pole_freq = {c: gate_freq.get(c, 0) for c in all_checks}
     tier_ok = n_pr >= _RARE_PRESENCE_MIN_PR
 
     def is_rare(c: str) -> bool:
-        # Rare == not a recurring actual gate: the slowest job on FEWER than the floor of sampled
+        # Rare == not a recurring actual gate: the last-finishing job on FEWER than the floor of sampled
         # PRs. Required checks gate by definition (exempt). Below the min-sample floor the
         # frequency is noise, so demote nothing (plain p50 order).
         if confirmed_gate_checks is not None and c not in confirmed_gate_checks:
@@ -5068,6 +5475,8 @@ def _sampling_provenance_fields(sample_diag: dict[str, Any]) -> dict[str, Any]:
             "selection_limited", False),
         "sample_distinct_days": sample_diag.get("distinct_days", 0),
         "sample_min_distinct_days": _PR_SAMPLE_MIN_DISTINCT_DAYS,
+        **({"sample_min_elapsed_days": sample_diag["min_elapsed_days"]}
+           if sample_diag.get("min_elapsed_days") is not None else {}),
         "sample_span_first": sample_diag.get("span_first", ""),
         "sample_span_last": sample_diag.get("span_last", ""),
         "sample_partial_count": sample_diag.get("partial_count", 0),
@@ -5787,10 +6196,9 @@ _ALL_RUNS_EXCLUDED_NOTE = (
     "(timed out, cancelled, or failed at or past the 6-hour default timeout), so "
     "there is no completed-run compute to measure this saving against")
 
-_SIZING: dict[str, dict[str, Any]] = {
+_LEGACY_SIZING: dict[str, dict[str, Any]] = {
     # --- Static fast-path patterns (scan.py registers detectors for these) ---
     "OPT17": {"model": "direct", "default_s": 30.0},
-    "OPT23": {"model": "parallel-rebalance"},
     "OPT28": {"model": "direct", "default_s": 5.0},
     "OPT32": {"model": "runner-min-only"},
     # OPT35's STATIC fallback (residual appendix rows, when a shard matrix has no
@@ -5857,7 +6265,6 @@ _SIZING: dict[str, dict[str, Any]] = {
               "note": "maintainability only — a composite action de-duplicates "
                       "the YAML but changes zero runtime (each job still runs "
                       "checkout + install); no wall-clock or runner-minute saving"},
-    "OPT13": {"model": "direct", "default_s": 90.0},  # build step in jobs that don't need it
     "OPT14": {"model": "direct", "default_s": 45.0},  # repeated checkout/setup
     "OPT15": {"model": "direct", "default_s": 90.0},  # cross-workflow build redundancy
     "OPT16": {"model": "direct", "default_s": 10.0},  # within-job duplicate commands
@@ -5891,6 +6298,7 @@ _SIZING: dict[str, dict[str, Any]] = {
     # OPT108: measured from the comment workflow's short successful runs
     # (`_size_opt108_comment_runs`); unsized with its reason otherwise.
     "OPT108": {"model": "measured"},
+    "OPT112": {"model": "measured"},
     "OPT29": {"model": "runner-min-only", "hit_rate": 0.1, "cost_basis": "affected_jobs",
               "cost_basis_rate_label": "the merge_group-run share",
               "cost_basis_label": "the merge_group-run share of the job's compute reclaimed by "
@@ -5957,10 +6365,22 @@ _SIZING: dict[str, dict[str, Any]] = {
     # hit_rate — a modeled number here would re-create exactly the inference
     # OPT49 was cut for.
     "OPT80": {"model": "measured"},  # checkout stalls on the tail
+    # Local-hook duplication owns measured step-time sizing on both axes.
+    "OPT105": {"model": "measured"},
     # Hidden Failures and Dead Config.
     "OPT68": {"model": "runner-min-only", "hit_rate": 0.0},  # broken step masked — reliability
     "OPT69": {"model": "runner-min-only", "hit_rate": 0.0},  # dead env vars — cosmetic
 }
+_SIZING = registered_mapping((
+    *_LEGACY_SIZING.items(),
+    *((p.id, p.sizing) for p in _REGISTERED_PATTERNS.values()
+      if p.sizing is not None and not callable(p.sizing)),
+))
+_REGISTERED_SIZERS = {
+    p.id: p.sizing for p in _REGISTERED_PATTERNS.values() if callable(p.sizing)
+}
+if _LEGACY_SIZING.keys() & _REGISTERED_PATTERNS.keys():
+    raise ValueError("a registered pattern still owns a legacy sizing model")
 
 # Patterns whose canonical fix inserts a SERIAL gate (build-once → fan-out,
 # artifact handoff). Per wall-clock-methodology.md §4 (serial-gate /
@@ -6254,6 +6674,7 @@ def _opt108_unmeasured(finding: dict[str, Any], reason: str, **counts: Any) -> N
     finding["realization"] = "none"
     finding["size_note"] = (f"runner-minute saving not sized ({reason}); "
                             f"{_OPT108_NO_WALL_CLOCK}")
+    finding["runner_min_unsized_reason"] = reason
 
 
 def _size_opt108_comment_runs(
@@ -6437,7 +6858,9 @@ def _measure_opt32_path_filters(
     changed_files: dict[int, list[str] | None] | None = None,
 ) -> None:
     """Measure OPT32 only from PRs already selected by the normal run sample."""
-    targets = [f for f in findings if f.get("pattern") == "OPT32"]
+    targets = [f for f in findings
+               if f.get("pattern") == "OPT32"
+               and not f.get("opt32_deploy_test_paths")]
     if not targets:
         return
     repo_patterns, pattern_sources = _opt32_repository_paths_ignore(wf_docs)
@@ -6466,6 +6889,10 @@ def _measure_opt32_path_filters(
         for number in numbers_by_workflow.get(
             str(finding.get("workflow_file") or ""), [])))
     changed = changed_files if changed_files is not None else {}
+    from github_bulk_reads import changed_files as bulk_changed_files
+
+    changed.update(bulk_changed_files(
+        client, repo, [number for number in all_numbers if number not in changed]))
     for number in all_numbers:
         if number not in changed:
             changed[number] = _opt32_changed_files(client, repo, number)
@@ -6533,6 +6960,253 @@ def _measure_opt32_path_filters(
                       "`*.md`, `docs/**/*.md`, `LICENSE*`, `.github/*.md`.")
         finding["evidence"] = (str(finding.get("evidence") or "").rstrip()
                                + measured + coverage + suffix)
+
+
+_OPT39_LANGUAGE_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "go": (".go",),
+    "python": (".py", ".pyi"),
+    "rust": (".rs",),
+}
+def _opt39_paths_classification(
+        paths: list[str], language_inputs: list[str], workflow_inputs: list[str]) -> str:
+    """Classify exact-run paths against an explicit, complete owner map."""
+    if not paths:
+        return "unknown"
+    for path in paths:
+        if any(_opt32_glob_matches(path, pattern) for pattern in language_inputs):
+            return "relevant"
+        if not any(_opt32_glob_matches(path, pattern) for pattern in workflow_inputs):
+            return "unknown"
+    return "irrelevant"
+
+
+def _opt39_exact_changed_files(
+        client: GhClient, repo: str, run: dict[str, Any]) -> list[str] | None:
+    """Read the exact base/head comparison captured on one historical PR run."""
+    pulls = run.get("pull_requests")
+    if not isinstance(pulls, list) or not pulls or not isinstance(pulls[0], dict):
+        return None
+    pull = pulls[0]
+    base = (pull.get("base") or {}).get("sha") if isinstance(pull.get("base"), dict) else None
+    head = (pull.get("head") or {}).get("sha") if isinstance(pull.get("head"), dict) else None
+    # The run tested its own commit. A pull request's recorded head can be a
+    # later push, so price the run's commit whenever the run names one.
+    run_head = run.get("head_sha")
+    if isinstance(run_head, str) and re.fullmatch(r"[0-9a-fA-F]{40}", run_head):
+        head = run_head
+    if not (isinstance(base, str) and isinstance(head, str)
+            and re.fullmatch(r"[0-9a-fA-F]{40}", base)
+            and re.fullmatch(r"[0-9a-fA-F]{40}", head)):
+        return None
+    doc = client.json(f"repos/{repo}/compare/{base}...{head}")
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, list) or not files or len(files) >= 300:
+        return None
+    paths: list[str] = []
+    supported = {"added", "modified", "removed", "renamed", "copied", "changed",
+                 "unchanged"}
+    for row in files:
+        if not isinstance(row, dict) or row.get("status") not in supported:
+            return None
+        filename = row.get("filename")
+        previous = row.get("previous_filename")
+        if not isinstance(filename, str) or not filename:
+            return None
+        if row.get("status") == "renamed" and not isinstance(previous, str):
+            return None
+        if previous is not None and not isinstance(previous, str):
+            return None
+        paths.append(filename)
+        if previous:
+            paths.append(previous)
+    return paths
+
+
+def _opt39_unsized(finding: dict[str, Any], reason: str, **counts: Any) -> None:
+    finding["language_path_measurement"] = {
+        "status": "unmeasured", "reason": reason, **counts}
+    finding["wall_clock_p50_s"] = 0.0
+    finding["runner_min_saving"] = None
+    finding["runner_minute_effect"] = {"direction": "unsized", "reason": reason}
+    finding["tier"] = 2
+    finding["realization"] = "none"
+    finding["sizing_basis"] = "measured"
+    finding["size_note"] = (
+        f"runner-minute saving not sized ({reason}); changed-path lookup must "
+        "run the job whenever it is unknown or fails")
+    finding["runner_min_unsized_reason"] = reason
+
+
+def _measure_opt39_language_jobs(
+    client: GhClient,
+    repo: str,
+    findings: list[dict[str, Any]],
+    sampled_runs_by_wf: dict[str, list[dict[str, Any]]],
+    jobs_per_run_by_wf: dict[str, list[list[dict[str, Any]]]],
+    vol_by_wf: dict[str, int | None],
+    job_graph: Any,
+) -> None:
+    """Measure OPT39 per-language jobs from the sampled PRs and their job compute."""
+    targets = [
+        finding for finding in findings
+        if finding.get("pattern") == "OPT39"
+        and finding.get("opt39_job_kind") == "per-language-toolchain"
+    ]
+
+    def withhold(finding: dict[str, Any]) -> None:
+        if finding in findings:
+            findings.remove(finding)
+
+    for finding in targets:
+        workflow = str(finding.get("workflow_file") or "")
+        languages = {
+            str(language).lower() for language in finding.get("opt39_languages") or []
+            if str(language).lower() in _OPT39_LANGUAGE_SUFFIXES
+        }
+        if not languages:
+            withhold(finding)
+            continue
+        language_inputs = [
+            str(pattern) for pattern in finding.get("opt39_language_inputs") or []
+            if isinstance(pattern, str) and pattern.strip()
+        ]
+        workflow_inputs = [
+            str(pattern) for pattern in finding.get("opt39_workflow_inputs") or []
+            if isinstance(pattern, str) and pattern.strip()
+        ]
+        if not language_inputs or not workflow_inputs:
+            _opt39_unsized(
+                finding, "the job's complete language input map is not declared",
+                sampled_prs=0, unknown_prs=0, missing_job_rows=0)
+            continue
+        workflow_runs = list(sampled_runs_by_wf.get(workflow, []))
+        sampled_runs = [
+            run for run in workflow_runs
+            if str(run.get("event") or "") in {"pull_request", "pull_request_target"}
+        ]
+        if not workflow_runs or not sampled_runs:
+            withhold(finding)
+            continue
+        if any(not isinstance(_run_pr_number(run), int) for run in sampled_runs):
+            withhold(finding)
+            continue
+        exact_paths: dict[str, list[str] | None] = {}
+        for run in sampled_runs:
+            run_id = _run_id(run)
+            if not run_id:
+                withhold(finding)
+                break
+            exact_paths[run_id] = _opt39_exact_changed_files(client, repo, run)
+        if finding not in findings:
+            continue
+        if any(paths is None for paths in exact_paths.values()):
+            withhold(finding)
+            continue
+        classifications = {
+            run_id: _opt39_paths_classification(
+                paths or [], language_inputs, workflow_inputs)
+            for run_id, paths in exact_paths.items()
+        }
+        if any(value == "unknown" for value in classifications.values()):
+            withhold(finding)
+            continue
+        aliases: set[str] = set()
+        for job_name in finding.get("affected_jobs") or []:
+            aliases.update(_own_workflow_job_identities(
+                job_graph, workflow, str(job_name)))
+        rows: list[tuple[int, str, float]] = []
+        missing_job_rows = 0
+        for run_jobs in jobs_per_run_by_wf.get(workflow, []):
+            run_id = next((
+                str(job.get("_run_id")) for job in run_jobs
+                if job.get("_run_id") not in (None, "")
+            ), "")
+            if not run_id or run_id not in classifications:
+                continue
+            matched = [
+                job for job in run_jobs
+                if _whole_run_cancel_base_key(str(job.get("name") or "")) in aliases
+            ]
+            priced = [_billable_equiv_min(job) for job in matched]
+            if not matched or any(value is None for value in priced):
+                missing_job_rows += 1
+                continue
+            classification = classifications.get(run_id, "unknown")
+            rows.append((run_id, classification,
+                         float(sum(value for value in priced if value is not None))))
+        classified = rows
+        if missing_job_rows:
+            _opt39_unsized(
+                finding, "some affected job timings were missing or unreadable",
+                sampled_prs=len(classified), unknown_prs=0,
+                missing_job_rows=missing_job_rows)
+            continue
+        if not classified:
+            withhold(finding)
+            continue
+        monthly_volume = vol_by_wf.get(workflow)
+        if not isinstance(monthly_volume, int) or monthly_volume <= 0:
+            _opt39_unsized(
+                finding, "the workflow's 30-day run volume is unknown or zero",
+                sampled_prs=len(classified), unknown_prs=0,
+                missing_job_rows=missing_job_rows)
+            continue
+        irrelevant = [row for row in classified if row[1] == "irrelevant"]
+        if not irrelevant:
+            withhold(finding)
+            continue
+        sample_saved = sum(row[2] for row in irrelevant)
+        pr_volume = monthly_volume * len(sampled_runs) / len(workflow_runs)
+        saving = round(sample_saved / len(classified) * pr_volume, 1)
+        total_sample_compute = sum(row[2] for row in classified)
+        cap = round(total_sample_compute / len(classified) * pr_volume, 1)
+        saving = min(saving, cap)
+        language_text = "/".join(sorted(languages))
+        population = (
+            f"one {len(workflow_runs)}-run workflow sample "
+            f"({len(sampled_runs)} pull-request runs; {len(classified)} priced)"
+        )
+        measurement = {
+            "status": "measured",
+            "languages": sorted(languages),
+            "sampled_prs": len(classified),
+            "irrelevant_prs": len(irrelevant),
+            "unknown_prs": 0,
+            "missing_job_rows": missing_job_rows,
+            "sample_runner_minutes_saved": round(sample_saved, 1),
+            "sample_runner_minutes_total": round(total_sample_compute, 1),
+            "workflow_runs_30d": monthly_volume,
+            "estimated_pr_runs_30d": round(pr_volume, 1),
+            "workflow_sampled_runs": len(workflow_runs),
+            "pr_sampled_runs": len(sampled_runs),
+            "runner_minutes_per_30d": saving,
+            "affected_compute_cap_min_30d": cap,
+            "sample_population": population,
+        }
+        finding["language_path_measurement"] = measurement
+        finding["wall_clock_p50_s"] = 0.0
+        finding["runner_min_saving"] = saving
+        finding["runner_minute_effect"] = {
+            "direction": "saving", "runner_min_per_month": saving}
+        finding["tier"] = 2
+        finding["realization"] = "none"
+        finding["sizing_basis"] = "measured"
+        finding["size_note"] = (
+            f"runner-minute saving: {saving:.1f} per 30 days from {population}; "
+            "pull-request wall-clock is not credited because an unchanged required "
+            "aggregate may still gate the merge")
+        finding["evidence"] = (
+            str(finding.get("evidence") or "").rstrip()
+            + f" Measured {len(irrelevant)} of {len(classified)} sampled pull-request "
+              f"runs with no "
+              f"{language_text} input; their affected jobs used {sample_saved:.1f} "
+              f"runner-minutes in {population}, projecting a saving of {saving:.1f} "
+              f"runner-minutes per 30 days from {monthly_volume} workflow runs."
+            + f" The 30-day scale applies the sample's {len(sampled_runs)} of "
+              f"{len(workflow_runs)} pull-request event share to the workflow's "
+              f"{monthly_volume} total runs."
+            + " Unknown or failed changed-path lookups must run every language job."
+        )
 
 
 _CACHE_SIZING_PATTERNS = frozenset(
@@ -6725,12 +7399,16 @@ def _cache_guard_changed_files(
     sampled_runs_by_wf: dict[str, list[dict[str, Any]]],
     changed: dict[int, list[str] | None],
 ) -> None:
+    from github_bulk_reads import changed_files as bulk_changed_files
+
     workflows = {str(f.get("workflow_file") or "") for f in candidates}
-    for workflow in workflows:
-        for run in sampled_runs_by_wf.get(workflow, []):
-            number = _run_pr_number(run)
-            if isinstance(number, int) and number not in changed:
-                changed[number] = _opt32_changed_files(client, repo, number)
+    numbers = dict.fromkeys(number for workflow in sorted(workflows)
+                            for run in sampled_runs_by_wf.get(workflow, [])
+                            if isinstance(number := _run_pr_number(run), int))
+    changed.update(bulk_changed_files(client, repo, [n for n in numbers if n not in changed]))
+    for number in numbers:
+        if number not in changed:
+            changed[number] = _opt32_changed_files(client, repo, number)
 
 
 def _cache_guard_check(status: str, detail: str, **data: Any) -> dict[str, Any]:
@@ -6871,6 +7549,8 @@ def _apply_cache_sizing_guard(
         prior_note = str(finding.get("size_note") or "").strip()
         guard_note = f"cache saving uncredited: {details}"
         finding["size_note"] = f"{prior_note}; {guard_note}" if prior_note else guard_note
+        finding["runner_min_unsized_reason"] = (
+            f"the cache sizing checks did not pass: {details}")
 
 
 def _affected_job_p50(f: dict[str, Any], crit: dict[str, Any]) -> float:
@@ -6952,6 +7632,8 @@ def _ground_opt12_duplicate_test_work(
                 "size_note": ("duplicate test work found, but matching push-lane job "
                               "timings were unavailable; measure the duplicate suite "
                               "before crediting time"),
+                "runner_min_unsized_reason": (
+                    "matching push-lane job timings were unavailable"),
                 "sizing_basis": "measured",
             })
             continue
@@ -7035,9 +7717,138 @@ def _demote_runner_min(f: dict[str, Any], note: str) -> None:
     f["runner_min_note"] = f"{existing}; {note}" if existing else note
 
 
+_JOB_EXPANDING_EFFECT_PATTERNS = frozenset(("OPT24",))
+def _unsized_runner_min(f: dict[str, Any], reason: str) -> None:
+    """Record WHY this finding's runner-minute saving is unsized.
+
+    The report's group heading reads `runner_min_unsized_reason`; without it a
+    finding whose saving is real but unsized falls back to "no bill saving",
+    which misstates it. The reason must be literally true for the branch that
+    left `runner_min_saving` at None. A reason an earlier branch already stamped
+    is kept (it is the more specific one)."""
+    if not f.get("runner_min_unsized_reason"):
+        f["runner_min_unsized_reason"] = reason
+
+
+_NO_MONTHLY_VOLUME_REASON = "the workflow's monthly run count was not measured"
+_OPT16_TEST_BUILD_UNSIZED = (
+    "static source proves the repeated build shape but no build duration or "
+    "monthly execution count is measured")
+# Removing a `needs:` edge changes when the dependent job starts, not how long
+# any job runs; on runs where the dependency fails the dependent now runs too.
+_OPT21_NO_RUNNER_MIN_EFFECT = (
+    "removing a `needs:` edge changes when the dependent job starts, not how long "
+    "any job runs")
+
+
 def _size_finding(f: dict[str, Any], crit: dict[str, Any],
                   monthly_volume: int | None) -> None:
-    """Set wall_clock_p50_s and runner_min_saving on the finding in-place."""
+    """Set wall_clock_p50_s and runner_min_saving on the finding in-place.
+
+    Every branch that leaves `runner_min_saving` at None (unsized) also stamps
+    a literally true `runner_min_unsized_reason`; a branch that sizes the
+    effect to zero sets 0.0 (`tests/test_unsized_reason_guard.py`)."""
+    registered_sizer = _REGISTERED_SIZERS.get(f.get("pattern"))
+    if registered_sizer is not None:
+        registered_sizer(f, crit, monthly_volume)
+        return
+    if f.get("pattern") in _JOB_EXPANDING_EFFECT_PATTERNS:
+        floor = f.get("runner_minute_setup_floor_s")
+        if isinstance(floor, (int, float)) and floor > 0 and monthly_volume:
+            f["runner_minute_effect"] = {
+                "direction": "added_cost",
+                "runner_min_per_month": round(float(floor) * monthly_volume / 60.0, 3),
+                "runs_per_month": monthly_volume,
+                "setup_floor_s": round(float(floor), 1),
+                "assumed_shards": 2,
+            }
+        else:
+            f["runner_minute_effect"] = {
+                "direction": "unsized",
+                "reason": "no measured repeated setup floor or monthly run volume",
+                "assumed_shards": 2,
+            }
+    if f.get("mutable_shard_timings_static"):
+        return  # Pinning a timing record does not establish a measured saving.
+    if f.get("positional_splitter_static"):
+        # Source proves an unstable assignment rule, not a duration or current
+        # imbalance. Any runner-minute saving (fewer shard timeouts and reruns)
+        # is real but unsized; do not invent the measured OPT25 wall-clock model.
+        f["wall_clock_p50_s"] = None
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        f.setdefault(
+            "size_note",
+            "runner-minute saving: unsized (passing runs execute the same tests in "
+            "the same shard jobs, so any saving comes from fewer shard timeouts and "
+            "reruns, which no CI per-test timings measure yet); the wall-clock saving "
+            "is unsized until CI per-test timings measure the imbalance",
+        )
+        f.setdefault(
+            "runner_min_unsized_reason",
+            "passing runs execute the same tests in the same shard jobs, so any "
+            "saving comes from fewer shard timeouts and reruns, which no CI per-test "
+            "timings measure yet",
+        )
+        return
+    if f.get("source_test_build_repeat"):
+        # Source proves repeated construction but contains no duration. Do not
+        # feed this OPT16 extension through the generic 10-second model: the
+        # issue's safest recipe first shares the build, then measures it.
+        f["wall_clock_p50_s"] = None
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        f.setdefault(
+            "size_note",
+            "runner-minute saving: unsized (static source proves the repeated "
+            "build shape but no build duration or monthly execution count is measured)",
+        )
+        _unsized_runner_min(f, _OPT16_TEST_BUILD_UNSIZED)
+        return
+    if f.get("opt32_deploy_test_paths"):
+        f["wall_clock_p50_s"] = 0.0
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        f["size_note"] = (
+            "runner-minute saving is not sized until test-only default-branch "
+            "merge frequency and the deploy jobs' measured compute are available"
+        )
+        _unsized_runner_min(f, (
+            "test-only default-branch merge frequency and the deploy jobs' "
+            "measured compute were not available"))
+        return
+    if f.get("oversized_fixture_static"):
+        # Source proves that a very large artifact is used as byte payload, but
+        # not how long that test spends on it or how often it runs. Preserve the
+        # detector's explicit unsized result instead of applying a flat model.
+        f["wall_clock_p50_s"] = None
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        f.setdefault(
+            "size_note",
+            "runner-minute saving: unsized (affected test duration and monthly "
+            "run count were not measured)",
+        )
+        # The report's group heading reads this reason; without it the heading
+        # falls back to "no bill saving", which misstates a real, unsized saving.
+        f.setdefault(
+            "runner_min_unsized_reason",
+            "affected test duration and monthly run count were not measured",
+        )
+        return
+    if f.get("bun_install_cache_missing"):
+        f["wall_clock_p50_s"] = None
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        reason = "the proposed cache's hit rate and warm Bun install time have not been measured"
+        f["size_note"] = f"runner-minute saving: unsized ({reason})"
+        _unsized_runner_min(f, reason)
+        return
     cache_confirmation = f.get("cache_log_confirmation")
     confirmed_miss_majority = (
         isinstance(cache_confirmation, dict)
@@ -7052,6 +7863,9 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
         f["size_note"] = ("workflow configuration proves the cache shape needs review; "
                           "credit no saving until this job's logs measure a miss and "
                           "the restore/build cost")
+        _unsized_runner_min(f, (
+            "this job's logs have not measured a cache miss or the restore/build "
+            "cost"))
         return
     if f.get("sizing_basis") == "measured" and (
             "wall_clock_p50_s" in f or "runner_min_saving" in f):
@@ -7063,6 +7877,9 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
         f.setdefault("tier", 1 if isinstance(wc, (int, float)) and wc > 0 else 2)
         f.setdefault("realization", "direct" if isinstance(wc, (int, float)) and wc > 0 else "none")
         f.setdefault("size_note", "")
+        if not isinstance(f.get("runner_min_saving"), (int, float)):
+            _unsized_runner_min(f, "the measuring detector produced no monthly "
+                                   "runner-minute figure")
         return
     pat = f.get("pattern", "")
     cfg = _SIZING.get(pat)
@@ -7074,11 +7891,31 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
         f["tier"] = 2
         f["realization"] = "none"
         f["size_note"] = "no sizing model wired for this pattern yet"
+        _unsized_runner_min(f, "no sizing model is wired for this pattern yet")
         return
 
     long_pole = crit.get("long_pole_p50", 0.0)
     floor = crit.get("floor_p50", 0.0)
     model = cfg["model"]
+
+    if isinstance(f.get("opt16_analysis_repeat"), dict):
+        # OPT16's repeated-analysis form (only scan.py stamps this fact; keyed on
+        # the fact, not the ID, so the sizing-class battery stays complete).
+        # Repeated analysis with only report/include selectors changed: the
+        # combined run still performs the analysis once, so the flat OPT16
+        # default (one whole duplicate command) is not this variant's saving.
+        f["wall_clock_p50_s"] = None
+        f["runner_min_saving"] = None
+        f["tier"] = 2
+        f["realization"] = "none"
+        f["size_note"] = (
+            "runner-minute saving: unsized (the combined run still performs the "
+            "analysis once; time the separate runs and the combined run on the "
+            "same commit before crediting minutes)")
+        _unsized_runner_min(f, (
+            "the combined run still performs the analysis once, and the separate "
+            "and combined runs were not timed on the same commit"))
+        return
 
     if _opt9_is_build_state(f):
         f["wall_clock_p50_s"] = None
@@ -7091,6 +7928,9 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
             "validation, and save overhead — measure before and after on the "
             "same workload before crediting seconds"
         )
+        _unsized_runner_min(f, (
+            "the cache's restore, validation and save overhead were not measured "
+            "before and after on the same workload"))
         return
 
     # Guardrail A — D12 serial-gate auto-demote.
@@ -7145,6 +7985,8 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
         f["tier"] = 1 if wc > 0 else 2
         f["realization"] = "direct" if wc > 0 else "none"
         f["size_note"] = note
+        if rm is None:
+            _unsized_runner_min(f, _NO_MONTHLY_VOLUME_REASON)
 
     elif model == "parallel-rebalance":
         # Sharding spreads a job's work across N shards (N=2 conservative floor).
@@ -7230,12 +8072,16 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
             f["size_note"] = (
                 "runner-minute (bill) only - hit rate not measured "
                 f"({reason})")
+            _unsized_runner_min(f, f"the path-filter hit rate was not measured ({reason})")
         elif unresolved and cost_basis == "affected_jobs":
             f["runner_min_saving"] = None
             f["size_note"] = ("whole-run cancel runner-minutes not sized — none of "
                               "the affected jobs' durations could be resolved from "
                               "sampled run timings; saving ≈ the affected jobs' own "
                               "minutes × superseded-run rate × volume")
+            _unsized_runner_min(f, (
+                "none of the affected jobs' durations could be resolved from "
+                "sampled run timings"))
         elif unresolved:
             f["runner_min_saving"] = None
             f["size_note"] = ("per-job runner-minutes not sized — this finding "
@@ -7243,10 +8089,17 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
                               "couldn't be resolved from sampled run timings "
                               "(reusable-workflow caller or name-overridden job); "
                               "saving ≈ the job's own minutes × skip-rate × volume")
+            _unsized_runner_min(f, (
+                "the skipped job's duration could not be resolved from sampled "
+                "run timings"))
         else:
+            # A zero hit rate (OPT12's composite-action dedup) is SIZED: it
+            # changes no runtime, so the effect is zero whatever the volume.
             f["runner_min_saving"] = (
                 round(rate * per_run_s * (monthly_volume or 0) / 60.0, 1)
-                if monthly_volume else None)
+                if monthly_volume else 0.0 if not rate else None)
+            if f["runner_min_saving"] is None:
+                _unsized_runner_min(f, _NO_MONTHLY_VOLUME_REASON)
             if cost_basis == "affected_jobs":
                 rate_label = cfg.get("cost_basis_rate_label", "the superseded-run rate")
                 f["size_note"] = (
@@ -7284,6 +8137,9 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
                           "fan-out adds a serial gate) — prefer warming the cache "
                           "so each parallel copy stays cheap; runner-minute "
                           "(bill) saving only")
+        if rm is None:
+            _unsized_runner_min(f, _NO_MONTHLY_VOLUME_REASON if s else (
+                "no per-run saving is modeled for this pattern"))
 
     elif model == "measured":
         # Data-driven detector already set the axes from measured timings;
@@ -7303,6 +8159,9 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
         existing = f.get("size_note") or ""
         f["size_note"] = f"{existing}; {_EPHEMERAL_CAVEAT}" if existing else _EPHEMERAL_CAVEAT
         _demote_runner_min(f, _EPHEMERAL_RUNNER_MIN_CAVEAT)
+        _unsized_runner_min(f, (
+            "the cache writes to a working-dir path the next ephemeral runner "
+            "discards, and no warm-versus-cold delta was measured"))
     # Removing a `needs:` edge is a queue-wait (wall-clock) lever, never a
     # compute saving — its modeled runner-min is not realizable.
     if pat in _WALL_CLOCK_ONLY_NO_RUNNER_MIN:
@@ -7319,6 +8178,19 @@ def _size_finding(f: dict[str, Any], crit: dict[str, Any],
             "jobs don't ALREADY self-skip (via `if:` guards or an internal "
             "change-gate) and the trigger can be narrowed safely — verify per "
             "workflow before crediting"))
+        measurement = f.get("path_filter_measurement")
+        if (isinstance(measurement, dict) and measurement.get("status") != "unmeasured"
+                and int(measurement.get("sampled_prs") or 0) > 0
+                and int(measurement.get("would_skip_prs") or 0) == 0):
+            # Measured zero: no sampled PR would skip, so the filter has no
+            # runner-minute effect on this sample. "No bill saving" is true.
+            f["runner_min_no_effect_reason"] = (
+                f"none of the {int(measurement['sampled_prs'])} sampled PRs would "
+                "skip under the path filter")
+        else:
+            _unsized_runner_min(f, (
+                "the modeled figure is a gross upper bound, realizable only where "
+                "the workflow's jobs do not already self-skip"))
 
 
 def _cap_opt19_wall_clock(f: dict[str, Any], global_long_pole_p50: float) -> None:
@@ -7727,6 +8599,7 @@ def _reground_whole_run_cancel_saving(
             f["size_note"] = ("runner-minutes not sized — no affected job resolved "
                               "to a cost-spine row with measured billable compute, "
                               "so there is no measured basis to bound the saving")
+            f["runner_min_unsized_reason"] = _NO_SPINE_MATCH_REASON
             continue
         rate = cfg.get("hit_rate", 0.0)
         f["runner_min_saving"] = round(rate * measured, 1)
@@ -7752,6 +8625,10 @@ def _all_runs_excluded(wf: str, jobs: "list[str]", all_index: Any,
     return matched > 0 and every > 0
 
 
+_NO_SPINE_MATCH_REASON = (
+    "no affected job resolved to a cost-spine row with measured billable compute")
+
+
 def _mark_all_runs_excluded(f: dict[str, Any]) -> None:
     """A saving DERIVED from completed-run compute (OPT45/OPT29), clamped to it
     (the serial gates / OPT73) or capped at it (a modeled estimate) has no basis when every sampled run
@@ -7763,6 +8640,7 @@ def _mark_all_runs_excluded(f: dict[str, Any]) -> None:
     f["size_note"] = (
         (str(f.get("size_note") or "") + "; " if f.get("size_note") else "")
         + "runner-minutes not sized — " + _ALL_RUNS_EXCLUDED_NOTE)
+    f["runner_min_unsized_reason"] = _ALL_RUNS_EXCLUDED_NOTE
 
 
 def _measured_billable_index(
@@ -8000,8 +8878,14 @@ _RM_DOOR_OVERRIDES: dict[str, tuple[str, str]] = {
     "OPT15": (_RM_DOOR_CLAMP,
               "cross-workflow repeated build — per-run modeled credit clamped to "
               "the affected jobs' measured cost-spine billable"),
+    "OPT105": (_RM_DOOR_CLAMP,
+               "repeated local-hook work — measured step-time credit clamped to "
+               "the affected jobs' measured cost-spine billable"),
     "OPT106": (_RM_DOOR_CLAMP,
                "profiled runtime TypeScript loader self time — measured per-run "
+               "credit clamped to the affected job's measured cost-spine billable"),
+    "OPT112": (_RM_DOOR_CLAMP,
+               "measured same-key fresh-versus-old Go build-cache slowdown — "
                "credit clamped to the affected job's measured cost-spine billable"),
     # DERIVE — whole-run cancel re-derives hit_rate x the affected jobs' measured
     # billable (implemented by `_reground_whole_run_cancel_saving`, run first).
@@ -8100,6 +8984,8 @@ def _rm_door_policy(pattern: str) -> tuple[str, str]:
                 f"pattern {pattern!r} credits a runner-minute saving but has no door "
                 "policy — classify it in _RM_DOOR_OVERRIDES or give it a _SIZING model")
     model = cfg.get("model")
+    if model == "measured" and cfg.get("cap_to_measured_compute"):
+        return (_RM_DOOR_CLAMP, "measured step-based estimate capped to the affected jobs' completed compute")
     if model == "measured":
         return (_RM_DOOR_NOT_DERIVABLE,
                 "measured run-elimination detector — basis is the eliminated runs / "
@@ -8171,6 +9057,7 @@ def _reground_runner_minute_savings(
             + "runner-minutes not sized — no affected job resolved to a cost-spine "
             "row with measured billable compute, so there is no measured basis to "
             "bound the saving")
+        f["runner_min_unsized_reason"] = _NO_SPINE_MATCH_REASON
 
     for f in findings:
         saving = f.get("runner_min_saving")
@@ -8937,6 +9824,81 @@ def _stamp_pole_decomposition(entry: dict[str, Any], decomp: dict[str, Any] | No
             entry[key] = decomp[key]
 
 
+def _non_pr_step_drill(wf_doc: dict[str, Any], job_name: str,
+                       jobs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Use a literal job shared by PR and sampled non-PR triggers for context."""
+    events = {str(job.get("_run_event") or "") for job in jobs}
+    declared = _workflow_declared_events(_wf_on(wf_doc))
+    if (not events or any(not _re.fullmatch(r"[a-z_]+", event) for event in events)
+            or events.intersection(_DEVELOPER_EVENTS)
+            or not events <= declared or not declared.intersection(_DEVELOPER_EVENTS)):
+        return None
+    specs = wf_doc.get("jobs")
+    match = _opt83_match_yaml_job(specs, job_name) if isinstance(specs, dict) else None
+    if match is None:
+        return None
+    _, spec = match
+    runner = spec.get("runs-on")
+    if isinstance(runner, str):
+        runner = [runner]
+    if (not isinstance(runner, list) or not runner
+            or not all(isinstance(label, str) and label for label in runner)):
+        return None
+    labels = set(runner)
+    if any(not isinstance(job.get("labels"), list)
+           or not all(isinstance(label, str) for label in job["labels"])
+           or set(job["labels"]) != labels for job in jobs):
+        return None
+    steps = spec.get("steps")
+    walk = job_walk(spec)
+    if (spec.get("uses") or not isinstance(steps, list) or not walk.leaves
+            or walk.malformed_reasons or walk.invalid_groups
+            or any(value.get("if") is not None and not isinstance(value["if"], (str, bool))
+                   for value in [spec, *walk.steps()])):
+        return None
+    # A literal configuration resolves to the same job for both triggers.
+    # Refuse computed steps, labels and inherited defaults instead of trying
+    # to evaluate expressions or following event data into a shell.
+    # `strategy` too: a matrix computed from the event is refused, not reasoned
+    # about. `inputs` exists only on workflow_dispatch / workflow_call, so a bare
+    # `if: inputs.x` (no `${{`) is event-dependent as well.
+    surfaces = [runner, steps, spec.get("if"), spec.get("env"), spec.get("defaults"),
+                spec.get("container"), spec.get("services"), spec.get("strategy"),
+                wf_doc.get("env"), wf_doc.get("defaults")]
+    runtime_context = _re.compile(
+        r"\$\{\{|github\s*(?:\.|\[)\s*['\"]?(?:event|ref|head_ref|base_ref)"
+        r"|\binputs\s*(?:\.|\[)"
+        r"|\bGITHUB_(?:EVENT|REF|HEAD_REF|BASE_REF)\w*", _re.IGNORECASE)
+    seen: set[int] = set()
+    for _ in range(10_000):
+        if not surfaces:
+            break
+        value = surfaces.pop()
+        if isinstance(value, str) and runtime_context.search(value):
+            return None
+        if isinstance(value, (list, dict)) and id(value) not in seen:
+            seen.add(id(value))
+            if isinstance(value, dict):
+                surfaces.extend(value.keys())
+                surfaces.extend(value.values())
+            else:
+                surfaces.extend(value)
+    else:
+        return None
+    # Every observed job must show the same step sequence before we pool it.
+    sequences = {tuple(str(step.get("name") or "") for step in (job.get("steps") or [])
+                       if isinstance(step, dict)) for job in jobs}
+    if len(sequences) != 1:
+        return None
+    observed = iter(next(iter(sequences)))
+    if not all(any(name == step["name"] for name in observed)
+               for step in walk.steps() if step.get("name")):
+        return None
+    drill: dict[str, Any] = {"events": sorted(events)}
+    _stamp_pole_decomposition(drill, _decompose_job_steps(jobs))
+    return drill if drill.get("steps") else None
+
+
 def _step_timeline(job: dict[str, Any], job_name: str,
                    job_dur_s: float) -> dict[str, Any]:
     """One job instance's per-step timeline in EXECUTION ORDER: each step's start
@@ -9404,6 +10366,63 @@ class RequiredChecks:
         return self.complete and self.classic_read and self.rulesets_read
 
 
+_OPT46_AGGREGATE_ADVICE = (
+    " The complete required-check read shows check `{check}` is not required, so "
+    "`if: ${{{{ !cancelled() }}}}` is safe here. Leave the step-level result check "
+    "unchanged: the job still runs when a dependency ends failure, cancelled or "
+    "skipped, so the check still rejects every result it rejects today. A "
+    "required aggregate keeps `always()`: a job skipped by its `if:` "
+    "reports success, so a head run cancelled without a replacement would pass "
+    "with nothing validated. Runner-minute effect: saving this aggregate job's "
+    "compute on cancelled runs; not sized until matched cancelled runs measure "
+    "its runner allocation and compute.")
+
+
+def _opt46_check_may_be_required(check: str, required: "frozenset[str] | set[str]"
+                                 ) -> bool:
+    """Could ``check`` be one of the required contexts? Matches the bare check
+    name, a ``caller / check`` reusable-workflow context and a matrix suffix.
+    Erring toward a match keeps the aggregate on ``always()``."""
+    for name in required:
+        if (name == check or name.split(" / ")[-1] == check
+                or name.startswith(f"{check} (")):
+            return True
+    return False
+
+
+def _promote_opt46_aggregates(candidates: object,
+                              required_checks: "RequiredChecks | None"
+                              ) -> list[dict[str, Any]]:
+    """The OPT46 cancelled-run aggregate candidates safe to report.
+
+    ``!cancelled()`` on a REQUIRED aggregate lets a head run cancelled without a
+    replacement (a manual cancel, or a concurrency group shared with another
+    event) skip the aggregate, and a skipped required check reads as passing.
+    So a candidate is promoted only when the required-check read is complete
+    enough to authorize advice (``advice_complete``) and its check name is
+    readable and not required. Every other candidate stays quiet: the saving is
+    a seconds-long aggregate on cancelled runs, too small to justify advice
+    that could let a cancelled head run pass."""
+    if (not isinstance(candidates, list) or required_checks is None
+            or not required_checks.advice_complete):
+        return []
+    promoted: list[dict[str, Any]] = []
+    for cand in candidates:
+        if not isinstance(cand, dict):
+            continue
+        check = cand.get("opt46_check_context")
+        if not isinstance(check, str) or not check:
+            continue
+        if _opt46_check_may_be_required(check, required_checks.names):
+            continue
+        f = dict(cand)
+        f["evidence"] = (str(f.get("evidence") or "")
+                         + _OPT46_AGGREGATE_ADVICE.format(check=check))
+        f["opt46_required_check_status"] = "not_required"
+        promoted.append(f)
+    return promoted
+
+
 def _ruleset_ref_in_scope(detail: dict[str, Any], branch: str | None) -> bool:
     """Does this ruleset actually govern the branch we're scoring?
 
@@ -9471,6 +10490,12 @@ def _ruleset_ref_in_scope(detail: dict[str, Any], branch: str | None) -> bool:
     return _hit(include_strs)
 
 
+_CLASSIC_PROTECTION_EMPTY_MESSAGES = frozenset({
+    "Branch not protected",
+    "Required status checks not enabled",
+})
+
+
 def _fetch_required_checks(
     client: "GhClient", repo: str, branch: str | None = "main",
     *, branch_rules: dict[str, Any] | None = None,
@@ -9490,6 +10515,15 @@ def _fetch_required_checks(
     masquerade as an authoritative not-required answer.
 
     Repo-agnostic: driven entirely off the GitHub API, no hardcoded names."""
+    from github_bulk_reads import protected_ref
+
+    protected = protected_ref(client, repo, branch) if branch else None
+    if protected is not None:
+        if branch_rules is not None:
+            branch_rules.update(strict=protected["strict"], merge_queue=protected["merge_queue"],
+                                complete=True)
+        return RequiredChecks(protected["names"], True, True, True)
+
     names: set[str] = set()
     strict_values: list[bool] = []
     merge_queue = False
@@ -9551,9 +10585,10 @@ def _fetch_required_checks(
     # resolve it, skip rather than guess "main" (a wrong guess 404s and would
     # silently under-detect required checks), and mark the read incomplete.
     if branch:
+        protection_endpoint = (
+            f"repos/{repo}/branches/{branch}/protection/required_status_checks")
         prot = client.json(
-            f"repos/{repo}/branches/{branch}/protection/required_status_checks",
-            allow_missing=True)
+            protection_endpoint, allow_missing=True)
         classic_shape_readable = (
             isinstance(prot, dict)
             and (isinstance(prot.get("contexts"), list)
@@ -9570,6 +10605,18 @@ def _fetch_required_checks(
             for c in prot.get("checks") or []:
                 if isinstance(c, dict) and c.get("context"):
                     names.add(str(c["context"]))
+        elif (prot is None
+              and getattr(client, "failure_status", lambda _endpoint: None)(
+                  protection_endpoint) == 404
+              and getattr(client, "failure_message", lambda _endpoint: None)(
+                  protection_endpoint) in _CLASSIC_PROTECTION_EMPTY_MESSAGES):
+            # GitHub's explicit 404 is a readable empty answer: either this
+            # branch has no classic protection, or protection is enabled but
+            # required status checks are not. A generic 404 can also mean the
+            # caller cannot read protection, so only the API's exact messages
+            # close the gap.
+            classic_read = True
+            found_any = True
     else:
         complete = False
     if branch_rules is not None:
@@ -9749,11 +10796,17 @@ def _opt98_rebase_churn(client: 'GhClient', repo: str, numbers: list[Any]) -> di
     is the base NOW, not at run time. A timeline over one page is read to its
     first page, so the count is a lower bound.
     """
+    from github_bulk_reads import timelines as bulk_timelines
+
     sample = [n for n in numbers if isinstance(n, int)][:_OPT98_CHURN_SAMPLE]
+    measured = bulk_timelines(client, repo, sample)
     out = {'sampled': 0, 'unreadable': 0, 'merged_base': 0, 'force_pushed': 0,
            'updated': 0, 'truncated': 0}
     for number in sample:
-        events = client.json(f'repos/{repo}/issues/{number}/timeline?per_page=100', allow_missing=True)
+        events = measured.get(number)
+        if events is None:
+            events = client.json(
+                f'repos/{repo}/issues/{number}/timeline?per_page=100', allow_missing=True)
         if not isinstance(events, list):
             out['unreadable'] += 1
             continue
@@ -10441,6 +11494,18 @@ def _opt25_family(variant: str) -> str | None:
     return ", ".join(parts)
 
 
+def _matrix_output_source(job: dict[str, Any]) -> tuple[str, str] | None:
+    """Read a direct needs output used as a matrix or its include list."""
+    strategy = job.get("strategy")
+    matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+    if isinstance(matrix, dict):
+        matrix = matrix.get("include")
+    match = _re.fullmatch(
+        r"\s*\$\{\{\s*fromJSON\(\s*needs\.([\w-]+)\.outputs\.([\w-]+)\s*\)\s*\}\}\s*",
+        matrix, _re.IGNORECASE) if isinstance(matrix, str) else None
+    return (match[1], match[2]) if match else None
+
+
 def _opt25_planner_knobs(base: str, workflow_doc: dict[str, Any]) -> list[str]:
     """Follow matrix -> job output -> producing step, never execute repo code."""
     import shlex
@@ -10454,18 +11519,15 @@ def _opt25_planner_knobs(base: str, workflow_doc: dict[str, Any]) -> list[str]:
                         and _matrix_base_name(str(job["name"])) == base))]
     if len(matches) != 1:
         return []
-    strategy = matches[0].get("strategy") or {}
-    matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
-    producer = _re.fullmatch(
-        r"\s*\$\{\{\s*fromJSON\(\s*needs\.([\w-]+)\.outputs\.([\w-]+)\s*\)\s*\}\}\s*",
-        matrix or "") if isinstance(matrix, str) else None
+    producer = _matrix_output_source(matches[0])
     if not producer:
         return []
-    job = jobs.get(producer[1]) or {}
+    producer_key, output_key = producer
+    job = jobs.get(producer_key) or {}
     if not isinstance(job, dict):
         return []
     outputs = job.get("outputs") or {}
-    expression = outputs.get(producer[2], "") if isinstance(outputs, dict) else ""
+    expression = outputs.get(output_key, "") if isinstance(outputs, dict) else ""
     step_ref = _re.fullmatch(
         r"\s*\$\{\{\s*steps\.([\w-]+)\.outputs\.[\w-]+\s*\}\}\s*", str(expression))
     if not step_ref:
@@ -10530,6 +11592,9 @@ def _size_opt25_next_step(finding: dict[str, Any], ctx: WallClockContext) -> Non
         "capped by the existing cross-workflow floor; this is not an extra credited saving.")
 
 
+_OPT25_UNIVERSAL_HOUSEKEEPING_MAX_S = 60.0
+
+
 def _detect_opt25_shard_imbalance(
     wf_path: str, jobs_per_run: list[list[dict[str, Any]]], start_idx: int,
     crit: dict[str, Any], workflow_doc: dict[str, Any] | None = None,
@@ -10562,16 +11627,88 @@ def _detect_opt25_shard_imbalance(
             name.strip()))
 
     def _is_universal_housekeeping_step(name: str) -> bool:
+        # Anchored: "Run tests and upload coverage" is test work, not an upload.
         return not name.strip() or bool(_re.search(
-            r"(?i)(?:\b(?:artifact|cleanup|tear\s*down|upload)\b|"
-            r"^run\s+[\w.-]+/setup-[\w.-]+@)", name.strip()))
+            r"(?i)^(?:(?:upload|cleanup|clean\s*up|tear\s*down)\b|"
+            r"run\s+[\w.-]+/(?:setup-[\w.-]+|(?:upload|download)-artifact)@)",
+            name.strip()))
 
-    dominant_step_by_base: dict[str, str] = {}
-    step_seconds_by_base: dict[str, dict[str, float]] = {}
-    always_run_by_run: list[dict[str, set[str]]] = []
-    non_universal_names_by_base: dict[str, set[str]] = {}
+    def _step_semantic_identity(step: dict[str, Any]) -> tuple[str, str, str]:
+        return tuple(
+            " ".join(str(step.get(field) or "").split())
+            for field in ("name", "action", "run")
+        )
+
+    def _runner_added_step(step: dict[str, Any]) -> bool:
+        return bool(_re.search(
+            r"(?i)^(?:set up (?:job|runner)|complete (?:job|runner)|post )",
+            str(step.get("name") or "").strip()))
+
+    VersionToken = tuple[str, ...]
+    VersionIdentity = tuple[VersionToken, ...]
+    StepIdentity = tuple[Any, ...]
+
+    def _version_token(step: dict[str, Any]) -> VersionToken:
+        semantic = _step_semantic_identity(step)
+        number = step.get("number")
+        if isinstance(number, int) and not isinstance(number, bool):
+            return "number", str(number), *semantic
+        return "semantic", *semantic
+
+    version_by_run: list[dict[str, VersionIdentity]] = []
     for run_jobs in jobs_per_run:
-        active_names_by_base: dict[str, list[set[str]]] = {}
+        semantic_steps_by_base: dict[str, set[VersionToken]] = {}
+        for job in run_jobs:
+            job_name = str(job.get("name", ""))
+            matrix_base = _matrix_base_name(job_name)
+            if matrix_base != job_name:
+                base = matrix_base
+            elif job_name in suffix_base:
+                base = suffix_base[job_name]
+            else:
+                continue
+            semantic_steps_by_base.setdefault(base, set()).update(
+                _version_token(step)
+                for step in job.get("steps") or []
+                if isinstance(step, dict) and not _runner_added_step(step)
+            )
+        version_by_run.append({
+            base: tuple(sorted(steps))
+            for base, steps in semantic_steps_by_base.items()
+        })
+
+    def _step_identity(
+        step: dict[str, Any], position: int, version: VersionIdentity,
+        inferred: bool = False,
+    ) -> StepIdentity:
+        """Identify a step inside its observed workflow version.
+
+        Common-suffix groups are inferred from job names and can combine
+        separate workflow job definitions, whose step numbers are local to each
+        job, so their steps are matched by what they run, never by number."""
+        number = step.get("number")
+        if (not inferred and isinstance(number, int)
+                and not isinstance(number, bool)):
+            return version, "number", number
+        semantic = _step_semantic_identity(step)
+        if any(semantic):
+            return version, "semantic", semantic
+        return version, "position", position
+
+    def _step_seconds(step: dict[str, Any]) -> float | None:
+        started = _parse_dt(step.get("started_at"))
+        completed = _parse_dt(step.get("completed_at"))
+        if started is None or completed is None or completed < started:
+            return None
+        return (completed - started).total_seconds()
+
+    dominant_step_by_base: dict[str, StepIdentity] = {}
+    step_seconds_by_base: dict[str, dict[StepIdentity, float]] = {}
+    always_run_by_run: list[dict[str, set[StepIdentity]]] = []
+    non_universal_steps_by_base: dict[str, set[StepIdentity]] = {}
+    for run_jobs, versions in zip(jobs_per_run, version_by_run):
+        active_steps_by_base: dict[str, list[dict[StepIdentity, float | None]]] = {}
+        housekeeping_by_base: dict[str, list[set[StepIdentity]]] = {}
         for job in run_jobs:
             if str(job.get("conclusion") or "").lower() == "skipped":
                 continue
@@ -10583,23 +11720,46 @@ def _detect_opt25_shard_imbalance(
                 base = suffix_base[job_name]
             else:
                 continue
-            active_names_by_base.setdefault(base, []).append({
-                str(step.get("name") or "")
-                for step in job.get("steps") or []
+            inferred = matrix_base == job_name
+            version = versions.get(base, ())
+            active = [
+                (position, step)
+                for position, step in enumerate(job.get("steps") or [])
                 if (isinstance(step, dict)
                     and not _is_preparation_step(str(step.get("name") or ""))
                     and str(step.get("conclusion") or "").lower() != "skipped")
+            ]
+            active_steps_by_base.setdefault(base, []).append({
+                _step_identity(step, position, version, inferred): _step_seconds(step)
+                for position, step in active
             })
-        always_run_by_base: dict[str, set[str]] = {}
-        for base, active_names in active_names_by_base.items():
-            universal = set.intersection(*active_names) if active_names else set()
-            always_run_by_base[base] = universal
-            for names in active_names:
-                non_universal_names_by_base.setdefault(base, set()).update(
-                    names - universal)
+            # Setup actions, uploads and cleanup are housekeeping however long
+            # they take; only other shared work needs the duration test.
+            housekeeping_by_base.setdefault(base, []).append({
+                _step_identity(step, position, version, inferred)
+                for position, step in active
+                if _is_universal_housekeeping_step(str(step.get("name") or ""))
+            })
+        always_run_by_base: dict[str, set[StepIdentity]] = {}
+        for base, active_steps in active_steps_by_base.items():
+            universal = (set.intersection(*(set(steps) for steps in active_steps))
+                         if active_steps else set())
+            named_housekeeping = (
+                set.intersection(*housekeeping_by_base[base]) if active_steps else set())
+            short_universal = {
+                identity for identity in universal
+                if identity in named_housekeeping
+                or all((steps[identity] is not None
+                        and steps[identity] <= _OPT25_UNIVERSAL_HOUSEKEEPING_MAX_S)
+                       for steps in active_steps)
+            }
+            always_run_by_base[base] = short_universal
+            for steps in active_steps:
+                non_universal_steps_by_base.setdefault(base, set()).update(
+                    identity for identity in steps if identity not in short_universal)
         always_run_by_run.append(always_run_by_base)
 
-    for run_jobs in jobs_per_run:
+    for run_jobs, versions in zip(jobs_per_run, version_by_run):
         for job in run_jobs:
             job_name = str(job.get("name", ""))
             matrix_base = _matrix_base_name(job_name)
@@ -10609,7 +11769,9 @@ def _detect_opt25_shard_imbalance(
                 base = suffix_base[job_name]
             else:
                 continue
-            for step in job.get("steps") or []:
+            inferred = matrix_base == job_name
+            version = versions.get(base, ())
+            for position, step in enumerate(job.get("steps") or []):
                 if (not isinstance(step, dict)
                         or _is_preparation_step(str(step.get("name") or ""))
                         or str(step.get("conclusion") or "").lower() == "skipped"):
@@ -10618,20 +11780,21 @@ def _detect_opt25_shard_imbalance(
                 completed = _parse_dt(step.get("completed_at"))
                 if started is None or completed is None or completed <= started:
                     continue
-                step_name = str(step.get("name") or "")
+                step_identity = _step_identity(step, position, version, inferred)
                 seconds = (completed - started).total_seconds()
                 by_step = step_seconds_by_base.setdefault(base, {})
-                by_step[step_name] = by_step.get(step_name, 0.0) + seconds
+                by_step[step_identity] = by_step.get(step_identity, 0.0) + seconds
     for base, totals in step_seconds_by_base.items():
         if totals:
             distinctive_totals = {
-                name: seconds for name, seconds in totals.items()
-                if name in non_universal_names_by_base.get(base, set())}
+                identity: seconds for identity, seconds in totals.items()
+                if identity in non_universal_steps_by_base.get(base, set())}
             candidates = distinctive_totals or totals
             dominant_step_by_base[base] = max(
-                candidates, key=lambda step_name: (candidates[step_name], step_name))
+                candidates, key=lambda identity: (candidates[identity], identity))
 
-    for run_jobs, always_run_by_base in zip(jobs_per_run, always_run_by_run):
+    for run_jobs, always_run_by_base, versions in zip(
+            jobs_per_run, always_run_by_run, version_by_run):
         for j in run_jobs:
             name = str(j.get("name", ""))
             mbase = _matrix_base_name(name)
@@ -10639,36 +11802,43 @@ def _detect_opt25_shard_imbalance(
                 base = mbase
                 variant = name[len(mbase):].strip().strip("()")
                 sharded = bool(_SHARD_NAME_RE.search(variant))  # explicit shard/partition axis
+                inferred_suffix_group = False
             elif name in suffix_base:
                 base = suffix_base[name]
                 sharded = False  # prefix varies → distinct packages, not shards
+                inferred_suffix_group = True
             else:
                 continue  # neither convention matched → not a matrix job
-            steps = [step for step in j.get("steps") or [] if isinstance(step, dict)]
+            version = versions.get(base, ())
+            steps = [(position, step) for position, step in enumerate(j.get("steps") or [])
+                     if isinstance(step, dict)]
             work_steps = [
-                step for step in steps
+                (position, step) for position, step in steps
                 if not _is_preparation_step(str(step.get("name") or ""))]
             active_work_steps = [
-                step for step in work_steps
+                (position, step) for position, step in work_steps
                 if str(step.get("conclusion") or "").lower() != "skipped"]
-            dominant_name = dominant_step_by_base.get(base)
+            dominant_identity = dominant_step_by_base.get(base)
             distinctive_active_steps = [
-                step for step in active_work_steps
-                if (str(step.get("name") or "") == dominant_name
-                    or str(step.get("name") or "")
-                    not in always_run_by_base.get(base, set())
-                    or not _is_universal_housekeeping_step(
-                        str(step.get("name") or "")))]
-            dominant_steps = [step for step in work_steps
-                              if str(step.get("name") or "") == dominant_name]
-            # A differently named active step is positive evidence that this
-            # leg did real work (for example platform-specific test steps).
-            # Only use the dominant sibling step to confirm an otherwise
-            # workless leg; never discard that alternate work.
-            skipped_dominant = bool(dominant_name) and not distinctive_active_steps and (
-                not dominant_steps or all(
+                step for position, step in active_work_steps
+                if (_step_identity(step, position, version, inferred_suffix_group)
+                    == dominant_identity
+                    or _step_identity(step, position, version, inferred_suffix_group)
+                    not in always_run_by_base.get(base, set()))]
+            dominant_steps = [
+                step for position, step in work_steps
+                if _step_identity(step, position, version, inferred_suffix_group)
+                == dominant_identity]
+            # An active step identity that did not run on every leg is positive
+            # evidence that this leg did real work (for example platform-specific
+            # test steps). Only use the dominant sibling step to confirm an
+            # otherwise workless leg; never discard that alternate work.
+            skipped_dominant = (
+                dominant_identity is not None
+                and not distinctive_active_steps
+                and (not dominant_steps or all(
                     str(step.get("conclusion") or "").lower() == "skipped"
-                    for step in dominant_steps))
+                    for step in dominant_steps)))
             if (str(j.get("conclusion") or "").lower() == "skipped"
                     or skipped_dominant
                     or (work_steps and not active_work_steps)):
@@ -10827,17 +11997,37 @@ def _detect_opt25_shard_imbalance(
             wc_p50=wc, rm=None, size_note=size_note,
             realization=("direct" if wc > 0 else "none"), measured_evidence=me,
         ))
+        # Which remedy the finding carries: a split slow leg adds jobs that repeat
+        # setup (held back by default, #448); rebalancing and the atomic-unit split
+        # move the same work between the existing legs.
+        out[-1]["opt25_case"] = ("atomic-unit" if atomic
+                                 else "rebalance" if is_sharded else "split-leg")
+        # Signed runner-minute effect (#379): the split slow leg adds a job that
+        # repeats setup, whose floor this detector does not measure; rebalancing
+        # moves the same work between the legs that already run.
+        out[-1]["runner_minute_effect"] = (
+            {"direction": "unsized",
+             "reason": "the added split job's repeated setup floor was not measured",
+             "assumed_shards": 2}
+            if out[-1]["opt25_case"] == "split-leg" else
+            {"direction": "neutral", "reason": _OPT25_NO_RUNNER_MIN_EFFECT})
         if family is not None:
             out[-1]["shard_family"] = family
             out[-1]["evidence"] = summary
             out[-1]["measured_signal"] = summary
         if next_step is not None:
             out[-1]["next_step"] = next_step
+        # Rebalancing or splitting shards moves the same test work between legs;
+        # it removes no compute, so "no bill saving" is literally true here.
+        out[-1]["runner_min_no_effect_reason"] = _OPT25_NO_RUNNER_MIN_EFFECT
         out[-1]["legs_excluded_no_work"] = len(excluded_by_base.get(base, set()))
     return out
 
 
 _OPT43_CANCELLED_RUN_PROBE_MAX = 3
+_OPT25_NO_RUNNER_MIN_EFFECT = (
+    "rebalancing or splitting shards moves the same test work between legs and "
+    "removes no compute")
 
 
 def _detect_opt43_queue_time(
@@ -11208,6 +12398,156 @@ def _opt97_job(doc: dict[str, Any], name: str) -> tuple[str, dict[str, Any]] | N
     return candidates[0] if len(candidates) == 1 else None
 
 
+# Workflow file -> head SHAs whose copy of that file is byte-identical to the
+# YAML this collection parsed (`collect` fills it once per collection). A run
+# from any other revision may carry jobs the current YAML no longer declares,
+# so an output-named matrix never claims that run's unnamed jobs (#514).
+_OUTPUT_MATRIX_CURRENT_HEADS: dict[str, set[str]] = {}
+
+
+def _git_blob_sha(data: bytes) -> str:
+    """The git blob id of `data`, the identity the contents API reports."""
+    # SHA-1 is the git object-id algorithm: a content identity, not a security check.
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def _job_head_sha(job: dict[str, Any]) -> str:
+    return str(job.get("head_sha") or job.get("_run_head_sha") or "")
+
+
+def _static_matrix_job_names(spec: dict[str, Any]) -> set[str] | None:
+    """Every name a `name: ${{ matrix.<key> }}` job over a literal matrix can
+    render, or None when the matrix cannot be read without guessing."""
+    name = spec.get("name")
+    key = _re.fullmatch(r"\s*\$\{\{\s*matrix\.([A-Za-z_][\w-]*)\s*\}\}\s*",
+                        name) if isinstance(name, str) else None
+    strategy = spec.get("strategy")
+    matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+    if key is None or not isinstance(matrix, dict):
+        return None
+
+    def render(value: Any) -> str | None:
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, int) or (isinstance(value, str) and "${{" not in value):
+            return str(value)
+        return None
+
+    names: set[str] = set()
+    values = matrix.get(key[1])
+    if values is not None:
+        if not isinstance(values, list) or not values:
+            return None
+        names.update(render(v) for v in values)
+    include = matrix.get("include")
+    if include is not None:
+        if not isinstance(include, list):
+            return None
+        for entry in include:
+            if not isinstance(entry, dict):
+                return None
+            if key[1] in entry:
+                names.add(render(entry[key[1]]))
+            elif values is None or set(matrix) - {key[1], "include", "exclude"}:
+                # The entry may form a new leg with no `key` value at all.
+                return None
+    return names if names and None not in names else None
+
+
+def _output_named_matrix_job(job: dict[str, Any]) -> bool:
+    name = job.get("name")
+    return (not job.get("uses") and isinstance(name, str)
+            and bool(_re.fullmatch(r"\s*\$\{\{\s*matrix\.[\w.-]+\s*\}\}\s*", name))
+            and _matrix_output_source(job) is not None)
+
+
+def _output_matrix_matches(
+    doc: dict[str, Any], run: list[dict[str, Any]],
+    current_heads: "set[str] | frozenset[str] | None",
+) -> dict[int, tuple[str, dict[str, Any]]]:
+    """Bind otherwise unclaimed jobs using the producer in this job list.
+
+    Only for a run whose head ran the same workflow file as `doc`
+    (`current_heads`); without that proof nothing is bound."""
+    if not current_heads:
+        return {}
+    jobs = doc.get("jobs")
+    if not isinstance(jobs, dict):
+        return {}
+    candidates = [(str(key), job) for key, job in jobs.items()
+                  if isinstance(job, dict) and _output_named_matrix_job(job)]
+    if len(candidates) != 1:
+        return {}
+    candidate = candidates[0]
+    source = _matrix_output_source(candidate[1])
+    assert source is not None
+    producer, output = source
+    needs = candidate[1].get("needs")
+    producer_job = jobs.get(producer)
+    outputs = producer_job.get("outputs") if isinstance(producer_job, dict) else None
+    if (not (needs == producer or isinstance(needs, list) and producer in needs)
+            or not isinstance(outputs, dict) or output not in outputs):
+        return {}
+
+    def run_id(job: dict[str, Any]) -> str:
+        api_id, context_id = job.get("run_id"), job.get("_run_id")
+        if api_id and context_id and str(api_id) != str(context_id):
+            return ""
+        return str(api_id or context_id or "")
+
+    # A direct, templated, or reusable-caller claim blocks the fallback, even
+    # when several named jobs claim the row and ordinary resolution refuses it.
+    def claims(key: str, spec: dict[str, Any], name: str) -> bool:
+        display = str(spec.get("name") or key)
+        strategy = spec.get("strategy")
+        if _name_template_is_degenerate(display):
+            # A placeholder-only name over a literal matrix claims only the
+            # names that matrix renders; any other placeholder-only name
+            # could render anything, so it claims every job.
+            rendered = _static_matrix_job_names(spec)
+            return (rendered is None or name in rendered
+                    or bool(spec.get("uses")) and any(
+                        name.startswith(leg + " / ") for leg in rendered))
+        return (display == name
+                or _name_template_regex(display).fullmatch(name) is not None
+                or _static_matrix_leg_match(
+                    display, isinstance(strategy, dict) and bool(strategy.get("matrix")), name)
+                or bool(spec.get("uses") and name.startswith(display + " / ")))
+
+    other_jobs = [(str(key), job) for key, job in jobs.items()
+                  if str(key) != candidate[0] and isinstance(job, dict)]
+    upstream = [
+        job for job in run
+        if job.get("conclusion") not in {"skipped", "cancelled"}
+        and job.get("status") in {None, "completed"}
+        and _opt97_job(doc, str(job.get("name") or "")) == (producer, producer_job)
+    ]
+    if len(upstream) != 1:
+        return {}
+    parent = upstream[0]
+    parent_head = _job_head_sha(parent)
+    if parent_head not in current_heads:
+        return {}
+    parent_run = run_id(parent)
+    parent_end = _parse_dt(parent.get("completed_at"))
+    if not parent_run or parent_end is None:
+        return {}
+    proven = {}
+    for job in run:
+        name = str(job.get("name") or "")
+        started = _parse_dt(job.get("started_at"))
+        child_attempt = job.get("run_attempt") or job.get("_run_attempt")
+        parent_attempt = parent.get("run_attempt") or parent.get("_run_attempt")
+        if (name and job.get("conclusion") != "skipped" and run_id(job) == parent_run
+                and _job_head_sha(job) == parent_head
+                and started is not None and started > parent_end
+                and (child_attempt is None or parent_attempt is None
+                     or child_attempt == parent_attempt)
+                and not any(claims(key, spec, name) for key, spec in other_jobs)):
+            proven[id(job)] = candidate
+    return proven
+
+
 # A group key naming any of these differs per ref, PR, commit or run, so it never
 # makes unrelated PRs wait on each other. Anything else is shared across PRs.
 _OPT97_SCOPED_GROUP = re.compile(
@@ -11248,7 +12588,10 @@ def _opt97_intervals(wf_path, run, doc):
     the group frees), else the job's created_at, moved past the last needed
     upstream completion. None when an upstream completion is unknown. Unresolved
     jobs (no single YAML job) keep their created_at and carry no group."""
-    resolved = {id(j): _opt97_job(doc, str(j.get("name", ""))) for j in run}
+    matrix_matches = _output_matrix_matches(
+        doc, run, _OUTPUT_MATRIX_CURRENT_HEADS.get(wf_path))
+    resolved = {id(j): _opt97_job(doc, str(j.get("name", ""))) or matrix_matches.get(id(j))
+                for j in run}
     out = []
     for j in run:
         if j.get("conclusion") == "skipped":
@@ -11423,11 +12766,52 @@ def _opt97_dense_competition(client, repo, labels, group, lo, hi, *, workflow_do
     return rivals, None
 
 
+_OPT97_GITHUB_RUNNER_NAME = re.compile(r"^GitHub Actions(?:\s|$)", re.I)
+
+
+def _opt97_custom_group_hint(samples, labels) -> str | None:
+    """Corroborate an unlabeled self-hosted pool without guessing from its group.
+
+    Larger GitHub-hosted runners also use custom groups, and an organization
+    names them freely, so a runner name that merely lacks GitHub's prefix proves
+    nothing. The positive evidence is reuse: every GitHub-hosted job (standard
+    or larger) runs on a freshly provisioned machine, so one runner name serving
+    two sampled jobs is a persistent runner. A reused name equal to a job label
+    or the group (a larger runner's configured name) does not count. A known
+    hosted size, GitHub's hosted runner-name prefix, a missing runner name, no
+    labels, no reuse, or inconsistent group metadata withholds the hint.
+    """
+    lowered = {str(x).strip().lower() for x in labels}
+    if not lowered:
+        return None
+    runner_class = _opt81_runner_class(" ".join(labels))
+    if runner_class is not None and runner_class[0].startswith("github-"):
+        return None
+    groups = {str(row["job"].get("runner_group_name") or "").strip()
+              for row in samples}
+    names = [str(row["job"].get("runner_name") or "").strip()
+             for row in samples]
+    group = next(iter(groups), "")
+    if (len(groups) != 1 or not group or group.lower() == "github actions"
+            or not all(names)
+            or any(_OPT97_GITHUB_RUNNER_NAME.match(name) for name in names)):
+        return None
+    reused = sorted(name for name, n in Counter(names).items()
+                    if n > 1 and name.lower() not in lowered | {group.lower()})
+    if not reused:
+        return None
+    return (f"custom runner group `{group}` with persistent runner "
+            f"`{reused[0]}` reused across sampled jobs")
+
+
 def _opt97_hints(samples, labels, runner_inventory):
     """Static hints naming the likely one-at-a-time resource."""
     hints = []
     if samples[0]["group"]:
         hints.append(f"global concurrency group `{samples[0]['group_text']}`")
+    custom_group = _opt97_custom_group_hint(samples, labels)
+    if custom_group:
+        hints.append(custom_group)
     if runner_inventory is not None:
         # The inventory is the repository's own runner list. Organization
         # runners serving the same label are not visible to it.
@@ -15183,6 +16567,10 @@ def _finding_seed_workflow_paths(
         if not isinstance(finding, dict):
             continue
         path = str(finding.get("workflow_file") or "")
+        if path not in workflow_paths:
+            # Findings from a Windows scan may still carry `\` separators; an
+            # API path that literally contains `\` (legal on POSIX) wins above.
+            path = path.replace("\\", "/")
         if path in workflow_paths or (
             path.startswith(".github/workflows/") and _wf_is_file_backed(path)
         ):
@@ -15502,6 +16890,30 @@ _OPT81_MIN_SAMPLES_PER_LABEL = 8
 # half keeps a 30s wobble on a 40-minute job out.
 _OPT81_MIN_GAP_S = 30.0
 _OPT81_MIN_GAP_FRAC = 0.25
+# A measured downsize needs five interleaved successful runs on each class (the
+# paired public evidence population) and may add at most five percent wall time.
+_OPT81_DOWNSIZE_MIN_SAMPLES_PER_LABEL = 5
+_OPT81_DOWNSIZE_MAX_ABS_DELTA_FRAC = 0.05
+# A measured downsize is never priced (the 2026-07-20 rule: ci-speedup never prices
+# a runner). The smaller size runs about as fast, so it uses about the same
+# runner-minutes billed at its lower per-minute rate; the saving is stated as a
+# runner-cost saving left unsized. A STRING CONTRACT mirrored in blocking_path.py
+# and verify_report.py (pinned by a coupling test).
+_OPT81_DOWNSIZE_SAME_SPEED = (
+    "same speed on a smaller runner size: about the same runner-minutes, billed at "
+    "the smaller size's lower rate")
+_OPT81_DOWNSIZE_UNSIZED_REASON = (
+    "ci-speedup does not price runners; the smaller size bills at a lower "
+    "per-minute rate")
+_OPT81_DOWNSIZE_COST_EFFECT = (
+    f"runner-cost saving: unsized ({_OPT81_DOWNSIZE_UNSIZED_REASON})")
+# A downsize is never recommended for a route that names itself pinned, frozen,
+# a compatibility leg or a release/publish/deploy path: those routes keep their
+# runner on purpose (issue #398's fix recipe). Matched as whole words against
+# the job's display name and the workflow file name.
+_OPT81_DOWNSIZE_PINNED_ROUTE_RE = _re.compile(
+    r"(?<![a-z0-9])(pin(ned)?|frozen|freeze|compat(ibility)?|legacy|release[sd]?|"
+    r"publish(ing)?|deploy(s|ment)?)(?![a-z0-9])", _re.I)
 # A2: the dominant step categories that count as compute.
 _OPT81_COMPUTE_CATEGORIES = frozenset({"build", "test"})
 # A2: a dominant step whose NAME says it is waiting, sleeping or moving bytes is not
@@ -15557,6 +16969,9 @@ _OPT81_VERDICT_GATES = frozenset({
     "different_operating_system",
     "different_architecture",
     "same_runner_class",
+    "downsize_slowdown_above_limit",
+    "downsize_pinned_or_compatibility_route",
+    "downsize_runner_matrix",
     # A2 verdicts: a cheaper lever exists, or the shape is not this lever's.
     "a2_not_a_pull_request_workflow",
     "a2_not_on_the_merge_gating_critical_path",
@@ -15666,6 +17081,29 @@ def _opt81_runner_class(label: str | None) -> "tuple[str, str, str, str] | None"
     if len(found) != 1:
         return None
     return next(iter(found))
+
+
+def _opt81_numeric_size_rank(
+        runner_class: tuple[str, str, str, str]) -> int | None:
+    """Comparable capacity rank for explicit numeric sizes of one runner class."""
+    size = runner_class[3]
+    return int(size) if size.isdigit() and int(size) > 0 else None
+
+
+def _opt81_size_stripped_label(label: str) -> str | None:
+    """The label set with each classified token's size tier removed, so two sizes
+    of one image compare equal (`ubuntu-24.04-8-cores` ~ `ubuntu-24.04-4-cores`)
+    and two images do not (`ubuntu-22.04-16-cores` vs `ubuntu-24.04-8-cores`)."""
+    out: list[str] = []
+    for tok in str(label or "").split():
+        for rx, _cls, _os in _OPT81_RUNNER_CLASSES:
+            m = rx.match(tok)
+            if m:
+                if m.groupdict().get("size"):
+                    tok = tok[:m.start("size")] + "<size>" + tok[m.end("size"):]
+                break
+        out.append(tok.lower())
+    return " ".join(sorted(out)) or None
 
 
 def _opt81_executed_steps(job: dict[str, Any]) -> list[str]:
@@ -15815,16 +17253,32 @@ def _detect_opt81_measured_runner_gap(
         if len(classified) < 2:
             _no("runner_label_not_classifiable_by_size", name, excluded=excluded)
             continue
-        qualifying = sorted(
+        standard_qualifying = sorted(
             (lb for lb in classified
              if len(labels[lb]) >= _OPT81_MIN_SAMPLES_PER_LABEL),
             key=lambda lb: (-len(labels[lb]), lb))
-        if len(qualifying) < 2:
+        downsize_qualifying = sorted(
+            (lb for lb in classified
+             if len(labels[lb]) >= _OPT81_DOWNSIZE_MIN_SAMPLES_PER_LABEL),
+            key=lambda lb: (-len(labels[lb]), lb))
+        # Preserve A1's established eight-sample population. A third label with
+        # only five to seven observations must not block a valid old-style pair;
+        # the lower floor applies only when exactly two labels reach it.
+        if len(standard_qualifying) == 2:
+            qualifying = standard_qualifying
+        elif len(standard_qualifying) > 2:
+            _no("more_than_two_qualifying_runner_labels", name,
+                labels=standard_qualifying)
+            continue
+        elif len(downsize_qualifying) == 2:
+            qualifying = downsize_qualifying
+        elif len(downsize_qualifying) > 2:
+            _no("more_than_two_qualifying_runner_labels", name,
+                labels=downsize_qualifying)
+            continue
+        else:
             _no("fewer_than_min_samples_on_two_labels", name,
                 n={lb: len(labels[lb]) for lb in classified})
-            continue
-        if len(qualifying) > 2:
-            _no("more_than_two_qualifying_runner_labels", name, labels=qualifying)
             continue
         a, b = qualifying
         (cls_a, os_a, arch_a, size_a) = classified[a]
@@ -15853,6 +17307,105 @@ def _detect_opt81_measured_runner_gap(
             continue
         p50 = {lb: _percentile([r["duration_s"] for r in labels[lb]], 50)
                for lb in (a, b)}
+        rank_a, rank_b = (_opt81_numeric_size_rank(classified[lb]) for lb in (a, b))
+        downsize_candidate = (
+            classified[a][0] == classified[b][0]
+            and rank_a is not None and rank_b is not None and rank_a != rank_b
+            # Two images are an image change, not a size change.
+            and _opt81_size_stripped_label(a) == _opt81_size_stripped_label(b)
+        )
+        downsize_pair = False
+        if downsize_candidate:
+            small, large = (a, b) if rank_a < rank_b else (b, a)
+            small_rank = rank_a if small == a else rank_b
+            large_rank = rank_b if large == b else rank_a
+            delta_frac = ((p50[small] - p50[large]) / p50[large]
+                          if p50[large] > 0 else float("inf"))
+            downsize_pair = abs(delta_frac) <= _OPT81_DOWNSIZE_MAX_ABS_DELTA_FRAC
+            short = any(len(labels[lb]) < _OPT81_MIN_SAMPLES_PER_LABEL
+                        for lb in (a, b))
+            if not downsize_pair and short:
+                # Measured and decided: the sizes differ by more than the limit,
+                # and there are too few runs for the A1 gap comparison.
+                _no("downsize_slowdown_above_limit", name,
+                    delta_frac=round(delta_frac, 4))
+                continue
+            if downsize_pair and matrix:
+                # Both sizes run in every run: a configured size matrix. Dropping
+                # a leg removes a configured run, not a route choice.
+                _no("downsize_runner_matrix", name)
+                continue
+            if downsize_pair and (_OPT81_DOWNSIZE_PINNED_ROUTE_RE.search(name)
+                                  or _OPT81_DOWNSIZE_PINNED_ROUTE_RE.search(
+                                      wf_path.rsplit("/", 1)[-1])):
+                _no("downsize_pinned_or_compatibility_route", name)
+                continue
+        if downsize_pair:
+            steps = labels[large][0]["_steps"]
+            rows = [{k: v for k, v in r.items() if k != "_steps"}
+                    for lb in (large, small) for r in labels[lb]]
+            n_large, n_small = len(labels[large]), len(labels[small])
+            cs, cm = classified[large], classified[small]
+            effect = {"direction": "unsized",
+                      "reason": _OPT81_DOWNSIZE_UNSIZED_REASON}
+            evidence = (
+                f"{_OPT81_DOWNSIZE_SAME_SPEED[:1].upper()}{_OPT81_DOWNSIZE_SAME_SPEED[1:]}"
+                f". `{name}` ran the same "
+                f"{len(steps)} step(s) on two explicit sizes of one runner class and "
+                f"image: {n_large} successful run(s) on `{large}` at p50 "
+                f"{p50[large]:.0f}s and {n_small} on the smaller `{small}` at p50 "
+                f"{p50[small]:.0f}s ({abs(delta_frac):.1%} apart). Runner-minute and "
+                f"cost effect: {_OPT81_DOWNSIZE_COST_EFFECT}. {_OPT81_DISCLOSURE}")
+            me = _measured_evidence(
+                ["Runner label", "Class", "Successful runs (n)", "p50", "Steps executed"],
+                [[f"`{large}`", _opt81_class_display(cs[0], cs[3]), str(n_large),
+                  f"{p50[large]:.0f}s", str(len(steps))],
+                 [f"`{small}`", _opt81_class_display(cm[0], cm[3]), str(n_small),
+                  f"{p50[small]:.0f}s", str(len(steps))]],
+                summary=evidence,
+                note=("The two interleaved distributions execute the same steps. "
+                      "Downsize only ordinary routes; retain pinned, frozen, "
+                      "compatibility and release routes, and verify memory, reliability, "
+                      "work coverage and latency before switching."))
+            f = _new_finding(
+                "OPT81", "MEDIUM", "A Smaller Runner Is About as Fast", wf_path,
+                name, evidence, _OPT81_FIX_STRATEGY,
+                _catalog_anchor("OPT81", _OPT81_TITLE), start_idx + len(out) + 1,
+                wc_p50=0.0, rm=None,
+                size_note=(f"{_OPT81_DOWNSIZE_COST_EFFECT}; no wall-clock credit"),
+                realization="none", measured_evidence=me)
+            f["sizing_basis"] = "measured"
+            f["runner_cost_effect"] = effect
+            # The report's group heading reads this, so it never says "no bill
+            # saving" for a real saving the skill does not price.
+            f["runner_min_unsized_reason"] = _OPT81_DOWNSIZE_UNSIZED_REASON
+            f["faster_runner"] = {
+                "kind": "opt81_downsize", "half": "A1", "job": name,
+                "workflow_file": wf_path,
+                "large": {"label": large, "class": cs[0], "os": cs[1],
+                          "arch": cs[2], "size": cs[3],
+                          "p50_s": _opt81_round(p50[large]), "n": n_large,
+                          "first_run_at": span[large][0], "last_run_at": span[large][1]},
+                "small": {"label": small, "class": cm[0], "os": cm[1],
+                          "arch": cm[2], "size": cm[3],
+                          "p50_s": _opt81_round(p50[small]), "n": n_small,
+                          "first_run_at": span[small][0], "last_run_at": span[small][1]},
+                "large_size_rank": large_rank, "small_size_rank": small_rank,
+                "slowdown_frac": round(delta_frac, 4),
+                "max_abs_delta_frac": _OPT81_DOWNSIZE_MAX_ABS_DELTA_FRAC,
+                "min_samples_per_label": _OPT81_DOWNSIZE_MIN_SAMPLES_PER_LABEL,
+                "step_list_sha": next(iter(shas)), "step_names": list(steps),
+                "rows": rows, "excluded_labels": dict(sorted(excluded.items())),
+                "runner_matrix": matrix, "runner_cost_effect": dict(effect),
+                "disclosure": _OPT81_DISCLOSURE,
+            }
+            out.append(f)
+            continue
+
+        if any(len(labels[lb]) < _OPT81_MIN_SAMPLES_PER_LABEL for lb in (a, b)):
+            _no("fewer_than_min_samples_on_two_labels", name,
+                n={lb: len(labels[lb]) for lb in classified})
+            continue
         slow, fast = (a, b) if (p50[a], a) >= (p50[b], b) else (b, a)
         if p50[slow] == p50[fast]:
             _no("gap_below_floor", name)
@@ -16285,15 +17838,37 @@ _OPT82_PM_BUILTINS = frozenset({
 _OPT82_CACHE_FLAGS_WITH_VALUE = frozenset({"--cache-location", "--cache-strategy"})
 
 
-def _opt82_tokens(segment: str) -> list[str]:
+def _opt82_tokens_and_env(segment: str) -> tuple[list[str], tuple[str, ...]]:
     import shlex
     try:
         toks = shlex.split(segment)
     except ValueError:
         toks = segment.split()
+    env: list[str] = []
     while toks and _re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", toks[0]):
-        toks = toks[1:]            # leading `VAR=value` assignments
+        env.append(toks.pop(0))     # leading `VAR=value` assignments
+    return toks, tuple(env)
+
+
+def _opt82_tokens(segment: str) -> list[str]:
+    toks, _env = _opt82_tokens_and_env(segment)
     return toks
+
+
+def _opt82_effective_env(
+        inherited: "tuple[str, ...] | None", local: tuple[str, ...],
+) -> "tuple[str, ...] | None":
+    """Canonical final literal values, or None when shell expansion is needed."""
+    if inherited is None:
+        return None
+    values: dict[str, str] = {}
+    for assignment in inherited + local:
+        name, separator, value = assignment.partition("=")
+        if separator:
+            if "$" in value or "`" in value or value.startswith("~"):
+                return None
+            values[name] = value
+    return tuple(f"{name}={values[name]}" for name in sorted(values))
 
 
 # Each exec prefix, and the runner the benchmark uses to run ESLint the same way.
@@ -16483,6 +18058,7 @@ class ResolvedLeaves:
     # False when the scan's manifest walk stopped early: the OPT84 binary read
     # then trusts only a package.json read in the step's own directory.
     walk_complete: bool = True
+    nx_project_root: Path | None = None
 
 
 def _resolve_run_leaves(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
@@ -16491,7 +18067,8 @@ def _resolve_run_leaves(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, s
                         stop: "Callable[..., tuple | None] | None" = None,
                         chain: "list[str] | None" = None, depth: int = 0,
                         runner: str = "npx",
-                        walk_complete: bool = True) -> ResolvedLeaves:
+                        walk_complete: bool = True,
+                        nx_project_root: Path | None = None) -> ResolvedLeaves:
     """Every leaf command `cmd` runs: split on `&&`, `||`, `;`, `|` and newlines,
     package-manager script calls followed into `scripts_by_dir[wd]` up to
     `_OPT82_MAX_SCRIPT_DEPTH`, runner wrappers unwrapped. A literal `cd` is
@@ -16505,7 +18082,8 @@ def _resolve_run_leaves(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, s
     `_opt82_script_ref`).
     `stop(rest, wd, runner, chain)` ends the walk at the first leaf it returns
     a tuple for (OPT82's ESLint leaf); the result is then `verdict`."""
-    acc = ResolvedLeaves([], [], walk_complete=walk_complete)
+    acc = ResolvedLeaves([], [], walk_complete=walk_complete,
+                         nx_project_root=nx_project_root)
     acc.verdict = _rl_walk(cmd, wd, scripts_by_dir, scripts_unreadable, relevant,
                            stop, chain, depth, runner, acc)
     return acc
@@ -16628,6 +18206,464 @@ def _rl_task_runner(toks: list[str]
 _RL_UNWALKED_DIRS = frozenset({"node_modules", "dist", "coverage", "__pycache__",
                                "build", "out", "vendor", "target"})
 
+# OPT105 reports hook work only when the repeated CI steps are both measurable and
+# material.  These are report-shaping defaults, mirrored in report-defaults.md and
+# its contract test.
+_OPT105_MIN_DUPLICATE_STEP_S = 20.0
+_OPT105_MIN_JOB_SHARE = 0.15
+_OPT105_YAML_MAX_NODES = 10_000
+_OPT105_YAML_MAX_DEPTH = 100
+_OPT105_HOOK_NAMES = frozenset({
+    "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit",
+    "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
+    "pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive",
+    "update", "proc-receive", "post-receive", "post-update",
+    "reference-transaction", "push-to-checkout", "pre-auto-gc", "post-rewrite",
+    "sendemail-validate", "fsmonitor-watchman", "p4-changelist",
+    "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit",
+    "post-index-change",
+})
+
+
+def _opt105_config_commands(root: "Path | None") -> list[tuple[str, str, str]]:
+    """Literal hook commands from the supported static configuration surfaces.
+
+    Returns ``(source, command, working_directory)`` tuples.  This reader never
+    executes repository content and never follows a path outside ``root``.
+    """
+    if root is None:
+        return []
+    out: list[tuple[str, str, str]] = []
+    try:
+        resolved_root = root.resolve()
+    except OSError:
+        return []
+
+    def _read(path: Path) -> "str | None":
+        try:
+            resolved = path.resolve()
+            if (not resolved.is_relative_to(resolved_root)
+                    or not resolved.is_file()
+                    or resolved.stat().st_size > 1_000_000):
+                return None
+            return resolved.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            return None
+
+    def _shell_dir(name: str) -> None:
+        folder = root / name
+        try:
+            paths = sorted(folder.iterdir()) if folder.is_dir() else []
+        except OSError:
+            paths = []
+        for path in paths:
+            if path.name not in _OPT105_HOOK_NAMES:
+                continue
+            text = _read(path)
+            if text is None:
+                continue
+            lines = []
+            for line in text.splitlines():
+                stripped = line.strip()
+                if (not stripped or stripped.startswith(("#", ". ", "source "))
+                        or stripped.startswith("#!/")):
+                    continue
+                lines.append(stripped)
+            if lines:
+                out.append((path.relative_to(root).as_posix(), "\n".join(lines), ""))
+
+    _shell_dir(".husky")
+    _shell_dir(".githooks")
+
+    def _yaml_commands(path: Path, keys: frozenset[str], *, lefthook: bool = False) -> None:
+        text = _read(path)
+        if text is None:
+            return
+        try:
+            import yaml
+            doc = yaml.safe_load(text)
+        except Exception:  # malformed config is unknown, never a finding
+            return
+
+        rows: list[tuple[str, str, str]] = []
+        seen: set[int] = set()
+        visits = 0
+        exceeded = False
+
+        def _walk(value: Any, key: str = "", working_directory: str = "",
+                  depth: int = 0) -> None:
+            nonlocal visits, exceeded
+            if exceeded:
+                return
+            if depth > _OPT105_YAML_MAX_DEPTH:
+                exceeded = True
+                return
+            if isinstance(value, (dict, list)) and id(value) in seen:
+                return
+            if visits >= _OPT105_YAML_MAX_NODES:
+                exceeded = True
+                return
+            visits += 1
+            if isinstance(value, dict):
+                identity = id(value)
+                seen.add(identity)
+                if lefthook and any(value.get(gate) not in (None, False)
+                                    for gate in ("skip", "only")):
+                    # A skipped or condition-gated command may never run from
+                    # the hook; withhold it rather than call it repeated work.
+                    return
+                local_directory = working_directory
+                if lefthook and isinstance(value.get("root"), str):
+                    raw_directory = str(value["root"])
+                    if "${{" in raw_directory:
+                        return
+                    local_directory = _opt82_norm_dir(raw_directory)
+                    local_directory = (_posixpath.normpath(local_directory)
+                                       if local_directory else "")
+                    if (local_directory == ".."
+                            or local_directory.startswith("../")):
+                        return
+                    local_directory = "" if local_directory == "." else local_directory
+                for child_key, child in value.items():
+                    if (lefthook and depth == 0
+                            and str(child_key) not in _OPT105_HOOK_NAMES):
+                        # Top-level groups that are not Git hook names run only
+                        # on an explicit `lefthook run <group>`.
+                        continue
+                    _walk(child, str(child_key), local_directory, depth + 1)
+            elif isinstance(value, list):
+                identity = id(value)
+                seen.add(identity)
+                for child in value:
+                    _walk(child, key, working_directory, depth + 1)
+            elif key in keys and isinstance(value, str) and value.strip():
+                rows.append((path.relative_to(root).as_posix(), value.strip(),
+                             working_directory))
+
+        _walk(doc)
+        if not exceeded:
+            out.extend(rows)
+
+    def _pre_commit_commands(path: Path) -> None:
+        text = _read(path)
+        if text is None:
+            return
+        try:
+            import shlex
+            import yaml
+            doc = yaml.safe_load(text)
+        except Exception:
+            return
+        repos = doc.get("repos") if isinstance(doc, dict) else None
+        if not isinstance(repos, list) or len(repos) > _OPT105_YAML_MAX_NODES:
+            return
+        def _stages(value: Any) -> "list[str] | None":
+            if isinstance(value, str):
+                return [value]
+            if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                return list(value)
+            return None
+
+        default_stages: "list[str] | None" = None
+        if "default_stages" in doc:
+            default_stages = _stages(doc.get("default_stages"))
+            if default_stages is None:
+                return
+        rows: list[tuple[str, str, str]] = []
+        visits = 0
+        for repo in repos:
+            visits += 1
+            if visits > _OPT105_YAML_MAX_NODES or not isinstance(repo, dict):
+                return
+            hooks = repo.get("hooks")
+            if not isinstance(hooks, list):
+                continue
+            for hook in hooks:
+                visits += 1
+                if visits > _OPT105_YAML_MAX_NODES:
+                    return
+                if not isinstance(hook, dict) or hook.get("pass_filenames") is not False:
+                    continue
+                stages = (_stages(hook.get("stages")) if "stages" in hook
+                          else default_stages)
+                if "stages" in hook and stages is None:
+                    continue
+                if stages is not None and all(stage == "manual" for stage in stages):
+                    # Manual-stage hooks run only on `pre-commit run --hook-stage
+                    # manual`, never from a Git hook.
+                    continue
+                entry = hook.get("entry")
+                args = hook.get("args", [])
+                if (not isinstance(entry, str) or not entry.strip()
+                        or not isinstance(args, list)
+                        or not all(isinstance(arg, str) for arg in args)):
+                    continue
+                command = entry.strip()
+                if args:
+                    command += " " + shlex.join(args)
+                rows.append((path.relative_to(root).as_posix(), command, ""))
+        out.extend(rows)
+
+    _yaml_commands(root / "lefthook.yml", frozenset({"run", "command"}), lefthook=True)
+    _yaml_commands(root / "lefthook.yaml", frozenset({"run", "command"}), lefthook=True)
+    _pre_commit_commands(root / ".pre-commit-config.yaml")
+    _pre_commit_commands(root / ".pre-commit-config.yml")
+
+    package_text = _read(root / "package.json")
+    if package_text is not None:
+        try:
+            package = json.loads(package_text)
+        except (ValueError, TypeError):
+            package = None
+        hooks = package.get("simple-git-hooks") if isinstance(package, dict) else None
+        if isinstance(hooks, dict):
+            for command in hooks.values():
+                if isinstance(command, str) and command.strip():
+                    out.append(("package.json#simple-git-hooks", command.strip(), ""))
+    return out
+
+
+def _opt105_has_unproven_scope(command: str) -> bool:
+    """Whether task-runner package selection cannot be preserved by the resolver.
+
+    ``--project`` is tool-specific: Nx uses it to select workspace packages,
+    while TypeScript uses it to select a configuration file.  Identify the
+    command behind an exec wrapper before treating that spelling as package
+    scope; exact non-runner leaves retain the flag in their comparison key.
+    """
+    for segment in _OPT82_SEGMENT_SPLIT_RE.split(command or ""):
+        tokens = _opt82_tokens(segment.strip())
+        if not tokens:
+            continue
+        if any(token.split("=", 1)[0] in ("--filter", "-F")
+               for token in tokens):
+            return True
+        unwrapped, _runner, _call = _opt82_exec_call(tokens)
+        if not unwrapped:
+            continue
+        tool = unwrapped[0].rsplit("/", 1)[-1].split("@", 1)[0]
+        flags = {token.split("=", 1)[0] for token in unwrapped[1:]}
+        if tool in ("turbo", "lerna") and "--scope" in flags:
+            return True
+        if tool == "nx" and flags.intersection({"--project", "--projects"}):
+            return True
+    return False
+
+
+def _opt105_leaf_key(
+        leaf: dict[str, Any],
+) -> "tuple[str, tuple[str, ...], tuple[str, ...]] | None":
+    tokens = leaf.get("tokens")
+    env = leaf.get("env", [])
+    if not isinstance(tokens, list) or not tokens or not all(
+            isinstance(token, str) and token for token in tokens):
+        return None
+    if not isinstance(env, list) or not all(
+            isinstance(assignment, str) and assignment for assignment in env):
+        return None
+    return str(leaf.get("wd") or ""), tuple(env), tuple(tokens)
+
+
+def _detect_opt105_hook_duplication(
+    root: "Path | None",
+    wf_path: str,
+    jobs_per_run: list[list[dict[str, Any]]],
+    crit: dict[str, Any],
+    workflow_doc: dict[str, Any],
+    scan_block: "dict[str, Any] | None",
+    monthly_volume: "int | None",
+    start_idx: int,
+    is_pr: bool = True,
+) -> list[dict[str, Any]]:
+    """OPT105: measured PR steps repeat commands from a local hook.
+
+    Package-script calls on both sides go through ``_resolve_run_leaves``.  The
+    static match alone is never enough: the matched steps must clear the absolute
+    duration and job-share floors in successful sampled pull-request runs.
+    """
+    if not is_pr or not jobs_per_run or not isinstance(workflow_doc, dict):
+        return []
+    jobs = workflow_doc.get("jobs")
+    block = scan_block if isinstance(scan_block, dict) else {}
+    if not isinstance(jobs, dict) or block.get("error"):
+        return []
+    scripts_by_dir = {str(k): v for k, v in (block.get("package_scripts") or {}).items()
+                      if isinstance(v, dict)}
+    scripts_unreadable = frozenset(str(v) for v in
+                                   (block.get("package_scripts_unreadable") or []))
+    walk_complete = block.get("truncated") is False
+    hook_key_sources: dict[
+        tuple[str, tuple[str, ...], tuple[str, ...]], set[str]
+    ] = {}
+    for source, command, working_directory in _opt105_config_commands(root):
+        if _opt105_has_unproven_scope(command):
+            continue
+        resolved = _resolve_run_leaves(
+            command, working_directory, scripts_by_dir, scripts_unreadable,
+            walk_complete=walk_complete)
+        if resolved.unresolved:
+            continue
+        for leaf in resolved.leaves:
+            key = _opt105_leaf_key(leaf)
+            if key is not None:
+                hook_key_sources.setdefault(key, set()).add(source)
+    if not hook_key_sources:
+        return []
+
+    def _defaults_wd(value: Any) -> Any:
+        defaults = value.get("defaults") if isinstance(value, dict) else None
+        run = defaults.get("run") if isinstance(defaults, dict) else None
+        return run.get("working-directory") if isinstance(run, dict) else None
+
+    matched_by_job: dict[str, tuple[str, list[str], set[str]]] = {}
+    for run_jobs in jobs_per_run:
+        for job in run_jobs:
+            job_name = str(job.get("name") or "").strip()
+            if not job_name or job_name in matched_by_job:
+                continue
+            hit = _opt83_match_yaml_job(jobs, job_name)
+            if hit is None:
+                continue
+            yaml_key, spec = hit
+            matched_steps: list[str] = []
+            matched_sources: set[str] = set()
+            for leaf_step in job_walk(spec).leaves:
+                step = leaf_step.step
+                command = step.get("run") if isinstance(step, dict) else None
+                if not isinstance(command, str) or "${{" in command:
+                    continue
+                raw_wd = step.get(
+                    "working-directory",
+                    _defaults_wd(spec) if _defaults_wd(spec) is not None
+                    else _defaults_wd(workflow_doc))
+                if "${{" in str(raw_wd or ""):
+                    continue
+                wd = _opt82_norm_dir(raw_wd)
+                wd = _posixpath.normpath(wd) if wd else ""
+                if wd == ".." or wd.startswith("../"):
+                    continue
+                wd = "" if wd == "." else wd
+                resolved = _resolve_run_leaves(
+                    command, wd, scripts_by_dir, scripts_unreadable,
+                    walk_complete=walk_complete)
+                if resolved.unresolved or _opt105_has_unproven_scope(command):
+                    continue
+                keys = [_opt105_leaf_key(command_leaf) for command_leaf in resolved.leaves]
+                matching = [key for key in keys if key in hook_key_sources]
+                # The step duration is safe to credit only when every resolved
+                # command in the step is proved to run in a supported hook.
+                if keys and None not in keys and len(matching) == len(keys):
+                    display = _opt79_yaml_step_display(step)
+                    if display and display not in matched_steps:
+                        matched_steps.append(display)
+                    for key in matching:
+                        matched_sources.update(hook_key_sources[key])
+            if matched_steps:
+                matched_by_job[job_name] = (yaml_key, matched_steps, matched_sources)
+    if not matched_by_job:
+        return []
+
+    out: list[dict[str, Any]] = []
+    for job_name, (yaml_key, matched_steps, hook_sources) in matched_by_job.items():
+        duplicate_samples: list[tuple[float, str]] = []
+        job_samples: list[float] = []
+        observed_steps: set[str] = set()
+        observed_shas: set[str] = set()
+        observed_prs: set[int] = set()
+        for run_jobs in jobs_per_run:
+            occurrence = next((job for job in run_jobs
+                               if str(job.get("name") or "").strip() == job_name), None)
+            if occurrence is None:
+                continue
+            total = _duration_s(occurrence.get("started_at"), occurrence.get("completed_at"))
+            if total is None or total <= 0:
+                continue
+            duration_rows = _step_durations(occurrence)
+            name_counts = Counter(name for name, _duration in duration_rows)
+            durations = {name: duration for name, duration in duration_rows
+                         if name_counts[name] == 1}
+            present = [name for name in matched_steps if name in durations]
+            if not present:
+                continue
+            duplicate = sum(durations[name] for name in present)
+            if duplicate <= 0:
+                continue
+            duplicate_samples.append((duplicate, str(occurrence.get("html_url") or "")))
+            job_samples.append(total)
+            observed_steps.update(present)
+            sha = str(occurrence.get("_run_head_sha") or "")
+            if sha:
+                observed_shas.add(sha)
+            pr_number = occurrence.get("_run_pr_number")
+            if isinstance(pr_number, int) and not isinstance(pr_number, bool):
+                observed_prs.add(pr_number)
+        if not duplicate_samples or not job_samples:
+            continue
+        duplicate_p50 = _percentile([value for value, _url in duplicate_samples], 50)
+        job_p50 = _percentile(job_samples, 50)
+        share = duplicate_p50 / job_p50 if job_p50 > 0 else 0.0
+        if (duplicate_p50 < _OPT105_MIN_DUPLICATE_STEP_S
+                or share < _OPT105_MIN_JOB_SHARE):
+            continue
+        wc, cap_note = _cap_wall_clock(duplicate_p50, job_name, crit)
+        effective_volume = _effective_volume(
+            monthly_volume, len(duplicate_samples), len(jobs_per_run))
+        runner_minutes = (round(duplicate_p50 * effective_volume / 60.0, 1)
+                          if effective_volume else None)
+        population_count = len(observed_prs) or len(observed_shas)
+        runs_per_pr = (len(duplicate_samples) / population_count
+                       if population_count else 1.0)
+        step_names = [name for name in matched_steps if name in observed_steps]
+        source_text = ", ".join(f"`{source}`" for source in sorted(hook_sources))
+        evidence = (
+            f"Local hook configuration {source_text} runs the same resolved commands "
+            f"as {len(step_names)} measured step(s) in PR job `{job_name}`. Those steps "
+            f"total {duplicate_p50:.0f}s at p50 ({share * 100:.0f}% of the job) over "
+            f"{len(duplicate_samples)} sampled run(s); the sample has "
+            f"{runs_per_pr:.1f} workflow run(s) per PR.")
+        slow_value, slow_url = max(duplicate_samples, key=lambda row: row[0])
+        measured = _measured_evidence(
+            ["PR job", "Repeated hook steps", "P50", "Share of job", "Samples",
+             "Slowest run (job log)"],
+            [[f"`{job_name}`", ", ".join(f"`{name}`" for name in step_names),
+              f"{duplicate_p50:.0f}s", f"{share * 100:.0f}%",
+              str(len(duplicate_samples)), _link(slow_value, slow_url)]],
+            summary=evidence,
+            note=("Commands were matched after resolving package scripts on both the "
+                  "local-hook and workflow sides; duration comes from jobs API step "
+                  "timestamps. The credited p50 is a ceiling until input-keyed reuse "
+                  "is measured after adoption."))
+        size_note = ("measured repeated-step p50; default input-keyed reuse keeps CI "
+                     "authoritative and may leave a small cache-validation floor")
+        if cap_note:
+            size_note += "; " + cap_note
+        finding = _new_finding(
+            "OPT105", "MEDIUM", "Pull-request CI repeats work already run by a local hook",
+            wf_path, job_name, evidence, "reuse-local-hook-work-by-input",
+            _catalog_anchor("OPT105", "Local Hook Work Is Repeated in Pull-Request CI"),
+            start_idx + len(out) + 1, wc_p50=wc, rm=runner_minutes,
+            size_note=size_note, realization="direct" if wc > 0 else "none",
+            measured_evidence=measured)
+        finding["sizing_basis"] = "measured"
+        if runner_minutes is None:
+            # The repeated work is measured per run; only the monthly count is
+            # missing, so the saving is real but unsized (never "no bill saving").
+            _unsized_runner_min(finding, _NO_MONTHLY_VOLUME_REASON)
+        finding["hook_duplication"] = {
+            "kind": "opt105_hook_duplication",
+            "yaml_job": yaml_key,
+            "hook_sources": sorted(hook_sources),
+            "steps": step_names,
+            "duplicate_p50_s": round(duplicate_p50, 1),
+            "job_p50_s": round(job_p50, 1),
+            "job_share": round(share, 6),
+            "sample_count": len(duplicate_samples),
+            "runs_per_pr_commit": round(runs_per_pr, 3),
+            "monthly_volume": effective_volume,
+        }
+        out.append(finding)
+    return out
+
 
 def _rl_effective_scripts(wd: str, scripts_by_dir: dict[str, dict[str, str]],
                           scripts_unreadable: "frozenset[str]",
@@ -16654,13 +18690,117 @@ def _rl_effective_scripts(wd: str, scripts_by_dir: dict[str, dict[str, str]],
         d = posixpath.dirname(d)
 
 
+def _rl_nx_script_target(
+    root: Path, address: str, scripts_by_dir: dict[str, dict[str, str]],
+) -> tuple[str, str] | None:
+    """Resolve a literal Nx project:target backed by an explicit run-script executor."""
+    match = _re.fullmatch(r"([@\w./-]+):([\w.-]+)", address)
+    if match is None:
+        return None
+    project, target = match.groups()
+    choices = []
+    try:
+        base = root.resolve(strict=True)
+        for directory in scripts_by_dir:
+            config = (base / directory / "project.json").resolve()
+            if not config.is_relative_to(base):
+                return None
+            if not config.exists():
+                continue
+            if not config.is_file() or config.stat().st_size > 256 * 1024:
+                return None
+            config_doc = json.loads(config.read_text(encoding="utf-8"))
+            if not isinstance(config_doc, dict):
+                return None
+            if config_doc.get("name") != project:
+                continue
+            if config_doc.get("root", directory) != directory:
+                return None
+            spec = config_doc.get("targets", {}).get(target)
+            if not isinstance(spec, dict) or spec.get("executor") != "nx:run-script":
+                return None
+            if spec.get("configurations") or spec.get("defaultConfiguration"):
+                return None
+            options = spec.get("options")
+            script = (options.get("script") if isinstance(options, dict)
+                      and set(options) == {"script"} else None)
+            if not isinstance(script, str) or script not in scripts_by_dir[directory]:
+                return None
+            choices.append((directory, script))
+    except (OSError, ValueError, AttributeError, RuntimeError):
+        return None
+    return choices[0] if len(choices) == 1 else None
+
+
+def _rl_nx_runs_script(root: Path, directory: str, task: str) -> bool:
+    """Whether `nx run-many -t <task>` runs `directory`'s package.json script.
+
+    Nx prefers a project.json target, a package.json `nx` target and the
+    targets plugins infer over the script of the same name, and nx.json
+    `targetDefaults` can supply a command. Anything other than a plain script
+    target, or a config that cannot be read, is not proof."""
+    def _doc(path: Path) -> "dict | None":
+        real = path.resolve()
+        if not real.is_relative_to(base):
+            raise ValueError("Nx config outside the checkout")
+        if not real.exists():
+            return None
+        if not real.is_file() or real.stat().st_size > 256 * 1024:
+            raise ValueError("Nx config unreadable")
+        doc = json.loads(real.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            raise ValueError("Nx config is not an object")
+        return doc
+
+    try:
+        base = root.resolve(strict=True)
+        nx = _doc(base / "nx.json") or {}
+        if nx.get("plugins"):
+            return False
+        defaults = nx.get("targetDefaults") or {}
+        if not isinstance(defaults, dict):
+            return False
+        spec = defaults.get(task)
+        if isinstance(spec, dict) and {"executor", "command", "options"} & set(spec):
+            return False
+        pkg = _doc(base / directory / "package.json") or {}
+        nx_block = pkg.get("nx")
+        if nx_block is not None:
+            if not isinstance(nx_block, dict) or not isinstance(nx_block.get("targets", {}), dict):
+                return False
+            if task in (nx_block.get("targets") or {}):
+                return False
+        project = _doc(base / directory / "project.json")
+        if project is None:
+            return True
+        targets = project.get("targets", {})
+        if not isinstance(targets, dict):
+            return False
+        spec = targets.get(task)
+        if spec is None:
+            return True
+        options = spec.get("options") if isinstance(spec, dict) else None
+        return (isinstance(spec, dict) and spec.get("executor") == "nx:run-script"
+                and not spec.get("configurations") and not spec.get("defaultConfiguration")
+                and isinstance(options, dict) and options == {"script": task})
+    except (OSError, ValueError, AttributeError, RuntimeError):
+        return False
+
+
+# Bun builtins that defer to a package script of the same name except inside
+# that script or under `--no-script` (bun.com/docs/lint, bun.com/docs/format).
+_RL_BUN_BUILTIN_TOOLS = frozenset({"lint", "fmt"})
+
+
 def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
              scripts_unreadable: "frozenset[str]",
              relevant: "Callable[[str], bool] | None",
              stop: "Callable[..., tuple | None] | None",
              chain: "list[str] | None", depth: int, runner: str,
              acc: ResolvedLeaves, in_runner: "str | None" = None,
-             stack: "frozenset[tuple[str, str]]" = frozenset()) -> "tuple | None":
+             stack: "frozenset[tuple[str, str]]" = frozenset(),
+             inherited_env: "tuple[str, ...] | None" = (),
+             task_selection_unknown: bool = False) -> "tuple | None":
     """One level of `_resolve_run_leaves`. Control flow is OPT82's original
     resolver, verbatim, so its verdict is byte-identical (a snapshot test pins
     it); the leaves and unresolved records are collected beside it.
@@ -16724,7 +18864,8 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
                 _note("expression", "a ${{ }} expression only known at run time", seg)
                 unresolvable = unresolvable or ("unresolvable", "expression", chain)
             continue
-        toks = _opt82_tokens(seg)
+        toks, local_env = _opt82_tokens_and_env(seg)
+        effective_env = _opt82_effective_env(inherited_env, local_env)
         if relevant is None:
             while toks and toks[0] in _RL_SHELL_KEYWORDS:
                 toks = toks[1:]
@@ -16732,7 +18873,7 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
         if call is not None:               # `npx -c '<command>'`
             sub = _rl_walk(call, wd, scripts_by_dir, scripts_unreadable, relevant,
                            stop, chain, depth + 1, seg_runner, acc,
-                           in_runner, stack)
+                           in_runner, stack, effective_env, task_selection_unknown)
             if sub is not None and sub[0] != "unresolvable":
                 return _found(sub)
             if sub is not None:
@@ -16742,6 +18883,17 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
             hit = stop(rest, wd, seg_runner, chain)
             if hit is not None:
                 return _found(hit)
+        if (relevant is None and acc.nx_project_root is not None
+                and len(rest) == 3 and rest[:2] == ["nx", "run"]
+                and not in_runner and not scripts_unreadable
+                and depth < _OPT82_MAX_SCRIPT_DEPTH and acc.walk_complete):
+            target = _rl_nx_script_target(acc.nx_project_root, rest[2], scripts_by_dir)
+            if target is not None and target not in stack:
+                d, task = target
+                _rl_walk(scripts_by_dir[d][task], d, scripts_by_dir, scripts_unreadable,
+                         relevant, stop, chain + [f"nx run {rest[2]}"], depth + 1,
+                         seg_runner, acc, "nx", stack | {target}, effective_env)
+                continue
         tr = _rl_task_runner(toks) if relevant is None else None
         if tr is not None:
             tool, tasks, tr_fwd = tr
@@ -16784,12 +18936,25 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
                     break
                 targets += [(d, task) for d in dirs]
             pm_runner = _OPT82_RUNNER_BY_PM.get(toks[0] if toks else "", runner)
+            selector_args = rest[:rest.index("--")] if "--" in rest else rest
+            selector_flags = {arg.split("=", 1)[0] for arg in selector_args[1:]
+                              if arg.startswith("-")}
+            # The generic walker can enumerate possible scripts even for a
+            # filtered task. That is not proof of which configs TypeScript ran.
+            unknown_selection = (
+                (tool == "turbo" and bool(selector_flags))
+                or (tool == "nx" and (selector_args[1:2] != ["run-many"]
+                    or not selector_flags <= {"-t", "--target", "--targets", "--all"})))
             for d, task in targets:
                 body = scripts_by_dir[d][task]
+                # Nx may run a configured or inferred target, not this script.
+                script_unproven = (tool == "nx" and acc.nx_project_root is not None
+                                   and not _rl_nx_runs_script(acc.nx_project_root, d, task))
                 _rl_walk(body + (" " + shlex.join(tr_fwd) if tr_fwd else ""), d,
                          scripts_by_dir, scripts_unreadable, relevant, stop,
                          chain + [f"{tool} run {task} ({d or '.'})"], depth + 1,
-                         pm_runner, acc, tool, stack | {(d, task)})
+                         pm_runner, acc, tool, stack | {(d, task)}, effective_env,
+                         unknown_selection or script_unproven)
             continue
         dlg = _opt82_delegator(toks)
         if relevant is None and dlg in _RL_NON_JS_DELEGATORS:
@@ -16805,12 +18970,24 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
             effective=(_rl_effective_scripts(wd, scripts_by_dir, scripts_unreadable,
                                              acc.walk_complete)
                        if relevant is None and lost is None else None))
+        if (ref is not None and relevant is None and toks[:1] == ["bun"]
+                and toks[1:2] == [ref[0]] and ref[0] in _RL_BUN_BUILTIN_TOOLS
+                and ("--no-script" in toks or (wd, ref[0]) in stack)):
+            # Bun's docs: `bun lint` / `bun fmt` runs a package script of that
+            # name, but inside that script, or with `--no-script`, it is Bun's
+            # own linter / formatter (`bun run lint` is always the script).
+            # The all-leaves read only: OPT82 unchanged.
+            ref = None
         if ref is None:
             if rest:
                 acc.leaves.append({"command": shlex.join(rest), "tokens": list(rest),
                                    "wd": None if lost is not None else wd,
                                    "runner": seg_runner, "chain": list(chain),
-                                   **({"task_runner": {"tool": in_runner}}
+                                   "env": (list(effective_env)
+                                           if effective_env is not None else None),
+                                   **({"task_runner": {"tool": in_runner,
+                                                       **({"selection_unknown": True}
+                                                          if task_selection_unknown else {})}}
                                       if in_runner else {})})
             continue
         name, scoped = ref
@@ -16834,7 +19011,7 @@ def _rl_walk(cmd: str, wd: str, scripts_by_dir: dict[str, dict[str, str]],
                        wd, scripts_by_dir, scripts_unreadable, relevant, stop,
                        chain + [f"{toks[0]} run {name}"], depth + 1,
                        _OPT82_RUNNER_BY_PM.get(toks[0], "npx"), acc, in_runner,
-                       stack | {(wd, name)})
+                       stack | {(wd, name)}, effective_env, task_selection_unknown)
         if sub is not None and sub[0] != "unresolvable":
             return _found(sub)
         if sub is not None and lint_named:
@@ -17906,18 +20083,184 @@ def _consecutive_same_sha_run_ids(runs: list[dict[str, Any]]) -> list[str]:
     return out
 
 
+# CodeQL languages whose analysis honours `paths-ignore`. For compiled
+# languages CodeQL analyses whatever the build compiles, so an "ignored" path can
+# still be a scan input; those (and auto-detected languages) withhold the skip.
+_OPT36_INTERPRETED_CODEQL_LANGUAGES = frozenset({
+    "javascript", "javascript-typescript", "typescript", "python", "ruby", "actions"})
+# Paths that change what a scan does even when its exclusions list them.
+_OPT36_ALWAYS_RELEVANT_PREFIXES = (".github/workflows/", ".github/codeql/",
+                                   ".github/actions/")
+
+
+def _opt36_codeql_languages(job: dict[str, Any], raw: Any) -> list[str] | None:
+    """Resolve a CodeQL init `languages` input; None when it cannot be read."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    text = raw.strip()
+    match = re.fullmatch(r"\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}", text)
+    if match:
+        key = match.group(1)
+        strategy = job.get("strategy")
+        matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+        if not isinstance(matrix, dict):
+            return None
+        values: list[str] = []
+        base = matrix.get(key)
+        if base is not None:
+            if not isinstance(base, list) or not all(isinstance(v, str) for v in base):
+                return None
+            values.extend(base)
+        include = matrix.get("include")
+        if include is not None:
+            if not isinstance(include, list):
+                return None
+            for row in include:
+                if not isinstance(row, dict):
+                    return None
+                if key in row:
+                    if not isinstance(row[key], str):
+                        return None
+                    values.append(row[key])
+        text = ",".join(values)
+    elif "${{" in text:
+        return None
+    langs = [part.strip().lower() for part in re.split(r"[,\s]+", text) if part.strip()]
+    return langs or None
+
+
+def _opt36_scanner_paths_ignore(wf_doc: dict[str, Any]) -> list[str]:
+    """Return the one explicit inline CodeQL exclusion list every category shares.
+
+    Fails closed (empty list, so no unchanged-input claim) unless EVERY job is a
+    CodeQL category with a resolvable interpreted `languages` input and the same
+    inline `config` `paths-ignore`, and no external `config-file` is merged in:
+    a path one category ignores may be a real input of another."""
+    try:
+        import yaml
+    except ImportError:
+        return []
+    jobs = wf_doc.get("jobs") if isinstance(wf_doc, dict) else None
+    if not isinstance(jobs, dict) or not jobs:
+        return []
+    shared: list[str] | None = None
+    for job in jobs.values():
+        if not isinstance(job, dict) or "uses" in job:
+            return []
+        steps = job.get("steps")
+        if not isinstance(steps, list):
+            return []
+        inits = [step for step in steps if isinstance(step, dict)
+                 and "codeql-action/init" in str(step.get("uses") or "").lower()]
+        if not inits:
+            return []
+        for step in inits:
+            with_ = step.get("with")
+            if not isinstance(with_, dict) or with_.get("config-file"):
+                return []
+            langs = _opt36_codeql_languages(job, with_.get("languages"))
+            if not langs or any(lang not in _OPT36_INTERPRETED_CODEQL_LANGUAGES
+                                for lang in langs):
+                return []
+            raw = with_.get("config")
+            if not isinstance(raw, str) or not raw.strip():
+                return []
+            try:
+                config = yaml.safe_load(raw)
+            except yaml.YAMLError:
+                return []
+            values = config.get("paths-ignore") if isinstance(config, dict) else None
+            if isinstance(values, str):
+                values = [values]
+            if not isinstance(values, list) or not values or not all(
+                    isinstance(value, str) and value.strip() for value in values):
+                return []
+            cleaned = list(dict.fromkeys(str(value) for value in values))
+            if shared is None:
+                shared = cleaned
+            elif shared != cleaned:
+                return []
+    return shared or []
+
+
+def _opt36_compare_paths(client: GhClient, repo: str,
+                         runs: list[dict[str, Any]],
+                         wf_doc: dict[str, Any]) -> dict[tuple[str, str], list[str] | None]:
+    """Read bounded compare results needed by the unchanged-input extension."""
+    if not _opt36_scanner_paths_ignore(wf_doc):
+        return {}
+    ordered = sorted(runs, key=_run_start_ts)
+    pairs = list(dict.fromkeys(
+        (str(before.get("head_sha") or ""), str(after.get("head_sha") or ""))
+        for before, after in zip(ordered, ordered[1:])
+        if before.get("head_sha") and after.get("head_sha")
+        and before.get("head_sha") != after.get("head_sha")))
+    out: dict[tuple[str, str], list[str] | None] = {}
+    for base, head in pairs:
+        endpoint = (f"repos/{repo}/compare/{quote(base, safe='')}..."
+                    f"{quote(head, safe='')}")
+        doc = client.json(endpoint, allow_missing=True)
+        files = doc.get("files") if isinstance(doc, dict) else None
+        # Only a forward diff is complete: for `behind`/`diverged` the three-dot
+        # compare omits changes on the base side, so the inputs may differ.
+        if (not isinstance(files, list) or len(files) >= 300
+                or doc.get("status") not in ("ahead", "identical")):
+            out[(base, head)] = None
+            continue
+        names = [str(row.get("filename") or "") for row in files
+                 if isinstance(row, dict) and row.get("filename")]
+        if len(names) != len(files):
+            out[(base, head)] = None
+            continue
+        # A rename out of a scanned path removes a scan input.
+        names.extend(str(row["previous_filename"]) for row in files
+                     if row.get("previous_filename"))
+        out[(base, head)] = list(dict.fromkeys(names))
+    return out
+
+
+def _opt36_redundant_input_pairs(
+    runs: list[dict[str, Any]], patterns: list[str],
+    changed_paths_by_pair: dict[tuple[str, str], list[str] | None],
+) -> list[dict[str, Any]]:
+    ordered = sorted(runs, key=_run_start_ts)
+    pairs: list[dict[str, Any]] = []
+    for before, after in zip(ordered, ordered[1:]):
+        base = str(before.get("head_sha") or "")
+        head = str(after.get("head_sha") or "")
+        if not base or not head:
+            continue
+        if base == head:
+            kind, paths = "same_head", []
+        else:
+            # The recipe skips only against a last SUCCESSFUL scan, so a rerun
+            # after a failed or unknown-outcome scan is not redundant.
+            if str(before.get("conclusion") or "") != "success":
+                continue
+            paths = changed_paths_by_pair.get((base, head))
+            if paths is None or not patterns or not all(
+                    not path.startswith(_OPT36_ALWAYS_RELEVANT_PREFIXES)
+                    and _opt32_ignored_by_patterns(path, patterns) for path in paths):
+                continue
+            kind = "excluded_only"
+        pairs.append({"base": base, "head": head, "run_id": _run_id(after),
+                      "kind": kind, "changed_paths": list(paths)})
+    return pairs
+
+
 def _detect_opt36_schedule_burn(
     wf_path: str, all_runs: list[dict[str, Any]],
     jobs_per_run: list[list[dict[str, Any]]], wf_doc: dict[str, Any],
-    monthly_schedule_volume: int | None, start_idx: int,
+    monthly_schedule_volume: int | None, start_idx: int, *,
+    changed_paths_by_pair: dict[tuple[str, str], list[str] | None] | None = None,
 ) -> list[dict[str, Any]]:
     """Cron schedule burn (catalog OPT36) — measured upgrade.
 
     Static OPT36 already flags "too frequent cron". This measured promotion
     requires positive run-history evidence: consecutive scheduled runs on the
-    same head_sha, i.e. the workflow ran again without any code change. It sizes
-    only the schedule-event subset, using the event-filtered 30-day total count
-    and the workflow's measured mean job-minutes per run."""
+    same head_sha, or a complete compare whose files all match explicit scanner
+    exclusions. It sizes only the schedule-event subset, using the event-filtered
+    30-day total count and the workflow's measured mean job-minutes per run."""
     on = _wf_on(wf_doc)
     if not _on_has_event(on, "schedule"):
         return []
@@ -17926,8 +20269,13 @@ def _detect_opt36_schedule_burn(
     schedule_runs = [r for r in all_runs if str(r.get("event") or "") == "schedule"]
     if len(schedule_runs) < 2:
         return []
-    redundant, groups = _consecutive_same_sha_count(schedule_runs)
-    redundant_run_ids = _consecutive_same_sha_run_ids(schedule_runs)
+    patterns = _opt36_scanner_paths_ignore(wf_doc)
+    redundant_pairs = _opt36_redundant_input_pairs(
+        schedule_runs, patterns, changed_paths_by_pair or {})
+    redundant = len(redundant_pairs)
+    groups = redundant
+    redundant_run_ids = [str(row["run_id"]) for row in redundant_pairs
+                         if row.get("run_id")]
     if redundant <= 0:
         return []
 
@@ -17940,20 +20288,23 @@ def _detect_opt36_schedule_burn(
         return []
     repeated_pct = round(100 * redundant / max(len(schedule_runs), 1))
 
+    excluded_only = sum(row["kind"] == "excluded_only" for row in redundant_pairs)
+    same_head = redundant - excluded_only
     title = "Cron Schedule Too Frequent"
     evidence = (
-        f"{redundant} scheduled run(s) in {groups} consecutive same-head_sha group(s) "
-        f"re-ran without a code change in the sampled schedule slice "
+        f"{redundant} scheduled run(s) re-ran with unchanged scanner inputs in the "
+        f"sampled schedule slice ({same_head} same-head_sha; {excluded_only} diff(s) "
+        "touching only explicit scanner exclusions) "
         f"({repeated_pct}% of {len(schedule_runs)} schedule run(s)); "
-        f"~{credited:.0f} runner-min/mo of schedule-event compute ({basis}).")
+        f"runner-minute saving: ~{credited:.0f}/mo of schedule-event compute ({basis}).")
     me = _measured_evidence(
-        ["Workflow", "Consecutive same-head_sha schedule runs", "Mean compute/run", "Credited runner-min/mo"],
+        ["Workflow", "Consecutive unchanged-input schedule runs", "Mean compute/run", "Credited runner-min/mo"],
         [[f"`{wf_path}`", f"{redundant} redundant run(s) in {groups} group(s)",
           f"{per_run_min:.1f} job-min over {n_timed} timed run(s)", f"~{credited:.0f}"]],
         summary=evidence,
         note=("Schedule burn is counted only on event=schedule runs whose head_sha repeats "
-              "consecutively, so the detector proves the workflow ran again without a "
-              "code change. Basis: the count is from the all-status schedule slice; "
+              "or whose complete compare touches only explicit scanner exclusions. "
+              "Basis: the count is from the all-status schedule slice; "
               f"the per-run price is the mean of {n_timed} successful schedule-event "
               "timed run(s). "
               "GUARDRAIL: confirm the current cadence is not an operational SLA before "
@@ -17969,17 +20320,30 @@ def _detect_opt36_schedule_burn(
     f["sizing_basis"] = "measured"
     f["measured_signal"] = (
         f"event=schedule total_count x mean job-minutes "
-        f"({monthly_schedule_volume} schedule run(s)/30d; {redundant} same-head_sha "
-        f"redundant run(s); {n_timed} timed run(s); scale {scale:.3g})")
+        f"({monthly_schedule_volume} schedule run(s)/30d; {redundant} unchanged-input "
+        f"redundant run(s), including {same_head} same-head_sha; {n_timed} timed "
+        f"run(s); scale {scale:.3g})")
     f["tier2_neutrality"] = {
         "proof": "non_pr_event",
         "margin_s": None,
-        "ref": ("event=schedule subset only; consecutive same-head_sha schedule runs; "
+        "ref": ("event=schedule subset only; consecutive unchanged-input schedule runs; "
                 "schedule is not a developer PR/merge event"),
     }
     f["tier2_run_subset_events"] = ["schedule"]
     if redundant_run_ids:
         f["tier2_sample_run_ids"] = redundant_run_ids
+    f["runner_minute_effect"] = {"direction": "saving",
+                                 "runner_min_per_month": credited}
+    f["opt36_unchanged_inputs"] = {
+        "same_head_pairs": same_head,
+        "excluded_only_pairs": excluded_only,
+        "paths_ignore": patterns,
+        "pairs": redundant_pairs,
+    }
+    f["fix_strategy_detail"] = (
+        "Compare the current commit with each scanner category's last successful scan; "
+        "skip only categories with no relevant change, and run the scan whenever the "
+        "comparison cannot complete.")
     f["guardrail"] = ("Confirm the cron cadence is not an operational SLA; prefer widening "
                       "the interval only for cleanup/triage/build jobs where delayed execution "
                       "is acceptable.")
@@ -18427,12 +20791,29 @@ def _detect_opt46_superseded_runs(
               f"{trig} — with a `pull_request` trigger use the catalog's DEFAULT "
               "(PR-scoped) predicate; without one, the PR-scoped predicate is never "
               "true and saves nothing, so use the catalog's WIDENED predicate. "
-              "PENDING-RUN SAFETY: GitHub keeps at most one pending run in a "
-              "concurrency group, so a third arrival replaces the second pending run "
-              "even when cancellation is disabled. If every non-PR commit must be "
-              "validated, use the catalog's event-and-PR-number group with "
-              "`github.run_id` as the non-PR fallback; do not use the widened "
-              "cancellation recipe for those protected runs."))
+              "The PR-scoped predicate enables cancellation only on incoming pull requests. "
+              "The widened predicate also enables cancellation on feature-branch pushes. "
+              "PENDING-RUN SAFETY: By default (`queue: single`), GitHub keeps at most one "
+              "running and one pending run in a concurrency group. If a third run joins while "
+              "one is running and another is pending, the new run replaces the older pending run "
+              "even when `cancel-in-progress` is false. Both blocks use the same combined group: "
+              "default-branch and tag runs select their unique `github.run_id` so they cannot "
+              "replace one another; feature-branch push and PR runs share a repository-qualified "
+              "branch key for cancellation and OPT47 dedup. Group key: "
+              "`${{ github.workflow }}-${{ (github.ref == format('refs/heads/{0}', "
+              "github.event.repository.default_branch) || startsWith(github.ref, "
+              "'refs/tags/')) && github.run_id || format('{0}/{1}', "
+              "github.event.pull_request.head.repo.full_name || github.repository, "
+              "github.head_ref || github.ref_name) }}`. Same-named branches from "
+              "different forks stay in separate groups. Do not add `github.event_name` to "
+              "this group when the same workflow handles both events: adding `github.event_name` "
+              "to a `push` + `pull_request` workflow splits one branch into separate event groups, "
+              "so the OPT47 push+PR duplicate runs can no longer supersede or cancel one another. "
+              "If a dedicated default-branch workflow needs serial validation, use a shared group "
+              "with `queue: max` and `cancel-in-progress: false`. GitHub allows up to 100 pending "
+              "runs and processes them in the order they start waiting. Keep this queue separate "
+              "from feature-branch cancellation: `queue: max` cannot be combined with "
+              "a `cancel-in-progress` value of `true`."))
     f = _new_finding(
         "OPT46", "MEDIUM", title, wf_path, "", evidence,
         "superseded-runs-not-cancelled-missing-concurrency-or-cancel-",
@@ -19255,6 +21636,8 @@ def _static_matrix_leg_match(name: str, is_matrix: bool, check: str) -> bool:
 def _check_to_job_node(
     check: str, job_graph: dict[str, dict[str, dict[str, Any]]],
     crit_by_wf: dict[str, dict[str, Any]],
+    *,
+    output_nodes: dict[tuple[str, str], str] | None = None,
 ) -> tuple[str, str] | None:
     """Map a measured check-run name to its (workflow_file, job_id) in `job_graph`,
     or None when no job produces it (a fileless/managed/external check, or one we
@@ -19302,7 +21685,16 @@ def _check_to_job_node(
         for jid, info in jobs.items():           # exact display-name match
             if (info.get("name") or jid) == check:
                 return (wf, jid)
+        if m[1] == check:
+            # A run-proven output-named matrix leg (no other job's name claims
+            # it) outranks another job's placeholder-only template.
+            observed = (output_nodes.get((wf, check)) if output_nodes is not None
+                        else (crit_by_wf[wf].get("output_matrix_job_nodes") or {}).get(check))
+            if observed is not None and jobs.get(observed, {}).get("output_named_matrix"):
+                return wf, observed
         for jid, info in jobs.items():           # matrix-template match
+            if info.get("output_named_matrix"):
+                continue  # a placeholder-only name is not attribution evidence
             nm = info.get("name") or jid
             # Same leading-placeholder refusal as the scanned/static resolvers, but only for a
             # NON-direct (token-subset) anchor: `_map_check_to_job` anchors a WORKFLOW, so a subset
@@ -20609,6 +23001,361 @@ def _deepen_candidates(crit_by_wf: dict[str, dict[str, Any]],
             and (c.get("long_pole_p50") or 0) > 0}
 
 
+@dataclass(frozen=True)
+class _PredecessorStage:
+    node: str
+    job: dict[str, Any]
+    duration_s: float
+    margin_s: float
+    wait_s: float
+
+
+@dataclass(frozen=True)
+class _ReplayRun:
+    """One sampled run's job graph, enough to replay it with a job made shorter.
+
+    `legs` holds every ancestor of the pole as (wait after its last `needs:` finished,
+    duration) per recorded job (matrix legs included). Times are seconds from the run's
+    first job start, so a root job's wait is its observed start offset."""
+    needs: dict[str, tuple[str, ...]]
+    legs: dict[str, tuple[tuple[float, float], ...]]
+    pole: str
+    pole_wait: float
+    checkouts: dict[str, float]
+
+
+@dataclass(frozen=True)
+class _StartDelayObservation:
+    offset_s: float
+    stages: list[_PredecessorStage]
+    replay: _ReplayRun | None = None
+
+    @property
+    def path(self) -> tuple[str, ...]:
+        return tuple(stage.node for stage in self.stages)
+
+
+def _replay_pole_start(run: _ReplayRun, shorten: dict[str, float] | None = None,
+                       drop_edge: tuple[str, str] | None = None) -> float:
+    """Forward replay (#542): each job starts its observed wait after the last of its
+    `needs:` finishes and keeps its observed duration; a shortened job's legs run
+    `shorten[node]` seconds less (never below zero)."""
+    shorten = shorten or {}
+    finish: dict[str, float] = {}
+
+    def release(node: str) -> float:
+        return max((end(parent) for parent in run.needs[node]
+                    if (parent, node) != drop_edge), default=0.0)
+
+    def end(node: str) -> float:
+        if node not in finish:
+            start = release(node)
+            cut = shorten.get(node, 0.0)
+            finish[node] = max(start + wait + max(dur - cut, 0.0)
+                               for wait, dur in run.legs[node])
+        return finish[node]
+
+    return release(run.pole) + run.pole_wait
+
+
+def _replay_gain(runs: list[_ReplayRun | None], *,
+                 shorten: dict[str, float] | list[dict[str, float]] | None = None,
+                 drop_edge: tuple[str, str] | None = None) -> float | None:
+    """Median seconds the pole would start earlier across the sampled runs, or None
+    when any run's graph or timestamps were incomplete (never guessed). `shorten` may
+    be one mapping for every run or one per run."""
+    if not runs or any(run is None for run in runs):
+        return None
+    per_run = shorten if isinstance(shorten, list) else [shorten or {}] * len(runs)
+    gains = []
+    for run, cut in zip(runs, per_run):
+        if cut is None:
+            return None
+        gain = _replay_pole_start(run) - _replay_pole_start(run, cut, drop_edge)
+        if cut:
+            gain = min(gain, max(cut.values()))
+        gains.append(max(gain, 0.0))
+    return round(statistics.median(gains), 1)
+
+
+def _replay_run(target_node: str, target: dict[str, Any], origin: Any,
+                by_node: dict[str, list[dict[str, Any]]],
+                graph: dict[str, dict[str, Any]]) -> _ReplayRun | None:
+    """The pole's ancestor graph for one run, or None when any ancestor is missing,
+    unsuccessful, untimed, reusable or started before its `needs:` finished."""
+    needs: dict[str, tuple[str, ...]] = {}
+    pending = list(graph[target_node].get("needs") or [])
+    while pending:
+        node = pending.pop()
+        if node in needs:
+            continue
+        if node not in graph or graph[node].get("reusable"):
+            return None
+        needs[node] = tuple(graph[node].get("needs") or [])
+        pending += needs[node]
+    times: dict[str, list[tuple[Any, Any]]] = {}
+    for node in needs:
+        rows = by_node.get(node) or []
+        if not rows:
+            return None
+        spans = []
+        for job in rows:
+            begin = _parse_dt(job.get("started_at"))
+            end = _parse_dt(job.get("completed_at"))
+            if job.get("conclusion") != "success" or begin is None or end is None \
+                    or not origin <= begin <= end:
+                return None
+            spans.append((begin, end))
+        times[node] = spans
+
+    def released(parents: tuple[str, ...]) -> Any:
+        return max((end for parent in parents for _, end in times[parent]), default=origin)
+
+    legs = {}
+    for node, spans in times.items():
+        ready = released(needs[node])
+        if any(begin < ready for begin, _ in spans):
+            return None
+        legs[node] = tuple(((begin - ready).total_seconds(), (end - begin).total_seconds())
+                           for begin, end in spans)
+    started = _parse_dt(target.get("started_at"))
+    ready = released(tuple(graph[target_node].get("needs") or []))
+    if started is None or started < ready:
+        return None
+    checkouts = {}
+    for node in needs:
+        if len(by_node[node]) == 1:
+            row = by_node[node][0]
+            name = str(row.get("name") or node)
+            steps = _step_timeline(row, name, legs[node][0][1])["steps"]
+            found = [step["dur_s"] for step in steps if _re.fullmatch(
+                r"Run actions/checkout@v[0-9]+(?:\.[0-9]+)*", step["name"])]
+            if len(found) == 1:
+                checkouts[node] = float(found[0])
+    needs[target_node] = tuple(graph[target_node].get("needs") or [])
+    return _ReplayRun(needs, legs, target_node, (started - ready).total_seconds(), checkouts)
+
+
+def _pole_start_delay(
+    job_name: str,
+    runs: list[list[dict[str, Any]]],
+    graph: dict[str, dict[str, Any]],
+    workflow: dict[str, Any],
+    proved_heads: set[str] | frozenset[str] | None,
+) -> dict[str, Any] | None:
+    """Follow the last measured completion at each join, within the same run.
+
+    The result carries a private `replay` list (one `_ReplayRun` per sampled run on the
+    reported path) that `_stamp_predecessor_levers` consumes and removes."""
+    if not any(node.get("needs") for node in graph.values()):
+        return None
+    observations: list[_StartDelayObservation] = []
+    possible = 0
+    for jobs in runs:
+        targets = [job for job in jobs if job.get("name") == job_name
+                   and job.get("conclusion") == "success"]
+        if len(targets) != 1:
+            continue
+        target = targets[0]
+        started = _parse_dt(target.get("started_at"))
+        if started is None:
+            continue
+        possible += 1
+        proved = _output_matrix_matches(workflow, jobs, proved_heads)
+        by_node: dict[str, list[dict]] = defaultdict(list)
+        for job in jobs:
+            name = str(job.get("name") or "")
+            if id(job) in proved:
+                matches = [proved[id(job)][0]]
+            else:
+                matches = [key for key, node in graph.items()
+                           if not node.get("output_named_matrix")
+                           and ((node.get("name") or key) == name
+                                or (not _name_template_is_degenerate(node.get("name") or key)
+                                    and _name_template_regex(node.get("name") or key).match(name))
+                                or _static_matrix_leg_match(node.get("name") or key,
+                                                            node.get("matrix"), name))]
+            if len(matches) == 1:
+                by_node[matches[0]].append(job)
+        node = next((key for key, rows in by_node.items()
+                     if any(job is target for job in rows)), None)
+        if node is None or graph[node].get("reusable") or not graph[node].get("needs"):
+            continue
+        target_node = node
+        starts = [_parse_dt(job.get("started_at")) for job in jobs
+                  if job.get("conclusion") != "skipped"]
+        if any(value is None for value in starts):
+            continue
+        origin = min(starts)
+        cursor = started
+        stages = []
+        seen: set[str] = set()
+        pending = graph[node].get("needs")
+        while pending and node not in seen:
+            seen.add(node)
+            candidates = []
+            for parent in pending:
+                parent_jobs = by_node.get(parent) or []
+                if not parent_jobs or graph[parent].get("reusable"):
+                    break
+                for job in parent_jobs:
+                    begin = _parse_dt(job.get("started_at"))
+                    end = _parse_dt(job.get("completed_at"))
+                    if (job.get("conclusion") != "success" or begin is None
+                            or end is None or not origin <= begin <= end <= cursor):
+                        break
+                    candidates.append((end, parent, job, begin))
+                else:
+                    continue
+                break
+            else:
+                candidates.sort(key=lambda row: row[0], reverse=True)
+                end, parent, job, begin = candidates[0]
+                stage_wait = (cursor - end).total_seconds()
+                margin = ((end - candidates[1][0]).total_seconds()
+                          if len(candidates) > 1 else (end - begin).total_seconds())
+                if margin == 0:
+                    break  # simultaneous completions cannot identify one last releaser
+                stages.append(_PredecessorStage(
+                    parent, job, (end - begin).total_seconds(), margin, stage_wait))
+                node, cursor = parent, begin
+                pending = graph[node].get("needs")
+                continue
+            break
+        if not pending and stages:
+            observations.append(_StartDelayObservation(
+                (started - origin).total_seconds(), stages,
+                _replay_run(target_node, target, origin, by_node, graph)))
+    if not observations:
+        return None
+    path, count = Counter(row.path for row in observations).most_common(1)[0]
+    if 2 * count <= possible:
+        return None
+    same_path = [row for row in observations if row.path == path]
+    offset = statistics.median(row.offset_s for row in same_path)
+    typical = min(same_path, key=lambda row: abs(row.offset_s - offset))
+    predecessors = []
+    for index in reversed(range(len(path))):
+        stage = typical.stages[index]
+        name = str(stage.job.get("name") or stage.node)
+        checkout_times = []
+        for row in same_path:
+            observed = row.stages[index]
+            steps = _step_timeline(observed.job, name, observed.duration_s)["steps"]
+            checkouts = [step["dur_s"] for step in steps if _re.fullmatch(
+                r"Run actions/checkout@v[0-9]+(?:\.[0-9]+)*", step["name"])]
+            if len(checkouts) == 1:
+                checkout_times.append(checkouts[0])
+        predecessors.append({
+            "node": stage.node,
+            "job": name,
+            "job_id": stage.job.get("id"),
+            "median_duration_s": round(statistics.median(
+                row.stages[index].duration_s for row in same_path), 1),
+            "median_wait_after_s": round(statistics.median(
+                row.stages[index].wait_s for row in same_path), 1),
+            "median_checkout_s": (round(statistics.median(checkout_times), 1)
+                                  if len(checkout_times) == count else None),
+            "timeline": _step_timeline(stage.job, name, stage.duration_s),
+        })
+    return {
+        "median_start_offset_s": round(offset, 1),
+        "median_post_needs_wait_s": round(statistics.median(
+            row.stages[0].wait_s for row in same_path), 1),
+        "sample_count": count,
+        "candidate_count": possible,
+        "predecessors": predecessors,
+        "replay": [row.replay for row in same_path],
+    }
+
+
+def _start_delay_graph_current(wf: str, current_graph_wfs: set[str],
+                               config_era_facts: list[dict[str, Any]]) -> bool:
+    """True when the workflow's FINAL kept runs used its current file, so the scanned
+    `needs:` graph explains their starts (#542). The partition-time set covers runs that
+    were post-change from the start; a `post_only_thin` flip re-drilled the spine from
+    post-change runs only, after that set was filled."""
+    return wf in current_graph_wfs or any(
+        fact.get("workflow_file") == wf and fact.get("rule") == "post_only_thin"
+        for fact in config_era_facts)
+
+
+def _drop_start_delay_replays(*pole_lists: list[dict[str, Any]]) -> None:
+    """The replay model is collection-time state; it never reaches findings.json."""
+    for poles in pole_lists:
+        for pole in poles or []:
+            delay = pole.get("start_delay") if isinstance(pole, dict) else None
+            if isinstance(delay, dict):
+                delay.pop("replay", None)
+
+
+def _stamp_predecessor_levers(
+    poles: list[dict[str, Any]], findings: list[dict[str, Any]],
+    workflows: dict[str, Any],
+) -> None:
+    """Attach replayed ceilings to pole stages without crediting unmeasured savings.
+
+    Each ceiling is the median, over the sampled runs, of how much earlier the pole
+    would start if the job were that much shorter (or the `needs:` edge were gone),
+    replaying the run's own job graph (#542). An incomplete run withholds it."""
+    by_workflow: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for finding in findings:
+        if finding.get("pattern") in {"OPT13", "OPT21", "OPT28"}:
+            by_workflow[finding.get("workflow_file") or ""].append(finding)
+    for pole in poles:
+        delay = pole.get("start_delay")
+        if not delay:
+            continue
+        replays = delay.pop("replay", None) or []
+        workflow = pole.get("workflow_file") or ""
+        specs = (workflows.get(workflow) or {}).get("jobs") or {}
+        stages = delay["predecessors"]
+        # Each stage's dependent on the path: the next stage, or the pole itself for the
+        # last one (its graph node comes from the replay; none means withheld).
+        pole_node = replays[0].pole if replays and replays[0] is not None else None
+        dependents = [(stages[i + 1]["node"], stages[i + 1]["job"]) if i + 1 < len(stages)
+                      else (pole_node, str(pole.get("job") or pole.get("check") or pole_node))
+                      for i in range(len(stages))]
+        for earlier, stage in enumerate(stages):
+            node = stage["node"]
+            for finding in by_workflow.get(workflow, []):
+                pattern = finding["pattern"]
+                names = finding.get("affected_jobs") or []
+                matched = node in names or stage["job"] in names
+                seconds = None
+                if matched and pattern == "OPT28":
+                    spec = specs.get(node) or {}
+                    # A unique YAML checkout and a unique recorded checkout are
+                    # needed to attribute the observed duration to this hit.
+                    checkouts = [step for step in spec.get("steps") or []
+                                 if isinstance(step, dict)
+                                 and str(step.get("uses") or "").startswith("actions/checkout@")]
+                    if (len(checkouts) == 1 and not checkouts[0].get("name")
+                            and (checkouts[0].get("with") or {}).get("fetch-depth") in (0, "0")
+                            and all(run is not None for run in replays)):
+                        seconds = _replay_gain(replays, shorten=[
+                            {node: run.checkouts[node]} if node in run.checkouts else None
+                            for run in replays])
+                elif matched and pattern == "OPT13":
+                    ceiling = finding.get("opt13_wall_clock_ceiling_s")
+                    if isinstance(ceiling, (int, float)) and ceiling > 0:
+                        seconds = _replay_gain(replays, shorten={node: float(ceiling)})
+                elif pattern == "OPT21" and dependents[earlier][0]:
+                    edge = finding.get("opt21_edge_sizing") or {}
+                    dependent = dependents[earlier][0]
+                    if edge.get("dependency") == node and edge.get("dependent") == dependent:
+                        gain = _replay_gain(replays, drop_edge=(node, dependent))
+                        bound = edge["chain_before_s"] - edge["chain_after_s"]
+                        seconds = None if gain is None else min(gain, bound)
+                if isinstance(seconds, (int, float)) and seconds > 0:
+                    lever = {"finding_id": finding["id"], "pattern": pattern,
+                             "ceiling_s": round(seconds, 1)}
+                    if pattern == "OPT21":
+                        # The lever is the edge, not the job it leaves.
+                        lever["edge_to"] = dependents[earlier][1]
+                    stage.setdefault("levers", []).append(lever)
+
+
 def _pole_mapping(check_name: str, crit_by_wf: dict[str, dict[str, Any]],
                   mapping: tuple[str, str] | None,
                   job_graph: dict[str, dict[str, dict[str, Any]]] | None = None,
@@ -20786,6 +23533,9 @@ _OPT83_HELD_BACK_GATES = frozenset({
     "siblings_share_tool_state",
     "candidate_runs_an_install",
     "job_starts_a_container_or_background_server",
+    "separate_job_matrix_job",
+    "separate_job_later_step_may_read_moved_output",
+    "separate_job_prerequisite_unclassified",
 })
 # The independence facts every OPT83 finding stamps (all True, or it would not
 # exist). The verifier requires every key.
@@ -20826,6 +23576,8 @@ _OPT83_BUILD_ELSEWHERE_RE = _re.compile(
 # lock (target/, bin/ and obj/, .build, _build, DerivedData), or one coverage
 # data file. Each of these builds before it tests. Two candidates of one family
 # in one tree could collide when run side by side.
+_OPT83_COVERAGE_RE = _re.compile(
+    r"--cov\b|--coverage\b|-coverprofile\b|\bcoverage run\b|\bnyc\b|\bc8\b")
 _OPT83_TOOL_STATE_RES = (
     _re.compile(r"\bcargo\b"),
     _re.compile(r"(^|[\s/])(mvn|mvnw)\b"),
@@ -20835,9 +23587,13 @@ _OPT83_TOOL_STATE_RES = (
     _re.compile(r"\bswift\s+(test|build)\b"),
     _re.compile(r"\bmix\s+(test|compile)\b"),
     _re.compile(r"\bxcodebuild\b"),
-    _re.compile(r"--cov\b|--coverage\b|-coverprofile\b|\bcoverage run\b|\bnyc\b"
-                r"|\bc8\b"),
+    _OPT83_COVERAGE_RE,
 )
+_OPT83_FULL_RUNNER_RE = _re.compile(r"\bgo\s+test\b", _re.I)
+# The step categories a sibling job repeats as setup. Its duplicated time is the
+# separate-job extension's added runner cost (a floor: the aggregator job and
+# per-job minute rounding come on top).
+_OPT83_SEPARATE_SETUP_CATEGORIES = frozenset({"setup", "checkout", "install"})
 # A Lighthouse audit shares the runner's cores with whatever runs beside it, which skews
 # the scores its budget gates on (OPT103), and each `lhci collect` also clears the shared
 # `.lighthouseci/` folder. So any candidate set with a Lighthouse step is held back,
@@ -20954,6 +23710,185 @@ def _opt83_same_tree(a: str, b: str) -> bool:
     return a == b or a == "." or b == "." or b.startswith(a + "/") or a.startswith(b + "/")
 
 
+_OPT83_DATABASE_IMAGE_RE = _re.compile(
+    r"(?:(?:docker\.io/)?library/)?(?:postgres|mysql|redis)(?::[\w.-]+)?"
+)
+_OPT83_DATABASE_ACTION_RE = _re.compile(
+    r"(?:supercharge/redis-github-action|harmon758/postgresql-action|"
+    r"mirromutth/mysql-action)@[\w.-]+"
+)
+# Below this, a same-runner overlap is noise next to a long pole's run-to-run
+# spread. VERBATIM-SYNC: `verify_report._VR_OPT83_DATABASE_MIN_OVERLAP_S`.
+_OPT83_DATABASE_MIN_OVERLAP_S = 10.0
+_OPT83_OVERLAP_INSTALL_RE = _re.compile(
+    r"(?:npm (?:ci|install)|pnpm install|yarn install|bun install|"
+    r"uv sync|pip install -r [\w./-]+)(?: --(?:frozen-lockfile|ignore-scripts|immutable))*"
+)
+
+
+def _opt83_compose_database(root: Path | None, args: list[str]) -> bool:
+    """Only a single literal service in the default, readable Compose file."""
+    if root is None or not args or not _re.fullmatch(r"[\w.-]+", args[-1]):
+        return False
+    if any(arg not in {"-d", "--wait", "--no-build"} for arg in args[:-1]):
+        return False
+    if not {"--wait", "-d"}.intersection(args[:-1]):
+        return False
+    files = [root / name for name in (
+        "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"
+    ) if (root / name).exists()]
+    if len(files) != 1 or any(
+        (root / name).exists() for name in (
+            ".env", "compose.override.yaml", "compose.override.yml",
+            "docker-compose.override.yaml", "docker-compose.override.yml"
+        )
+    ):
+        return False
+    import yaml
+
+    try:
+        path = files[0].resolve()
+        if path.parent != root.resolve() or not path.is_file():
+            return False
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, yaml.YAMLError):
+        return False
+    if not isinstance(doc, dict) or set(doc) - {"services", "version", "name"}:
+        return False
+    services = doc.get("services")
+    service = services.get(args[-1]) if isinstance(services, dict) else None
+    # A build, mount, side service, custom entrypoint or external input can
+    # make the install a prerequisite. Only accept the plain image case.
+    return (isinstance(service, dict)
+            and not (set(service) - {"image", "environment", "ports", "healthcheck"})
+            and "${" not in str(service)
+            and bool(_OPT83_DATABASE_IMAGE_RE.fullmatch(str(service.get("image", "")))))
+
+
+def _opt83_database_start(step: dict[str, Any], root: Path | None) -> str | None:
+    action = step.get("uses")
+    if isinstance(action, str):
+        allowed_inputs = {"redis-version", "redis-port", "postgresql version",
+                          "postgresql db", "postgresql user", "postgresql password",
+                          "mysql version", "mysql database", "mysql user", "mysql password"}
+        inputs = step.get("with") or {}
+        if (_OPT83_DATABASE_ACTION_RE.fullmatch(action) and isinstance(inputs, dict)
+                and set(inputs) <= allowed_inputs):
+            return "action"
+        return None
+    run = str(step.get("run") or "").strip()
+    if not _re.fullmatch(r"[\w./:@ =,-]+", run):
+        return None
+    args = run.split()
+    if args[:3] == ["docker", "compose", "up"]:
+        return "compose" if _opt83_compose_database(root, args[3:]) else None
+    if args[:2] != ["docker", "run"] or "-d" not in args:
+        return None
+    # Check every option rather than relying on the image name alone.
+    flags = iter(args[2:-1])
+    for flag in flags:
+        if flag in {"-d", "--rm"}:
+            continue
+        if flag not in {"--name", "-p", "--publish", "-e", "--env"}:
+            return None
+        value = next(flags, None)
+        if not value or value.startswith("-") or (flag in {"-e", "--env"} and "=" not in value):
+            return None
+    return "docker" if _OPT83_DATABASE_IMAGE_RE.fullmatch(args[-1]) else None
+
+
+def _opt83_database_overlap(
+    spec: dict[str, Any], doc: dict[str, Any], root: Path | None,
+    measured: dict[str, tuple[str, float]],
+) -> tuple[list[str], str] | None:
+    top = spec.get("steps")
+    if not isinstance(top, list) or spec.get("services") or spec.get("container"):
+        return None
+    if any("COMPOSE_" in str(scope.get("env") or {}) for scope in (doc, spec)):
+        return None
+    walk = job_walk(spec)
+    names = [_opt79_yaml_step_display(leaf.step) for leaf in walk.leaves]
+    for index, (install, start) in enumerate(zip(top, top[1:])):
+        if not isinstance(install, dict) or not isinstance(start, dict):
+            continue
+        if not _OPT83_OVERLAP_INSTALL_RE.fullmatch(str(install.get("run") or "").strip()):
+            continue
+        if any(set(step) - {"run", "uses", "name", "id", "with", "working-directory"}
+               or "$" in str({k: v for k, v in step.items() if k != "name"})
+               or _opt83_effective_wd(step, spec, doc) != "."
+               or step.get("working-directory") not in (None, ".", "./")
+               for step in (install, start)):
+            continue
+        if any(scope.get("defaults", {}).get("run", {}).get("working-directory")
+               not in (None, ".", "./") for scope in (doc, spec)
+               if isinstance(scope.get("defaults"), dict)
+               and isinstance(scope["defaults"].get("run"), dict)):
+            continue
+        install_name = _opt79_yaml_step_display(install)
+        start_name = _opt79_yaml_step_display(start)
+        if any(names.count(name) != 1 or measured.get(name, ("", 0))[1] <= 0
+               for name in (install_name, start_name)):
+            continue
+        kind = _opt83_database_start(start, root)
+        # A prior container command can already have started the database.
+        if not kind or any(
+            _OPT83_DOCKER_RE.search(str(leaf.step.get("run") or ""))
+            or _OPT83_CONTAINER_ACTION_RE.search(str(leaf.step.get("uses") or ""))
+            or _OPT83_DATABASE_ACTION_RE.fullmatch(str(leaf.step.get("uses") or ""))
+            for step in top[:index] if isinstance(step, dict)
+            for leaf in job_walk({"steps": [step]}).leaves
+        ):
+            continue
+        step_names = [install_name, start_name]
+        # Count a separately measured readiness step only when it immediately
+        # follows the start and explicitly waits on the same Compose service.
+        start_args = str(start.get("run") or "").split()
+        if kind == "compose" and "--wait" not in start_args and index + 2 < len(top):
+            wait = top[index + 2]
+            if isinstance(wait, dict):
+                wait_args = str(wait.get("run") or "").split()
+                if (wait_args == ["docker", "compose", "up", "--wait", start_args[-1]]
+                        and not set(wait) - {"run", "name", "id"}):
+                    wait_name = _opt79_yaml_step_display(wait)
+                    if names.count(wait_name) == 1 and measured.get(wait_name, ("", 0))[1] > 0:
+                        step_names.append(wait_name)
+        install_s, *database_s = [measured[name][1] for name in step_names]
+        if min(install_s, sum(database_s)) < _OPT83_DATABASE_MIN_OVERLAP_S:
+            return None
+        return step_names, kind
+    return None
+
+
+def _opt83_database_finding(
+    overlap: tuple[list[str], str], measured: dict[str, tuple[str, float]],
+    wf: str, job: str, yaml_key: str, pole: dict[str, Any], index: int,
+) -> dict[str, Any]:
+    step_names, source = overlap
+    install_s, *database_s = [measured[name][1] for name in step_names]
+    ceiling = round(min(install_s, sum(database_s)), 1)
+    evidence = "Dependency installation and database startup run in sequence on the same runner."
+    f = _new_finding(
+        "OPT83", "MEDIUM", "Test database startup waits for dependency installation",
+        wf, job, evidence, _OPT83_FIX_STRATEGY, _catalog_anchor("OPT83", _OPT83_TITLE),
+        index, size_note=f"Up to {ceiling:g}s of overlap from measured step timings.",
+        realization="none",
+    )
+    f.update(
+        pattern_class="structural", sizing_basis="uncredited", risk="MEDIUM",
+        runner_min_unsized_reason="the overlap has not been benchmarked on the same runner",
+        guardrail="Keep the same tests and fail the job if the database is unhealthy.",
+        rollout="Compare the wait step and total job time over the same commits.",
+        independent_steps={
+            "kind": "opt83_database_overlap", "source": source, "job": job,
+            "yaml_job": yaml_key, "workflow_file": wf, "pole_check": pole.get("check"),
+            "steps": [{"step": name, "category": measured[name][0],
+                       "p50_s": measured[name][1]} for name in step_names],
+            "ceiling_s": ceiling,
+        },
+    )
+    return f
+
+
 def _detect_opt83_parallel_steps(
     poles: list[dict[str, Any]],
     wf_docs: dict[str, Any],
@@ -20962,6 +23897,7 @@ def _detect_opt83_parallel_steps(
     withheld: dict[str, int] | None = None,
     withheld_candidates: list[dict[str, Any]] | None = None,
     seen: "set[tuple[str, str]] | None" = None,
+    *, root: Path | None = None,
 ) -> list[dict[str, Any]]:
     """OPT83: on a drilled long pole, two or more compute steps that run one
     after another and that the workflow YAML shows to be independent. Uncredited.
@@ -21043,17 +23979,16 @@ def _detect_opt83_parallel_steps(
             continue
         qualifying = {n for n, (c, d) in measured.items()
                       if _opt83_step_qualifies(n, c, d, job_p50)}
-        if len(qualifying) < 2:
-            _no("fewer_than_two_qualifying_steps", wf, job, n=len(qualifying))
-            continue
         doc = wf_docs.get(wf) if isinstance(wf_docs, dict) else None
         jobs = doc.get("jobs") if isinstance(doc, dict) else None
         if not isinstance(jobs, dict):
-            _no("workflow_yaml_unavailable", wf, job)
+            _no("workflow_yaml_unavailable" if len(qualifying) >= 2 else
+                "fewer_than_two_qualifying_steps", wf, job)
             continue
         hit = _opt83_match_yaml_job(jobs, job)
         if hit is None:
-            _no("pole_job_not_matched_in_yaml", wf, job)
+            _no("pole_job_not_matched_in_yaml" if len(qualifying) >= 2 else
+                "fewer_than_two_qualifying_steps", wf, job)
             continue
         yaml_key, spec = hit
         walk = job_walk(spec)
@@ -21062,7 +23997,16 @@ def _detect_opt83_parallel_steps(
             # one of them writes the build tree, starts a server or sets
             # GITHUB_ENV cannot be ruled out: the independence read is
             # incomplete. Held back with the scan's reason, never reported.
-            _no("job_has_an_unreadable_parallel_group", wf, job)
+            _no("job_has_an_unreadable_parallel_group" if len(qualifying) >= 2 else
+                "fewer_than_two_qualifying_steps", wf, job)
+            continue
+        overlap = _opt83_database_overlap(spec, doc, root, measured)
+        if overlap:
+            out.append(_opt83_database_finding(
+                overlap, measured, wf, job, yaml_key, p, start_idx + len(out) + 1))
+            continue
+        if len(qualifying) < 2:
+            _no("fewer_than_two_qualifying_steps", wf, job, n=len(qualifying))
             continue
         names = [_opt79_yaml_step_display(lf.step) for lf in walk.leaves]
         by_name: dict[str, list[int]] = {}
@@ -21209,13 +24153,140 @@ def _detect_opt83_parallel_steps(
             _no("candidate_has_continue_on_error", wf, job, cand_names)
             continue
         runs_txt = [str(s.get("run") or "") for s in cands]
-        if (spec.get("services")
+        shared_tool_state = any(
+            rx.search(runs_txt[a]) and rx.search(runs_txt[b])
+            and _opt83_same_tree(wds[a], wds[b])
+            for rx in _OPT83_TOOL_STATE_RES
+            for a in range(len(cands)) for b in range(a + 1, len(cands)))
+        full_runner_steps = sum(bool(_OPT83_FULL_RUNNER_RE.search(text))
+                                for text in runs_txt) >= 2
+        # A local container/background service cannot be moved to another runner.
+        # Hold that shape back before considering the separate-job recipe.
+        container_or_background = (spec.get("services")
                 or sum(bool(_OPT83_DOCKER_RE.search(t)) for t in runs_txt) >= 2
                 or any(_OPT83_LIGHTHOUSE_RE.search(t) for t in runs_txt)
-                or any(rx.search(runs_txt[a]) and rx.search(runs_txt[b])
-                       and _opt83_same_tree(wds[a], wds[b])
-                       for rx in _OPT83_TOOL_STATE_RES
-                       for a in range(len(cands)) for b in range(a + 1, len(cands)))):
+                or any(_OPT83_DOCKER_RE.search(str(lf.step.get("run") or ""))
+                       or _OPT83_CONTAINER_ACTION_RE.search(str(lf.step.get("uses") or ""))
+                       for lf in walk.leaves[:max(run) + 1])
+                or any(lf.background for lf in walk.leaves[:min(run)]))
+        if full_runner_steps and container_or_background:
+            _no("job_starts_a_container_or_background_server", wf, job, cand_names)
+            continue
+        if full_runner_steps and isinstance(spec.get("strategy"), dict):
+            # A sibling job of a matrix job repeats its setup once per cell: the
+            # added runner cost and runner count per run could not be stated.
+            _no("separate_job_matrix_job", wf, job, cand_names)
+            continue
+        cand_ids = [str(s.get("id")) for s in cands if s.get("id")]
+        if full_runner_steps and (
+                walk.leaves[max(run) + 1:]
+                or any(f"steps.{sid}." in json.dumps(spec.get("outputs"), default=str)
+                       for sid in cand_ids)):
+            # A step after them (a coverage gate, a report upload) or a job output
+            # may read what the moved step writes. Moved unchanged to its own
+            # runner, that file or output is gone from this job, so the later
+            # check would fail or check less. Which it reads cannot be told.
+            _no("separate_job_later_step_may_read_moved_output", wf, job, cand_names)
+            continue
+        if full_runner_steps and any(
+                (measured.get(names[i]) or ("", 0.0))[0]
+                not in _OPT83_SEPARATE_SETUP_CATEGORIES
+                for i in range(min(run))):
+            # The sibling job must repeat what the moved step needs. A step before
+            # them that is not setup, checkout or install (code generation, a
+            # build) or that has no measured time may be needed: the duplicated
+            # work, and so the saving and the added cost, are unmeasured.
+            _no("separate_job_prerequisite_unclassified", wf, job, cand_names)
+            continue
+        if full_runner_steps:
+            # These steps are independent in purpose, but cannot safely share one
+            # workspace or one runner's cores. Put one in a sibling job instead.
+            p50s = [measured[name][1] for name in cand_names]
+            setup_s = round(sum(
+                duration for name, (category, duration) in measured.items()
+                if name not in cand_names and category in _OPT83_SEPARATE_SETUP_CATEGORIES
+            ), 1)
+            choices = []
+            serial_s = sum(p50s)
+            for index, duration in enumerate(p50s):
+                finish_s = max(serial_s - duration, setup_s + duration)
+                choices.append((serial_s - finish_s, -duration, index, finish_s))
+            saving_s, _neg_duration, moved_index, finish_s = max(choices)
+            saving_s = round(max(0.0, saving_s), 1)
+            if saving_s <= 0:
+                _no("siblings_share_tool_state", wf, job, cand_names)
+                continue
+            moved = cand_names[moved_index]
+            runner_added = round(setup_s / 60.0, 4)
+            listing = ", ".join(
+                f"`{name}` ({duration:.0f}s)" for name, duration in zip(cand_names, p50s))
+            evidence = (
+                f"`{job}` is a measured long pole ({job_p50:.0f}s). {listing} are "
+                "independent checks, but sharing one runner is unsafe because they "
+                "share tool state or each uses the runner's cores. Moving "
+                f"`{moved}` to a sibling job adds {setup_s:.0f}s of measured setup "
+                f"there and re-derives up to {saving_s:.0f}s of merge-wait reduction "
+                "(the aggregator job's own pickup comes off it); runner-minute effect: "
+                f"added cost, at least +{runner_added:.2f} runner-min per run "
+                "(duplicated-setup floor), with one additional concurrent runner.")
+            me = _measured_evidence(
+                ["Step", "Category", "p50", "Working directory"],
+                [[f"`{name}`", measured[name][0], f"{measured[name][1]:.0f}s",
+                  f"`{wds[k]}`"] for k, name in enumerate(cand_names)],
+                summary=evidence,
+                note=("The saving is the serial candidate sum minus the slower of the "
+                      "remaining original job and the moved step plus measured setup."))
+            f = _new_finding(
+                "OPT83", "MEDIUM", "Independent Pole Steps Need Separate Parallel Jobs",
+                wf, job, evidence, _OPT83_FIX_STRATEGY,
+                _catalog_anchor("OPT83", _OPT83_TITLE), start_idx + len(out) + 1,
+                wc_p50=saving_s, rm=None,
+                size_note=(f"wall-clock saving up to {saving_s:.0f}s, re-derived from "
+                           "measured step p50s; runner-minute effect: added cost, at "
+                           f"least +{runner_added:.2f} runner-min per run "
+                           "(duplicated-setup floor); one additional concurrent runner"),
+                realization="none", measured_evidence=me)
+            f["pattern_class"] = "structural"
+            f["sizing_basis"] = "measured"
+            f["risk"] = "MEDIUM"
+            f["runner_minute_effect"] = {
+                "direction": "added_cost", "runner_min_per_run": runner_added,
+                "additional_concurrent_runners": 1,
+            }
+            f["fix_strategy_detail"] = (
+                "Move the stamped step into its own sibling job, preserve every check, "
+                "and add an always() aggregator that requires every upstream result to "
+                "be success and keeps the required check name.")
+            f["guardrail"] = (
+                "Keep every command and input. The always() aggregator must fail unless "
+                "every upstream job result is success, including cancellation.")
+            f["rollout"] = (
+                "Measure both jobs on the same commits; keep the split only if the "
+                "wall-clock gain holds and the additional runner-minute cost is accepted.")
+            f["independent_steps"] = {
+                "kind": "opt83_separate_jobs", "job": job, "yaml_job": yaml_key,
+                "workflow_file": wf, "pole_check": str(p.get("check") or ""),
+                "job_p50_s": round(job_p50, 1),
+                "steps": [{"step": name, "category": measured[name][0],
+                           "p50_s": round(measured[name][1], 1),
+                           "working_directory": wds[k]}
+                          for k, name in enumerate(cand_names)],
+                "moved_step": moved, "setup_s": setup_s,
+                "parallel_finish_s": round(finish_s, 1),
+                "ceiling_s": saving_s,
+                "ceiling_basis": ("serial candidate sum minus the slower of the "
+                                  "remaining original job and moved step plus setup"),
+                "min_share": _OPT83_MIN_SHARE, "min_step_s": _OPT83_MIN_STEP_S,
+                "separate_job_reason": "full_runner_compute",
+            }
+            out.append(f)
+            continue
+        if shared_tool_state:
+            _no("siblings_share_tool_state", wf, job, cand_names)
+            continue
+        if (spec.get("services")
+                or sum(bool(_OPT83_DOCKER_RE.search(t)) for t in runs_txt) >= 2
+                or any(_OPT83_LIGHTHOUSE_RE.search(t) for t in runs_txt)):
             # Service containers, one Docker daemon, a Lighthouse audit sharing the
             # runner's cores, or one tool's target/ or coverage file in one tree: state the workflow file does not show
             # as a dependency, but that side-by-side steps would share.
@@ -21340,6 +24411,8 @@ _OPT84_CATEGORIES = frozenset({"scan", "build"})
 # step that installs first reports the row only when its p50 clears the floor.
 _OPT84_INSTALL_CATEGORY = "install"
 _OPT84_INSTALL_MIN_SHARE = 0.15
+_OPT84_TEST_CATEGORY = "test"
+_OPT84_TEST_MIN_SHARE = 0.15
 _OPT84_CEILING_BASIS = (
     "the step's own measured p50: the most swapping its tool can remove from this "
     "pole, not a forecast of the saving")
@@ -21347,7 +24420,9 @@ _OPT84_CEILING_BASIS = (
 # (`[{workflow_file, job, gate, step?}]`). A STRING CONTRACT across the
 # collector, the renderer and the verifier.
 _OPT84_WITHHELD_DOC_KEY = "opt84_withheld_candidates"
-# Exits that are a VERDICT (nothing to say): counted, never listed.
+_OPT84_STEP_VERDICTS_DOC_KEY = "opt84_step_verdicts"
+# Exits where the audit reached a verdict. The Data sources row lists those
+# attached to a candidate step, kept separate from genuinely undecided steps.
 _OPT84_VERDICT_GATES = frozenset({
     "pole_not_file_backed",
     "no_candidate_step",
@@ -21376,6 +24451,8 @@ _OPT84_HELD_BACK_GATES = frozenset({
     "candidate_is_an_action",
     "eslint_config_unreadable",
     "typescript_version_unreadable",
+    "typescript_project_unreadable",
+    "python_config_unreadable",
     "working_directory_unknown",
     # Pole-level, decided before any candidate work (as OPT82 does): the
     # findings doc has no `type_aware_lint` block, or the scan's reader crashed
@@ -21396,7 +24473,8 @@ _OPT84_STEP_GATES = frozenset({
     "command_changes_directory", "script_unresolvable",
     "delegated_script_unresolved", "package_json_unreadable",
     "candidate_is_an_action", "eslint_config_unreadable",
-    "typescript_version_unreadable", "working_directory_unknown",
+    "typescript_version_unreadable", "typescript_project_unreadable",
+    "python_config_unreadable", "working_directory_unknown",
     "install_layout_unreadable",
 })
 
@@ -21447,6 +24525,16 @@ _OPT84_DOCS: dict[str, dict[str, "str | None"]] = {
         "docs_url": "https://bun.com/docs/pm/cli/install",
         "migration_docs_url": "https://bun.com/docs/pm/lockfile",
     },
+    "test": {
+        "docs_url": "https://bun.com/docs/test",
+        "migration_docs_url": "https://bun.com/docs/guides/test/migrate-from-jest",
+    },
+    # Checked 2026-12-07: Bun's linter page, and its oxlint migration guide
+    # (bun.com/docs/guides/lint/migrate-from-oxlint redirects there).
+    "oxlint": {
+        "docs_url": "https://bun.com/docs/lint",
+        "migration_docs_url": "https://bun.com/guides/lint/migrate-from-oxlint",
+    },
 }
 # The swap table's DETECTED rows, as data. `binaries`: {leaf binary: flags of
 # which at least one must be present (empty = any invocation)}. `targets`: leaf
@@ -21458,11 +24546,23 @@ _OPT84_TABLE: dict[str, dict[str, Any]] = {
                               "pretty-quick": ("--check",)},
                  "targets": ("oxfmt",), "target_major": None,
                  "published_range": "~4-30×"},
+    # An `oxlint` leaf is this row's target too: `_detect_opt84_tool_swap`
+    # adds "eslint" to the step's targets whenever the oxlint row is seen.
     "eslint": {"source_tool": "ESLint", "package": "eslint", "target": "oxlint",
-               "binaries": {"eslint": ()}, "targets": ("oxlint",),
+               "binaries": {"eslint": ()}, "targets": (),
                "target_major": None, "published_range": "~8-20×"},
+    # oxlint -> Bun's built-in linter, which reads `.oxlintrc.json`, its
+    # `jsPlugins` and the inline suppressions (bun.com/docs/lint). Its target
+    # is `bun lint` (`_opt84_classify` reads it before the leaf's `bun` is
+    # dropped). No published range: one writeup's whole-repo timing is
+    # evidence in the catalog, never a default saving.
+    "oxlint": {"source_tool": "oxlint", "package": "oxlint", "target": "bun lint",
+               "binaries": {"oxlint": ()}, "targets": (),
+               "target_major": None,
+               "published_range": "no published range established"},
     "tsc": {"source_tool": "tsc", "package": "typescript", "target": "typescript@7",
-            "binaries": {"tsc": ("--noEmit",)}, "targets": (), "target_major": 7,
+            "binaries": {"tsc": ("--noEmit",), "vue-tsc": ("--noEmit",)},
+            "targets": (), "target_major": 7,
             "published_range": "8-12× (vendor-stated)"},
     # Matched by `_opt84_install_kind`, not by `binaries`: an install is a
     # package-manager subcommand, and `bun` alone is not the target (`bun
@@ -21473,6 +24573,10 @@ _OPT84_TABLE: dict[str, dict[str, Any]] = {
                 "target": "bun install", "binaries": {}, "targets": (),
                 "target_major": None,
                 "published_range": "5-21× in CI (vendor-stated)"},
+    "test": {"source_tool": "Vitest / Jest", "package": "", "target": "bun test",
+             "binaries": {"vitest": ("run", "--run"), "jest": ()},
+             "targets": (), "target_major": None,
+             "published_range": "no suite-wide range established"},
 }
 # npm / pnpm / Yarn install flags that take a separate value (never a package).
 _OPT84_INSTALL_VALUE_FLAGS = frozenset({
@@ -22037,6 +25141,10 @@ def _opt84_runs_only_non_js(cmd: str) -> bool:
             toks = toks[1:]
         if not toks or "@" in toks[0]:
             return False
+        from python_tool_swap import classify as classify_python
+
+        if classify_python(toks)[0] is not None:
+            return False
         for _ in range(_OPT84_MAX_UNWRAP):
             w = _opt84_wrapped(toks)
             if w is None:
@@ -22081,10 +25189,45 @@ def _opt84_binary(tokens: list[str]) -> str:
     return tokens[0].rsplit("/", 1)[-1].split("@", 1)[0] if tokens else ""
 
 
+# Vitest / Jest invocations that run no test suite: watch mode (unless switched
+# off with `=false`, the usual CI spelling), and the commands that only print,
+# clear a cache or start a config wizard. `-w` is Vitest's watch alias; in Jest
+# it is `--maxWorkers`.
+_OPT84_TEST_WATCH_FLAGS = frozenset({"--watch", "--watchAll"})
+_OPT84_TEST_NO_RUN_FLAGS = frozenset({
+    "--listTests", "--showConfig", "--clearCache", "--init",
+    "--version", "--help", "-h", "-v"})
+_OPT84_VITEST_NO_RUN_COMMANDS = frozenset({"bench", "dev", "list", "related", "watch"})
+
+
+def _opt84_test_runs_no_suite(binary: str, args: list[str]) -> bool:
+    """True when a `vitest` / `jest` leaf runs no single pass of the suite."""
+    if binary == "vitest" and args[:1] and args[0] in _OPT84_VITEST_NO_RUN_COMMANDS:
+        return True
+    watch = _OPT84_TEST_WATCH_FLAGS | ({"-w"} if binary == "vitest" else set())
+    for a in args:
+        flag, eq, value = a.partition("=")
+        if flag in _OPT84_TEST_NO_RUN_FLAGS:
+            return True
+        if flag in watch and not (eq and value.lower() == "false"):
+            return True
+    return False
+
+
 def _opt84_classify(tokens: list[str]) -> "tuple[str | None, str | None]":
     """(row, kind) for one leaf: kind "row" (a table tool this row swaps),
-    "target" (the row's target already runs), "emits" (a `tsc` that is not a
-    `--noEmit` type-check), or (None, None) when the leaf is not in the table."""
+    "target" (the row's target already runs), "project" (needs a tsconfig
+    read), "emits" (outside the type-check-only forms), or (None, None)."""
+    from python_tool_swap import classify as classify_python
+
+    python = classify_python(tokens)
+    if python[0] is not None:
+        return python
+    if _opt84_binary(tokens) == "bun" and tokens[1:2] == ["test"]:
+        return "test", "target"
+    if _opt84_binary(tokens) == "bun" and tokens[1:2] == ["lint"]:
+        return "oxlint", "target"           # Bun's linter (the resolver keeps
+                                            # a script `bun lint` runs apart)
     k = _opt84_install_kind(tokens)
     if k is not None:
         return "install", k
@@ -22096,18 +25239,33 @@ def _opt84_classify(tokens: list[str]) -> "tuple[str | None, str | None]":
             return row, "target"
         if b not in spec["binaries"]:
             continue
+        if row == "test" and _opt84_test_runs_no_suite(b, args):
+            continue
         if row == "tsc":
             # tsc reads its options case-insensitively and with one dash or two;
             # a boolean option takes an explicit `true` / `false` after it, so
             # `--noEmit false` emits (the last one given wins).
             low = [a.lower() for a in args]
-            no_emit = False
+            no_emit = None
             for i, a in enumerate(low):
                 if a in ("--noemit", "-noemit"):
                     no_emit = not (i + 1 < len(low) and low[i + 1] == "false")
-            if "--build" in low or "-b" in low or "-build" in low or not no_emit:
+            build_flags = {"--build", "-b", "-build"}
+            if build_flags.intersection(low):
+                if (b == "tsc" and low[0] in build_flags
+                        and all(not a.startswith("-") for a in args[1:])):
+                    return row, "build_project"
                 return row, "emits"
-            return row, "row"
+            if b == "vue-tsc":
+                return (row, "row") if no_emit else (None, None)
+            if no_emit is False:
+                return row, "emits"
+            if no_emit:
+                return row, "row"
+            if not args or (len(args) == 2 and low[0] in ("-p", "--project", "-project")
+                            and not args[1].startswith("-")):
+                return row, "project"
+            return row, "emits"
         need = spec["binaries"][b]
         if not need or any(a in need for a in args):
             return row, "row"
@@ -22156,7 +25314,8 @@ def _opt84_declared(block: dict[str, Any], wd: str, package: str) -> bool:
 
 def _opt84_any_row(leaves: list[dict[str, Any]]) -> bool:
     """Whether any leaf runs a table tool this pattern would swap."""
-    return any(_opt84_classify(lf.get("tokens") or [])[1] == "row" for lf in leaves)
+    return any(_opt84_classify(lf.get("tokens") or [])[1] in ("row", "project", "build_project")
+               for lf in leaves)
 
 
 # What `_opt84_version` returns when a package.json on the upward walk (the
@@ -22278,11 +25437,51 @@ def _opt84_benchmark_commands(row: str, tokens: list[str], runner: str,
     elif row == "eslint":
         paths = _opt84_paths(args, _OPT84_ESLINT_VALUE_FLAGS) or ["."]
         target = "npx --yes oxlint " + shlex.join(paths)
+    elif row == "test":
+        target = "bun test"
+    elif row == "oxlint":
+        # Bun's oxlint guide: flags and arguments stay the same. `--no-script`
+        # keeps a package `lint` script from running instead of the linter.
+        target = shlex.join(["bun", "lint", "--no-script", *args])
+    elif _opt84_binary(t) == "vue-tsc":
+        # The native compiler alone does not cover Vue single-file components.
+        # Use the same Vue command in a compatible candidate checkout.
+        target = base
     else:
         target = "npx --yes -p typescript@7 tsc" + (
             " " + shlex.join(args) if args else "")
     pre = f"cd {shlex.quote(wd)} && " if wd else ""
     return [f"({pre}time {base})", f"({pre}time {target})"]
+
+
+def _opt84_oxlint_fit(group: list[dict[str, Any]],
+                      leaves: "list[dict[str, Any]] | None" = None) -> list[str]:
+    """Why an oxlint -> `bun lint` swap is always validated side by side: the
+    two problem sets are diffed (a matching count can hide a lost and a new
+    problem), with the warning gate the same on both sides. When the step runs
+    anything else (an ESLint run oxlint already silenced, a formatter), the
+    ceiling is that whole step's time, as the install row says too."""
+    reasons = [
+        "bun lint reads the existing oxlint config, JS plugins and inline "
+        "suppressions; validate it by stripping the inline suppressions, running "
+        "both linters on the same commit and diffing the two problem sets (file, "
+        "line, rule), not only their counts"]
+    gates = list(dict.fromkeys(
+        a.split("=", 1)[0] for g in group for a in _opt84_leaf_tokens(g["tokens"])[1:]
+        if a.split("=", 1)[0] in ("--deny-warnings", "--max-warnings")))
+    if gates:
+        reasons.append(f"keep `{'` and `'.join(gates)}` on the bun lint side, so "
+                       "a warning fails both runs alike")
+    rest = list(dict.fromkeys(
+        str(o.get("command") or "") for o in (leaves or [])
+        if _opt84_classify(o["tokens"])[0] != "oxlint"))
+    if rest:
+        reasons.append(
+            f"this step also runs `{'`, `'.join(rest[:3])}`"
+            + (" and more" if len(rest) > 3 else "")
+            + ": the ceiling and the share floor are the whole step's time, and "
+            "how much of it oxlint takes is unknown until measured")
+    return reasons
 
 
 # ESLint CLI flags that load or change rules from outside the config: oxlint
@@ -22619,6 +25818,9 @@ def _detect_opt84_tool_swap(
     withheld: dict[str, int] | None = None,
     withheld_candidates: list[dict[str, Any]] | None = None,
     seen: "set[tuple[str, str]] | None" = None,
+    *, root: Path | None = None,
+    step_verdicts: list[dict[str, Any]] | None = None,
+    monthly_volume: dict[str, int | None] | None = None,
 ) -> list[dict[str, Any]]:
     """OPT84: on a drilled long pole, a heavy `scan` / `build` step whose command
     runs Prettier (check), ESLint or `tsc --noEmit`, each of which has a native
@@ -22628,8 +25830,9 @@ def _detect_opt84_tool_swap(
     `opt84_withheld_by_gate`): one count per pole for a pole-level exit, one
     per candidate step otherwise. A pole already seen (listed twice, or
     shared through `seen` with an earlier call) is skipped without a count.
-    A held-back exit (`_OPT84_HELD_BACK_GATES`) is also listed in
-    `withheld_candidates`, naming the job and the step.
+    An undecided exit (`_OPT84_HELD_BACK_GATES`) is listed in
+    `withheld_candidates`. Exits with a verdict and a named step are listed
+    in `step_verdicts`.
     `opt82_findings` are this run's OPT82 findings: an ESLint run OPT82 already
     reports on the same step is deferred to it."""
     def _no(gate: str, wf: str = "", job: str = "", step: "str | None" = None,
@@ -22652,8 +25855,14 @@ def _detect_opt84_tool_swap(
         ctx.pop("table_tool_seen", None)
         ctx.pop("install_seen", None)
         _opt84_count(withheld, withheld_candidates, gate, wf, job, step)
+        if step_verdicts is not None and step and gate in _OPT84_VERDICT_GATES:
+            step_verdicts.append({"workflow_file": wf, "job": job,
+                                  "gate": gate, "step": step})
         logger.debug("OPT84 %s %s %s: withheld by %s%s", wf, job, step or "", gate,
                      (" " + " ".join(f"{k}={v!r}" for k, v in ctx.items())) if ctx else "")
+
+    from python_tool_swap import (NO_PUBLISHED_RANGE, PYTHON_INSTALL_ROWS, PYTHON_ROWS,
+                                  benchmark_commands as python_benchmark_commands, fit_for)
 
     import shlex
 
@@ -22775,7 +25984,9 @@ def _detect_opt84_tool_swap(
                  if d >= _OPT84_MIN_STEP_S and d >= _OPT84_MIN_SHARE * job_p50
                  and (c in _OPT84_CATEGORIES
                       or (c == _OPT84_INSTALL_CATEGORY
-                          and d >= _OPT84_INSTALL_MIN_SHARE * job_p50))]
+                          and d >= _OPT84_INSTALL_MIN_SHARE * job_p50)
+                      or (c == _OPT84_TEST_CATEGORY
+                          and d >= _OPT84_TEST_MIN_SHARE * job_p50))]
         if not cands:
             _no("no_candidate_step", wf, job)
             continue
@@ -22849,6 +26060,9 @@ def _detect_opt84_tool_swap(
                     else "tool_not_in_table", wf, job, name)
                 continue
             run = str(st["run"])
+            if _opt82_tokens(run) == ["pre-commit", "run"]:
+                _no("tool_not_in_table", wf, job, name)
+                continue
             step_ctx["hint"] = bool(_OPT84_INSTALL_HINT_RE.search(run))
             raw_wd = st.get("working-directory",
                             _defaults_wd(spec) if _defaults_wd(spec) is not None
@@ -22871,7 +26085,7 @@ def _detect_opt84_tool_swap(
                 continue
             wd = "" if wd == "." else wd
             res = _resolve_run_leaves(run, wd, scripts_by_dir, scripts_unreadable,
-                                      walk_complete=walk_complete)
+                                      walk_complete=walk_complete, nx_project_root=root)
             if res.unresolved:
                 # A directory change anywhere in the resolved command outranks
                 # the rest: it is why what follows could not be pinned down.
@@ -22898,9 +26112,30 @@ def _detect_opt84_tool_swap(
             found: list[tuple[str, dict[str, Any]]] = []
             targets: set[str] = set()
             emits = False
+            tsc_project_unreadable = False
+            tsc_task_unresolved = False
             install_blocked: list[str] = []
             for lf in leaves:
                 row, kind = _opt84_classify(lf["tokens"])
+                if (row == "tsc" and (kind in ("project", "build_project")
+                        or _opt84_binary(_opt84_leaf_tokens(lf["tokens"])) == "vue-tsc")
+                        and (lf.get("task_runner") or {}).get("selection_unknown")):
+                    tsc_task_unresolved = True
+                    continue
+                if kind in ("project", "build_project"):
+                    if category == _OPT84_INSTALL_CATEGORY:
+                        continue
+                    args = _opt84_leaf_tokens(lf["tokens"])[1:]
+                    no_emit = project_no_emit(
+                        root, str(lf["wd"] or ""),
+                        args[1] if kind == "project" and args else None,
+                        build_projects=args[1:] if kind == "build_project" else None)
+                    if no_emit is None:
+                        tsc_project_unreadable = True
+                        continue
+                    kind = "row" if no_emit else "emits"
+                if row == "oxlint" and kind == "row":
+                    targets.add("eslint")       # a native linter beside ESLint
                 if kind == "target":
                     targets.add(str(row))
                 elif kind == "emits":
@@ -22917,24 +26152,66 @@ def _detect_opt84_tool_swap(
                                  for g in grp["group"]):
                         grp["group"].append(lf)
             silenced = [r for r, _lf in found if r in targets]
+            if not found:
+                silenced.extend(sorted(targets & PYTHON_ROWS.keys()))
             if ("install" in targets and p50 >= _OPT84_INSTALL_MIN_SHARE * job_p50
                     and not any(r == "install" for r, _lf in found)):
                 silenced.append("install")      # a heavy `bun install` already
+            if category == _OPT84_TEST_CATEGORY and "test" in targets:
+                silenced.append("test")         # a heavy `bun test` already
+            if "oxlint" in targets and category in _OPT84_CATEGORIES:
+                silenced.append("oxlint")       # a heavy `bun lint` already
             found = [(r, lf) for r, lf in found if r not in targets]
             deferred = (wf, yaml_key, " ".join(name.split())) in opt82_steps
             tools: list[dict[str, Any]] = []
-            held: "str | None" = None
+            held = "typescript_project_unreadable" if tsc_project_unreadable else None
+            if tsc_task_unresolved:
+                held = "delegated_script_unresolved"
             install_held = False
             for row, lf in found:
+                if row in PYTHON_ROWS:
+                    if category == _OPT84_TEST_CATEGORY or (
+                            category == _OPT84_INSTALL_CATEGORY and row not in PYTHON_INSTALL_ROWS):
+                        continue
+                    if row in PYTHON_INSTALL_ROWS and p50 < _OPT84_INSTALL_MIN_SHARE * job_p50:
+                        continue
+                    group = lf.get("group") or [lf]
+                    job_runs = [str(j.step["run"]) for j in walk.leaves
+                                if isinstance(j.step.get("run"), str)]
+                    fits = [fit_for(row, leaf["tokens"], root, str(leaf["wd"] or ""),
+                                    job_runs=job_runs)
+                            for leaf in group]
+                    if any(fit == "held" for fit, _, _ in fits):
+                        held = held or "python_config_unreadable"
+                        continue
+                    fit = ("dual-run" if any(fit == "dual-run" for fit, _, _ in fits)
+                           else fits[0][0])
+                    notes = list(dict.fromkeys(note for _, reasons, _ in fits for note in reasons))
+                    source, target, docs = PYTHON_ROWS[row]
+                    tools.append({
+                        "row": row, "leaf_command": lf["command"], "source_tool": source,
+                        "target": target, "fit": fit, "source_version": None,
+                        "fit_reasons": notes if fit == "dual-run" else [],
+                        "python_notes": notes if fit != "dual-run" else [],
+                        "python_facts": [facts for _, _, facts in fits],
+                        "benchmark_commands": python_benchmark_commands(
+                            row, lf["tokens"], str(lf["wd"] or "")),
+                        "published_range": NO_PUBLISHED_RANGE,
+                        "docs_url": docs, "migration_docs_url": None,
+                    })
+                    continue
                 spec_row = _OPT84_TABLE[row]
-                if category == _OPT84_INSTALL_CATEGORY and row != "install":
-                    continue        # an install step is a candidate for that row only
+                if category in (_OPT84_INSTALL_CATEGORY, _OPT84_TEST_CATEGORY) and row != category:
+                    continue        # an install or test step is a candidate for that row only
+                if row == "test" and category != _OPT84_TEST_CATEGORY:
+                    continue
                 if row == "install" and p50 < _OPT84_INSTALL_MIN_SHARE * job_p50:
                     continue        # an install inside a quick scan / build step
                 group = lf.get("group") or [lf]
                 lwds = list(dict.fromkeys(str(g["wd"] or "") for g in group))
                 lwd = str(lf["wd"] or "")
-                version = _opt84_version(tal, lwd, spec_row["package"])
+                package = _opt84_binary(_opt84_leaf_tokens(lf["tokens"])) if row == "test" else spec_row["package"]
+                version = _opt84_version(tal, lwd, package)
                 if version is _OPT84_VERSION_UNREADABLE:
                     version = None              # informational here; tsc reads majors
                 fit, reasons = "drop-in", []
@@ -22960,6 +26237,11 @@ def _detect_opt84_tool_swap(
                             + ": the ceiling and the share floor are the whole "
                             "step's time, and how much of it the install takes is "
                             "unknown until measured")
+                elif row == "test":
+                    fit = "dual-run"
+                    reasons = ["Bun changes the runtime under test and may run a different file set"]
+                elif row == "oxlint":
+                    fit, reasons = "dual-run", _opt84_oxlint_fit(group, leaves)
                 elif row == "tsc":
                     majors = [(g, _opt84_major(_opt84_version(
                         tal, str(g["wd"] or ""), spec_row["package"]))) for g in group]
@@ -22970,8 +26252,14 @@ def _detect_opt84_tool_swap(
                     if not below:
                         silenced.append(row)
                         continue
-                    lf = below[0]
+                    lf = next((g for g in below if _opt84_binary(
+                        _opt84_leaf_tokens(g["tokens"])) == "vue-tsc"), below[0])
                     lwd = str(lf["wd"] or "")
+                    if _opt84_binary(_opt84_leaf_tokens(lf["tokens"])) == "vue-tsc":
+                        fit = "dual-run"
+                        reasons = ["the native compiler alone does not type-check .vue files; "
+                                   "retain vue-tsc and compare the full diagnostics with "
+                                   "Vue-compatible tooling before switching"]
                     # the packages the swap applies to: those already on 7+ are
                     # not counted in `packages` or the workspace-packages note
                     lwds = list(dict.fromkeys(str(g["wd"] or "") for g in below))
@@ -23079,19 +26367,21 @@ def _detect_opt84_tool_swap(
             out.append(_opt84_finding(
                 p, wf, job, yaml_key, name, category, p50, job_p50, wd, run,
                 list(dict.fromkeys(lf["command"] for lf in leaves)), tools,
-                start_idx + len(out) + 1))
+                start_idx + len(out) + 1, (monthly_volume or {}).get(wf)))
     return out
 
 
 def _opt84_finding(p: dict[str, Any], wf: str, job: str, yaml_key: str, name: str,
                    category: str, p50: float, job_p50: float, wd: str, run: str,
                    leaves: list[str], tools: list[dict[str, Any]],
-                   idx: int) -> dict[str, Any]:
+                   idx: int, runs_30d: int | None = None) -> dict[str, Any]:
     """The OPT84 finding for one pole step. Every number in it is the pole's own
     measurement; the step's p50 is a CEILING, never a saving."""
     live = [t for t in tools if t["fit"] != "deferred_to_opt82"]
-    eslint_live = any(t["row"] == "eslint" for t in live)
-    sev = "HIGH" if eslint_live else "MEDIUM"
+    test_swap = any(t["row"] == "test" for t in live)
+    sev = "HIGH" if test_swap or any(t["row"] == "eslint" for t in live) else "MEDIUM"
+    title = ("A Slow Test Step on the Long Pole Is a Bun Benchmark Candidate"
+             if test_swap else _OPT84_TITLE)
     ceiling = round(p50, 1)
     share = round(p50 / job_p50, 4) if job_p50 > 0 else 0.0
     split_unknown = len(tools) > 1
@@ -23102,15 +26392,16 @@ def _opt84_finding(p: dict[str, Any], wf: str, job: str, yaml_key: str, name: st
     evidence = (
         f"`{job}` is a measured long pole ({job_p50:.0f}s across its steps at p50). "
         f"Its step `{name}` measures {p50:.0f}s at p50 ({share * 100:.0f}% of the pole) "
-        f"and runs `{command}`, which resolves to: {swaps}. Each has a native "
-        "replacement. "
-        f"{ceiling:.0f}s, the step's own p50, is the CEILING on what the swap can "
+        f"and runs `{command}`, which resolves to: {swaps}. "
+        + ("Bun changes the runtime under test. " if test_swap
+           else "Each has a native replacement. ")
+        + f"{ceiling:.0f}s, the step's own p50, is the CEILING on what the swap can "
         "remove, not a forecast"
         + ("; the tools share one step, so how it splits between them is unknown "
            "until measured" if split_unknown else "")
         + ". No saving is credited until a benchmark measures it.")
     me = _measured_evidence(
-        ["Tool", "Runs", "Native drop-in", "Fit"],
+        ["Tool", "Runs", "Benchmark candidate" if test_swap else "Native drop-in", "Fit"],
         [[t["source_tool"], f"`{t['leaf_command']}`", t["target"], t["fit"]]
          for t in tools],
         summary=evidence,
@@ -23118,7 +26409,7 @@ def _opt84_finding(p: dict[str, Any], wf: str, job: str, yaml_key: str, name: st
               "timestamps). What it runs is read from the workflow YAML and "
               "package.json scripts, never from the timings."))
     f = _new_finding(
-        "OPT84", sev, _OPT84_TITLE, wf, job, evidence, _OPT84_FIX_STRATEGY,
+        "OPT84", sev, title, wf, job, evidence, _OPT84_FIX_STRATEGY,
         _catalog_anchor("OPT84", _OPT84_TITLE), idx, wc_p50=None, rm=None,
         size_note=(f"uncredited. The step's measured p50 ({ceiling:.0f}s) is the "
                    "CEILING, not a forecast; the saving needs a benchmark of both "
@@ -23127,6 +26418,12 @@ def _opt84_finding(p: dict[str, Any], wf: str, job: str, yaml_key: str, name: st
         realization="none", measured_evidence=me)
     f["pattern_class"] = "structural"
     f["sizing_basis"] = "uncredited"
+    if type(runs_30d) is int and runs_30d > 0:
+        f["runner_min_saving_ceiling"] = round(ceiling * runs_30d / 60, 1)
+    else:
+        f["runner_min_unsized_reason"] = (
+            "the observed 30-day workflow run count is zero" if runs_30d == 0
+            else "the 30-day workflow run count is unavailable")
     f["risk"] = sev
     f["guardrail"] = (
         "Every rule, plugin, file set and check the repo relies on stays, and where "
@@ -23153,6 +26450,7 @@ def _opt84_finding(p: dict[str, Any], wf: str, job: str, yaml_key: str, name: st
         "tools": tools,
         "ceiling_s": ceiling,
         "ceiling_basis": _OPT84_CEILING_BASIS,
+        "workflow_runs_30d": runs_30d,
         "split_unknown": split_unknown,
         "min_share": _OPT84_MIN_SHARE,
         "min_step_s": _OPT84_MIN_STEP_S,
@@ -23706,6 +27004,9 @@ def _detect_structural_candidates(
                     "Uncredited. The measured coverage step is only a ceiling; "
                     "benchmark before and after on the same runner and require an "
                     "unchanged covered-line count before claiming a saving.")
+                f["runner_min_unsized_reason"] = (
+                    "the measured coverage step is only a ceiling and was not "
+                    "benchmarked before and after on the same runner")
             else:
                 # NAME-INFERRED structural pick (`sizing == "qualitative"` — set ONLY by the
                 # `mapping is None` branch, where there is NO sampled job/step): the cost category is
@@ -24277,6 +27578,10 @@ def _detect_shared_substep(
                     f"not developer wall-clock")
             f["size_note"] = f"{prev}; {demote}" if prev else demote
         f["runner_min_saving"] = rm_per_mo
+        if rm_per_mo is None and credit.runner_min_s:
+            f["runner_min_unsized_reason"] = (
+                f"~{credit.runner_min_s:.0f}s/run is saved, but the workflow's "
+                "monthly run count is unknown")
         out.append(f)
     return out
 
@@ -24390,6 +27695,11 @@ _OPT24_CARGO_COMPILE_RE = _re.compile(
 _OPT24_LOG_TS_RE = _re.compile(
     r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)\s+"
 )
+_OPT24_GO_PACKAGE_RE = _re.compile(
+    r"^(?:ok|FAIL)\s+([A-Za-z0-9][A-Za-z0-9._~+/-]*)\s+"
+    r"(\d+(?:\.\d+)?)s(?:\s|$)"
+)
+_OPT24_GO_PACKAGE_DOMINANT_SHARE = 0.60
 
 
 def _opt24_duration_seconds(text: str) -> float | None:
@@ -24410,6 +27720,36 @@ def _opt24_log_timestamp(line: str) -> float | None:
         return parsed.timestamp() if parsed is not None else None
     except (AttributeError, TypeError, ValueError):
         return None
+
+
+def _opt24_go_package_fact(log: str) -> dict[str, Any] | None:
+    """Return the one package that measurably dominates a ``go test`` log.
+
+    Go's package summary is the timing boundary available without changing the
+    repository.  Fail closed when summaries are absent or their time is spread
+    across packages: list-then-run sharding is useful only when one package owns
+    enough of the serial wall to split internally.
+    """
+    elapsed: dict[str, float] = {}
+    for raw in log.splitlines():
+        line = _OPT24_LOG_TS_RE.sub("", raw).strip()
+        match = _OPT24_GO_PACKAGE_RE.match(line)
+        if match:
+            package = match.group(1)
+            elapsed[package] = elapsed.get(package, 0.0) + float(match.group(2))
+    total = sum(elapsed.values())
+    if total <= 0:
+        return None
+    package, seconds = max(elapsed.items(), key=lambda item: item[1])
+    share = seconds / total
+    if share < _OPT24_GO_PACKAGE_DOMINANT_SHARE:
+        return None
+    return {
+        "package": package,
+        "seconds": round(seconds, 1),
+        "total_s": round(total, 1),
+        "share": round(share, 3),
+    }
 
 
 # OPT13's narrow automatic path is deliberately log-backed.  The general
@@ -24895,6 +28235,8 @@ def _detect_opt24_long_test_no_sharding(
     wf_doc: "dict[str, Any] | None" = None,
     overlap_withheld: "list[dict[str, Any]] | None" = None,
     logs_by_job_id: "dict[Any, str] | None" = None,
+    repo_root: "str | Path | None" = None,
+    opt24_withheld: "list[dict[str, Any]] | None" = None,
 ) -> list[dict[str, Any]]:
     """Long test jobs with no sharding — catalog body OPT24.
 
@@ -24916,6 +28258,13 @@ def _detect_opt24_long_test_no_sharding(
     as 'no shard axis observed' on a job that is already split.
     """
     sharded_bases = sharded_bases or set()
+    # A matrix-fed `go test -run`/`-skip` split is an existing shard only when
+    # it is a verified partition. A provable non-partition is classified
+    # normally and says why; one that cannot be checked is held back (listed,
+    # never called verified, never told to shard).
+    go_states = _go_filter_states(wf_doc or {}, repo_root)
+    non_go_sharded = (_sharded_bases(wf_doc, repo_root, include_go=False)
+                      if go_states and wf_doc else set())
     # Jobs that are LEGS of a heterogeneous matrix (different packages/configs)
     # are OPT25's domain ("Matrix Leg Imbalance — split the slow leg"), not
     # OPT24's ("unsharded suite"). Flagging such a leg here too double-counts
@@ -24967,7 +28316,9 @@ def _detect_opt24_long_test_no_sharding(
     out: list[dict[str, Any]] = []
     idx = start_idx
     for base, samples in by_base.items():
-        if has_shard_sibling.get(base) or base in sharded_bases:
+        go_state, go_reason = go_states.get(base, (None, None))
+        go_unverified = go_state == "unknown" and base not in non_go_sharded
+        if has_shard_sibling.get(base) or (base in sharded_bases and not go_unverified):
             continue  # sharding already configured (name parens, split axis, or splitter cmd)
         if len(samples) < 2:
             continue
@@ -24988,6 +28339,13 @@ def _detect_opt24_long_test_no_sharding(
         short = [d for d in durs if d < max(90.0, 0.25 * p50)]
         if len(short) >= max(2, round(0.2 * len(durs))):
             continue
+        if go_unverified:
+            if opt24_withheld is not None:
+                opt24_withheld.append({"workflow_file": wf_path, "job": base,
+                                       "pattern": "OPT24",
+                                       "gate": _GO_PARTITION_UNVERIFIED_GATE})
+            continue
+        partition_note = go_reason if go_state == "broken" else None
         decomp = _measured_decomposition(_decompose_job_steps(inst_by_base.get(base, [])))
         # The saving below halves the test payload's summed step medians, which
         # assumes the steps run one after another. A payload step inside a
@@ -25001,7 +28359,6 @@ def _detect_opt24_long_test_no_sharding(
                                          "pattern": "OPT24",
                                          "gate": _DOMINANT_STEP_OVERLAP_GATE})
             continue
-        idx += 1
         # Wall-clock saving from sharding: split the job across N shards (assume
         # N=2 conservative). Sharding does not save runner-min (catalog body
         # is explicit on this), so leave rm=0.
@@ -25027,9 +28384,46 @@ def _detect_opt24_long_test_no_sharding(
         test_step_log = (_opt24_test_step_log(logged_job, base_log)
                          if logged_job is not None else "")
         pre_test_floor = _opt24_pre_test_floor(test_step_log, compiled_kind)
+        go_package = (_opt24_go_package_fact(test_step_log)
+                      if compiled_kind == "go" else None)
+        if (go_package is not None
+                and float(go_package["seconds"]) / p50
+                < _OPT24_GO_PACKAGE_DOMINANT_SHARE):
+            go_package = None
+        # Go has no native suite-shard flag. Recommend its list-then-run split
+        # only when the sampled log proves that one package dominates the long
+        # step; balanced packages and missing summaries fail closed.
+        if (compiled_kind == "go" and go_package is None
+                and logs_by_job_id is not None):
+            continue
         compile_note = ""
         measure_first = compiled_kind is not None and pre_test_floor is None
-        if pre_test_floor is not None:
+        go_extra_unsized = ""
+        if go_package is not None:
+            shardable = min(float(go_package["seconds"]), p50)
+            outside = p50 - float(go_package["total_s"])
+            wc = round(min(shardable / 2.0, p50 / 2.0), 1)
+            measure_first = False
+            if outside > 0:
+                pre_test_floor = outside
+                cost = (f"With two shards, the measured repeated floor adds about "
+                        f"{_opt24_floor_label(pre_test_floor)} of runner time per run.")
+            else:
+                # Packages ran concurrently: summed package time is not the
+                # job's test time, so job time minus it measures no floor. The
+                # second leg still repeats checkout, setup and compile.
+                pre_test_floor = None
+                go_extra_unsized = (
+                    "package times overlap, so the floor the second leg repeats "
+                    "is not measurable")
+                cost = ("With two shards, the second leg adds runner time per run "
+                        f"that is unsized ({go_extra_unsized}).")
+            compile_note = (
+                f"Go package `{go_package['package']}` accounts for "
+                f"{float(go_package['share']) * 100:.0f}% of the package time "
+                f"({shardable:.0f}s). {cost}"
+            )
+        elif pre_test_floor is not None:
             pre_test_floor = min(pre_test_floor, shardable)
             shardable = max(0.0, shardable - pre_test_floor)
             wc = round(shardable / 2.0, 1)
@@ -25175,6 +28569,15 @@ def _detect_opt24_long_test_no_sharding(
                       f"path by ~{wc:.0f}s (does not reduce runner-minutes)."))
         if compile_note:
             me["note"] = f"{me['note']} {compile_note}"
+        if partition_note:
+            split_clause = ("its matrix legs pass `go test` -run/-skip filters "
+                            f"that do not partition its tests: {partition_note}")
+            me["summary"] = (me["summary"]
+                             .replace("it runs as a single job with no "
+                                      "`shard`/`partition` axis", split_clause)
+                             .replace(f"`{base}` runs unsharded at", f"`{base}` runs at")
+                             .replace("— no `shard`/`partition` axis in any sampled "
+                                      "job name", f"— {split_clause}"))
         # `wc_eff` is `wc` for a single-job workflow and the genuine pole; it is 0 when
         # a longer concurrent sibling means sharding saves no wall-clock. The size_note
         # must not claim "the long pole" for a non-pole finding (it survives into the
@@ -25194,6 +28597,13 @@ def _detect_opt24_long_test_no_sharding(
         )
         if compile_note:
             evidence_text += f"; {compile_note}"
+        if partition_note:
+            evidence_text = (
+                f"job `{base}` p50 {p50:.0f}s over {len(samples)} runs; its Go "
+                f"matrix filters do not partition the tests: {partition_note}")
+            if compile_note:
+                evidence_text += f"; {compile_note}"
+        idx += 1
         finding = _new_finding(
             "OPT24", "HIGH", "Long Test Job Without Sharding", wf_path, base,
             evidence_text,
@@ -25208,8 +28618,36 @@ def _detect_opt24_long_test_no_sharding(
         if pre_test_floor is not None:
             finding["pre_test_floor_s"] = round(pre_test_floor, 1)
             finding["shardable_test_s"] = round(shardable, 1)
+            # A compile inside the test step and checkout/install/build steps
+            # outside it all repeat on every added shard.  The test-step log is
+            # deliberately sliced so these two measurements do not overlap.
+            # The Go floor is job time minus summed package time, which already
+            # holds every separate step, so adding them again bills them twice.
+            separate_setup = (float(decomp.get("setup_build_s", 0))
+                              if decomp is not None and go_package is None
+                              else 0.0)
+            finding["runner_minute_setup_floor_s"] = round(
+                pre_test_floor + separate_setup, 1)
         elif measure_first:
             finding["pre_test_floor_unmeasured"] = True
+        elif go_extra_unsized:
+            # The repeated floor is unmeasurable; pricing only the separate
+            # steps would give the monthly line a smaller base than the shard
+            # really repeats while the per-run line says unsized.
+            pass
+        elif decomp is not None and decomp.get("setup_build_s", 0) > 0:
+            finding["runner_minute_setup_floor_s"] = round(
+                float(decomp["setup_build_s"]), 1)
+        if go_package is not None:
+            finding["go_dominant_package"] = go_package["package"]
+            finding["go_package_share"] = go_package["share"]
+            if go_extra_unsized:
+                finding["go_shard_extra_runner_unsized_reason"] = go_extra_unsized
+            else:
+                # The per-run Go recipe and the monthly signed-cost stamp describe
+                # the same extra shard, so both read the one repeated floor.
+                finding["go_shard_extra_runner_s"] = finding[
+                    "runner_minute_setup_floor_s"]
         out.append(finding)
     return out
 
@@ -25609,7 +29047,366 @@ _SHARD_CMD_RE = _re.compile(
     _re.IGNORECASE)
 
 
-def _sharded_bases(doc: dict[str, Any]) -> set[str]:
+_GO_RUN_FILTER_RE = _re.compile(
+    r"\bgo\s+test\b[^\n]*?\s-(?:test\.)?(?:run|skip)(?:[=\s]|$)", _re.IGNORECASE)
+_GO_TEST_CMD_RE = _re.compile(r"\bgo\s+test\b")
+_GO_MATRIX_EXPR_RE = _re.compile(
+    r"^\$\{\{\s*matrix\.([A-Za-z_][A-Za-z0-9_-]*)\s*}}$")
+_GO_SHELL_VAR_RE = _re.compile(r"^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$")
+_GO_TEST_FUNC_RE = _re.compile(
+    r"(?m)^func\s+((Test|Fuzz|Example)([A-Za-z0-9_]*))\s*\(([^)]*)\)")
+# `go test` flags whose value may be the NEXT token, so that token is not a
+# package.  Boolean flags (-v, -race, -short, -json, -failfast ...) take none.
+_GO_TEST_VALUE_FLAGS = frozenset({
+    "timeout", "count", "p", "parallel", "cpu", "tags", "coverprofile",
+    "covermode", "coverpkg", "bench", "benchtime", "o", "exec", "shuffle",
+    "ldflags", "gcflags", "asmflags", "mod", "modfile", "vet", "outputdir",
+    "cpuprofile", "memprofile", "memprofilerate", "blockprofile",
+    "blockprofilerate", "mutexprofile", "mutexprofilefraction", "trace",
+    "fuzz", "fuzztime", "fuzzminimizetime", "buildmode", "compiler",
+    "installsuffix", "pkgdir", "toolexec", "overlay", "pgo", "run", "skip",
+    "list", "test.run", "test.skip", "test.timeout", "test.count",
+})
+# GOOS / GOARCH file-name suffixes: such a test file may not compile on the
+# runner, so its tests are not certain to run.
+_GO_FILE_CONSTRAINTS = frozenset({
+    "aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js",
+    "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows",
+    "386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mips64",
+    "mips64le", "ppc64", "ppc64le", "riscv64", "s390x", "wasm",
+})
+_GO_PARTITION_UNVERIFIED_GATE = "go_matrix_partition_unverified"
+_OPT24_WITHHELD_DOC_KEY = "opt24_withheld_candidates"
+
+
+def _go_test_commands(run: str) -> list[list[str]]:
+    """Each `go test` invocation in a run script as argv after `go test`.
+
+    `${{ }}` expressions are kept whole as single tokens (they contain spaces),
+    backslash continuations are joined, and a command ends at a shell operator.
+    A script shlex cannot split yields no command (its caller then treats the
+    split as unreadable, never as verified)."""
+    import shlex
+    text = run.replace("\\\r\n", " ").replace("\\\n", " ")
+    exprs: list[str] = []
+
+    def _hold(match: "_re.Match[str]") -> str:
+        exprs.append(match.group(0))
+        return f"\x00{len(exprs) - 1}\x00"
+
+    text = _re.sub(r"\$\{\{.*?}}", _hold, text)
+    # Redirections (`2>&1`, `> out.txt`) are not arguments.
+    text = _re.sub(r"(?<=\s)\d*(?:>>?|<)(?:&\d+|\s*[^\s;&|]+)", " ", text)
+    out: list[list[str]] = []
+    for line in text.splitlines():
+        if not _GO_TEST_CMD_RE.search(line):
+            continue
+        try:
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|")
+            lexer.whitespace_split = True
+            tokens = list(lexer)
+        except ValueError:
+            out.append(["\x00unreadable\x00"])
+            continue
+        tokens = [_re.sub(r"\x00(\d+)\x00", lambda m: exprs[int(m.group(1))], t)
+                  for t in tokens]
+        for i in range(len(tokens) - 1):
+            if tokens[i] == "go" and tokens[i + 1] == "test":
+                argv: list[str] = []
+                for token in tokens[i + 2:]:
+                    if token and set(token) <= set(";&|"):
+                        break
+                    argv.append(token)
+                out.append(argv)
+    return out
+
+
+def _go_matrix_axis_values(matrix: dict[str, Any], axis: str) -> "tuple[list[str] | None, bool]":
+    """(values, from_include) for one matrix axis, or (None, _) when the legs it
+    produces cannot be read statically."""
+    if "exclude" in matrix:
+        return None, False
+    base = matrix.get(axis)
+    include = matrix.get("include")
+    include = include if isinstance(include, list) else []
+    in_include = [entry for entry in include
+                  if isinstance(entry, dict) and axis in entry]
+    if isinstance(base, list):
+        if in_include:
+            return None, False
+        raw, from_include = base, False
+    elif base is None and in_include and len(in_include) == len(include):
+        raw, from_include = [entry[axis] for entry in in_include], True
+    else:
+        return None, False
+    if any(isinstance(value, (dict, list)) or value is None
+           or "${{" in str(value) for value in raw):
+        return None, False
+    return [str(value) for value in raw], from_include
+
+
+def _go_regex_is_portable(value: str) -> bool:
+    """True when Python's `re` reads this filter the way Go's RE2 does at the
+    top level: no `/` (Go splits subtest levels on it), no POSIX classes,
+    Unicode classes, inline flags or Python-only groups."""
+    if "/" in value or "[:" in value:
+        return False
+    if _re.search(r"\\[pPQzC1-9]", value):
+        return False
+    if _re.search(r"\(\?(?!:|i\))", value):
+        return False
+    return True
+
+
+def _go_package_dir(
+    package: str, workdir: Path, root: Path,
+) -> "Path | None":
+    if "..." in package or package.startswith("-"):
+        return None
+    if package == "." or package.startswith("./"):
+        target = (workdir / package).resolve()
+    elif "." in package.split("/", 1)[0]:
+        # An import path: map it through the module path in go.mod.
+        module = None
+        for gomod in (workdir / "go.mod", root / "go.mod"):
+            try:
+                found = _re.search(r"(?m)^module\s+(\S+)",
+                                   gomod.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError):
+                continue
+            if found:
+                module, mod_root = found.group(1), gomod.parent
+                break
+        if module is None or not (package == module
+                                  or package.startswith(module + "/")):
+            return None
+        target = (mod_root / package[len(module):].lstrip("/")).resolve()
+    else:
+        return None
+    try:
+        target.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return target if target.is_dir() else None
+
+
+def _go_package_tests(package_dir: Path) -> "tuple[set[str], set[str]]":
+    """(certain, uncertain) top-level test names `-run`/`-skip` apply to.
+
+    Certain: `TestX` / `FuzzX` in a file with no build constraint.  Uncertain:
+    examples (they run only with an output comment) and tests in a file with a
+    `//go:build` line or a GOOS/GOARCH suffix, which may not compile on the
+    runner.  `TestMain(m *testing.M)` and `Testable`-style names are not tests.
+    """
+    certain: set[str] = set()
+    uncertain: set[str] = set()
+    for path in sorted(package_dir.glob("*_test.go")):
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        stem_parts = path.name[:-len("_test.go")].split("_")
+        constrained = bool(
+            _re.search(r"(?m)^//\s*(?:go:build|\+build)\b", source)
+            or (len(stem_parts) > 1 and stem_parts[-1] in _GO_FILE_CONSTRAINTS))
+        # An example runs only with an output comment; a file with none
+        # contributes no runnable example.
+        has_output = bool(_re.search(r"(?mi)^\s*//\s*(?:unordered\s+)?output:", source))
+        for name, kind, suffix, params in _GO_TEST_FUNC_RE.findall(source):
+            if suffix and suffix[0].islower():
+                continue
+            if kind == "Example" and not has_output:
+                continue
+            if name == "TestMain" and "testing.M" in params:
+                continue
+            if kind == "Example" or constrained:
+                uncertain.add(name)
+            else:
+                certain.add(name)
+    return certain, uncertain - certain
+
+
+def _go_matrix_split_status(
+    job: dict[str, Any], matrix: Any, root: str | Path | None = None,
+    doc: "dict[str, Any] | None" = None,
+) -> "tuple[str | None, str | None]":
+    """Classify a Go job's matrix `-run` / `-skip` split.
+
+    Returns ``(state, reason)``:
+
+    * ``("verified", None)`` — the filters assign every test of the one literal
+      package to exactly one leg (an existing shard);
+    * ``("broken", reason)`` — provably not a partition: a repeated value, a
+      single leg, or a test that certainly runs in zero or several legs;
+    * ``("unknown", reason)`` — a matrix value reaches the filter but the split
+      cannot be checked (generated values, a file-fed list, an unreadable or
+      wildcard package, subtest levels, build-constrained tests);
+    * ``(None, None)`` — no matrix-fed Go filter at all.
+    """
+    if not isinstance(matrix, dict) or not matrix:
+        return None, None
+    doc = doc if isinstance(doc, dict) else {}
+
+    def _env(owner: Any) -> dict[str, Any]:
+        env = owner.get("env") if isinstance(owner, dict) else None
+        return env if isinstance(env, dict) else {}
+
+    def _workdir(step: dict[str, Any]) -> Any:
+        for owner in (step, (job.get("defaults") or {}).get("run")
+                      if isinstance(job.get("defaults"), dict) else None,
+                      (doc.get("defaults") or {}).get("run")
+                      if isinstance(doc.get("defaults"), dict) else None):
+            if isinstance(owner, dict) and owner.get("working-directory"):
+                return owner.get("working-directory")
+        return None
+
+    states: list[tuple[str, str | None]] = []
+    for step in job_walk(job).steps():
+        run = str(step.get("run", "") or "")
+        if not _GO_TEST_CMD_RE.search(run):
+            continue
+        env = {**_env(doc), **_env(job), **_env(step)}
+        mentions_matrix = "matrix." in f"{run}\n{env}"
+        for argv in _go_test_commands(run):
+            filters: list[tuple[str, str]] = []
+            packages: list[str] = []
+            readable = argv != ["\x00unreadable\x00"]
+            listing = False
+            i = 0
+            while readable and i < len(argv):
+                token = argv[i]
+                if token in ("-args", "--args"):
+                    break
+                if token.startswith("-"):
+                    flag, eq, value = token.lstrip("-").partition("=")
+                    if flag == "C":
+                        readable = False  # runs in another directory
+                        break
+                    if flag == "list":
+                        listing = True  # lists tests; runs none
+                        break
+                    if flag in ("run", "skip", "test.run", "test.skip"):
+                        if not eq:
+                            i += 1
+                            value = argv[i] if i < len(argv) else ""
+                        filters.append((flag.rsplit(".", 1)[-1], value))
+                    elif not eq and flag in _GO_TEST_VALUE_FLAGS:
+                        i += 1
+                    i += 1
+                    continue
+                packages.append(token)
+                i += 1
+            if listing or (readable and not filters):
+                continue
+            if not mentions_matrix and readable:
+                continue  # a literal filter: not a matrix split
+            axis = None
+            if readable and len(filters) == 1:
+                mode, value = filters[0]
+                expr = _GO_MATRIX_EXPR_RE.match(value.strip())
+                var = _GO_SHELL_VAR_RE.match(value.strip())
+                if expr:
+                    axis = expr.group(1)
+                elif var:
+                    mapped = _GO_MATRIX_EXPR_RE.match(
+                        str(env.get(var.group(1) or var.group(2), "")).strip())
+                    axis = mapped.group(1) if mapped else None
+            if axis is None:
+                if mentions_matrix:
+                    states.append(("unknown",
+                                   "the matrix value's path into the go test "
+                                   "filter cannot be read statically"))
+                continue
+            values, from_include = _go_matrix_axis_values(matrix, axis)
+            if values is None:
+                states.append(("unknown", "the matrix filter values are generated "
+                                          "or cannot be read statically"))
+                continue
+            if len(values) < 2:
+                states.append(("broken", "the matrix gives the filter one value, "
+                                         "so every test runs in one leg"))
+                continue
+            repeated = sorted({v for v in values if values.count(v) > 1})
+            if repeated:
+                if from_include:
+                    states.append(("unknown", "include entries repeat a filter "
+                                              "value across other matrix axes"))
+                else:
+                    # The value itself is workflow text: never quoted.
+                    states.append(("broken", f"{len(values) - len(set(values))} "
+                                             "leg(s) repeat another leg's filter"))
+                continue
+            workdir = _workdir(step)
+            if root is None or (workdir is not None and (
+                    "${{" in str(workdir) or str(workdir).startswith("/"))):
+                states.append(("unknown", "the package's test sources are not "
+                                          "readable from a local checkout"))
+                continue
+            root_path = Path(root)
+            base_dir = root_path / str(workdir) if workdir else root_path
+            pkgs = packages or ["."]
+            package_dir = (_go_package_dir(pkgs[0], base_dir, root_path)
+                           if len(pkgs) == 1 else None)
+            certain, uncertain = (_go_package_tests(package_dir)
+                                  if package_dir is not None else (set(), set()))
+            if not certain:
+                states.append(("unknown", "the tests of one literal Go package "
+                                          "could not be read from the checkout"))
+                continue
+            if not all(_go_regex_is_portable(v) for v in values):
+                states.append(("unknown", "a filter uses regex syntax (subtest "
+                                          "levels, POSIX or Unicode classes, "
+                                          "flags) not checked here"))
+                continue
+            try:
+                regexes = [_re.compile(v) for v in values]
+            except _re.error:
+                states.append(("unknown", "a filter is not a readable regex"))
+                continue
+
+            def _legs(name: str) -> int:
+                hits = sum(bool(rx.search(name)) for rx in regexes)
+                return hits if mode == "run" else len(regexes) - hits
+
+            bad = [(name, _legs(name)) for name in sorted(certain)
+                   if _legs(name) != 1]
+            if bad:
+                name, legs = bad[0]
+                where = "no leg" if legs == 0 else f"{legs} legs"
+                more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
+                states.append(("broken", f"`{name}` runs in {where}{more}"))
+            elif any(_legs(name) != 1 for name in uncertain):
+                states.append(("unknown", "only build-constrained tests or "
+                                          "examples fall outside the split"))
+            else:
+                states.append(("verified", None))
+    for wanted in ("broken", "unknown", "verified"):
+        for state, reason in states:
+            if state == wanted:
+                return state, reason
+    return None, None
+
+
+def _go_matrix_run_split(
+    job: dict[str, Any], matrix: Any, root: str | Path | None = None,
+    doc: "dict[str, Any] | None" = None,
+) -> bool:
+    """A Go job already split into matrix legs by a ``-run``/``-skip`` filter.
+
+    Go has no native shard flag, so a list-then-run split shows up as a matrix
+    whose value reaches ``go test -run`` through the command or the step/job
+    environment.  A verified partition is an existing shard; a split that
+    cannot be checked is withheld from OPT24 too (listed as held back, never
+    called verified); only a provable non-partition is classified normally.
+    """
+    return _go_matrix_split_status(job, matrix, root, doc)[0] in (
+        "verified", "unknown")
+
+
+def _sharded_bases(
+    doc: dict[str, Any], root: str | Path | None = None,
+    *, include_go: bool = True,
+) -> set[str]:
     """Base job names in this workflow that are ALREADY sharded — via a split/shard
     matrix axis OR a command-line splitter in their run steps — so OPT24 must not flag
     them as 'no shard axis observed' just because the rendered job name carries a bare
@@ -25631,7 +29428,8 @@ def _sharded_bases(doc: dict[str, Any]) -> set[str]:
         cmd_sharded = any(
             _SHARD_CMD_RE.search(str(s.get("run", "") or ""))
             for s in job_walk(job).steps())
-        if not (axis_sharded or cmd_sharded):
+        go_split = include_go and _go_matrix_run_split(job, matrix, root, doc)
+        if not (axis_sharded or cmd_sharded or go_split):
             continue
         name = job.get("name")
         # The gh job base is `name:` when it's a plain literal (no matrix interpolation),
@@ -25639,6 +29437,30 @@ def _sharded_bases(doc: dict[str, Any]) -> set[str]:
         for cand in (name if isinstance(name, str) and "${{" not in name else None, key):
             if cand:
                 out.add(_matrix_base_name(str(cand)))
+    return out
+
+
+def _go_filter_states(
+    doc: dict[str, Any], root: str | Path | None = None,
+) -> dict[str, tuple[str, str | None]]:
+    """Base job name -> (state, reason) for every job with a matrix-fed Go filter."""
+    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    if not isinstance(jobs, dict):
+        return {}
+    out: dict[str, tuple[str, str | None]] = {}
+    for key, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        strategy = job.get("strategy") or {}
+        matrix = strategy.get("matrix") if isinstance(strategy, dict) else None
+        state, reason = _go_matrix_split_status(job, matrix, root, doc)
+        if state is None:
+            continue
+        name = job.get("name")
+        for candidate in (name if isinstance(name, str) and "${{" not in name else None,
+                          key):
+            if candidate:
+                out[_matrix_base_name(str(candidate))] = (state, reason)
     return out
 
 
@@ -25790,6 +29612,9 @@ def _attach_cache_log_evidence(client: "GhClient", repo: str,
         logs get fetched."""
         sel = []
         for f in findings:
+            if f.get("bun_install_cache_missing"):
+                # Existing logs cannot measure the proposed cache's warm install.
+                continue
             pat = f.get("pattern")
             if pat not in _CACHE_FAMILY and not f.get("static_cache_lint"):
                 continue
@@ -25918,6 +29743,8 @@ def _attach_cache_log_evidence(client: "GhClient", repo: str,
                                   "measured miss, so no saving is credited")
                 f["wall_clock_p50_s"] = None
                 f["runner_min_saving"] = None
+                f["runner_min_unsized_reason"] = (
+                    "the sampled logs did not confirm a measured cache miss")
                 f["tier"] = 2
                 f["realization"] = "none"
                 continue
@@ -29310,6 +33137,9 @@ def _ground_opt96(findings: list[dict[str, Any]], poles: list[dict[str, Any]],
         if pole is None:
             finding["size_note"] = (f"check this: {_opt96_unconfirmed_reason(candidates)}; "
                                     "savings uncredited")
+            finding["runner_min_unsized_reason"] = (
+                f"{_opt96_unconfirmed_reason(candidates)}, so the cache seeding "
+                "saving is uncredited")
             continue
         cd = pole["cache_dist"]
         cd["static_confirmed"] = True
@@ -29422,6 +33252,206 @@ def _cache_path_sample(client, repo: str, jobs: list, facts: list,
                          for fact, s in zip(facts, state) if s["valid"] and s["runs"]]}
 
 
+# The key is quoted into the report, so only a cache key's ordinary characters
+# are admitted; a restore line carrying anything else is treated as no restore.
+_GO_CACHE_RESTORE_RE = _re.compile(
+    r"^Cache restored from key:\s*(?P<key>[A-Za-z0-9_.+=/:,@-]{1,512})\s*$",
+    _re.IGNORECASE)
+_GO_STEP_HEADER_RE = _re.compile(r"^##\[group\]Run\s+(?P<head>.+)$")
+# A step that names the Go build cache and touches files is a retention step
+# (the issue's own fix); its presence withholds the finding.
+_GO_BUILD_CACHE_NAME_RE = _re.compile(r"GOCACHE|go-build", _re.IGNORECASE)
+_GO_CACHE_TOUCH_RE = _re.compile(r"(?:^|[\s;&|(])touch\b")
+# cmd/go (src/cmd/go/internal/cache/cache.go) trims entries whose mtime is older
+# than trimLimit (5 days) plus mtimeInterval (1 hour), at most once per
+# trimInterval (24 hours), when a go command closes the cache. An archive older
+# than this at restore time is fully exposed to the first command's trim; one
+# younger than five days loses nothing to it.
+_OPT112_FRESH_ARCHIVE_DAYS = 5.0
+_OPT112_TRIM_CUTOFF_DAYS = 5.0 + 1.0 / 24.0
+_OPT112_MIN_SLOWDOWN_S = 30.0
+_OPT112_MIN_RUNS_PER_WINDOW = 2
+_OPT112_MAX_FRESH_LOGS = 4
+_OPT112_MAX_OLD_LOGS = 4
+
+
+def _step_with_inputs(lines: list[str]) -> list[str]:
+    """The `with:` input lines GitHub echoes in a step's group header.
+
+    The runner also echoes job/step `env:` into every step group; those lines
+    describe the environment, not what this step caches, so they stop the scan.
+    """
+    out: list[str] = []
+    inside = False
+    for line in lines:
+        bare = line.strip()
+        if bare == "with:":
+            inside = True
+            continue
+        if bare == "env:" or bare.startswith("##[endgroup]"):
+            if inside:
+                break
+            continue
+        if inside:
+            out.append(line)
+    return out
+
+
+def _go_cache_restore_fact(log: str) -> dict[str, Any] | None:
+    """The exact Go build-cache key an ordinary job log restored, if any.
+
+    Reads only what `actions/setup-go` and `actions/cache` print by default:
+    setup-go's `Cache restored from key: setup-go-...` line, or an
+    `actions/cache` step whose logged `path:` input names the Go build cache.
+    `retained` is True when a later step touches the Go build cache (the fix
+    is already present). Two different restored Go keys are ambiguous: None.
+    """
+    records, untimestamped, total = _opt80_log_records(log)
+    if not records or (total and untimestamped / total > _OPT80_MAX_UNTIMESTAMPED_FRACTION):
+        return None
+    steps: list[tuple[str, list[str]]] = []
+    keys: list[tuple[int, str]] = []
+    for _stamp, text in records:
+        header = _GO_STEP_HEADER_RE.match(text)
+        if header:
+            steps.append((header.group("head").strip(), [text]))
+            continue
+        if steps:
+            steps[-1][1].append(text)
+        match = _GO_CACHE_RESTORE_RE.match(text)
+        if not match or not steps:
+            continue
+        key = match.group("key")
+        head, lines = steps[-1]
+        go_restore = (key.lower().startswith("setup-go-")
+                      or ("actions/cache" in head.lower()
+                          and any(_GO_BUILD_CACHE_NAME_RE.search(line)
+                                  for line in _step_with_inputs(lines))))
+        if go_restore:
+            keys.append((len(steps) - 1, key))
+    if not keys or len({key for _i, key in keys}) != 1:
+        return None
+    first_step = keys[0][0]
+    retained = any(
+        any(_GO_CACHE_TOUCH_RE.search(line) for line in lines)
+        and any(_GO_BUILD_CACHE_NAME_RE.search(line) for line in lines)
+        for _head, lines in steps[first_step + 1:])
+    return {"cache_key": keys[0][1], "retained": retained}
+
+
+def _go_cache_archive_created(
+    client: "GhClient", repo: str, key: str,
+) -> _dt.datetime | None:
+    """Creation time of the one cache archive stored under exactly ``key``."""
+    if not key:
+        return None
+    payload = client.json(
+        f"repos/{repo}/actions/caches?key={quote(key, safe='')}&per_page=10",
+        allow_missing=True,
+    )
+    rows = payload.get("actions_caches") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return None
+    exact = [row for row in rows if isinstance(row, dict)
+             and str(row.get("key") or "") == key]
+    if len(exact) != 1:
+        return None
+    created = _parse_dt(str(exact[0].get("created_at") or ""))
+    if created is not None and created.tzinfo is None:
+        created = created.replace(tzinfo=_dt.timezone.utc)
+    return created
+
+
+def _go_cache_trim_fact(
+    client: "GhClient", repo: str, log: str, repr_job: dict[str, Any],
+    qual: list[tuple[float, dict[str, Any]]],
+) -> dict[str, Any] | None:
+    """Measure trim loss as a same-key natural experiment over sampled runs.
+
+    The representative log names the exact restored Go build-cache archive; its
+    creation time splits the job's sampled successful runs into those that
+    restored it while every entry was younger than cmd/go's trim limit (fresh)
+    and those that restored it past the limit (old). Each compared run's own
+    log must show the same exact key and no retention step. The finding needs
+    no instrumentation: only the restore line setup-go/actions/cache print, the
+    jobs API durations and the cache inventory's ``created_at``.
+    """
+    restore = _go_cache_restore_fact(log)
+    if restore is None or restore["retained"]:
+        return None
+    key = str(restore["cache_key"])
+    created = _go_cache_archive_created(client, repo, key)
+    if created is None:
+        return None
+
+    def _age_days(job: dict[str, Any]) -> float | None:
+        started = _parse_dt(str(job.get("started_at") or ""))
+        if started is None:
+            return None
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=_dt.timezone.utc)
+        return (started - created).total_seconds() / 86400.0
+
+    fresh_pool: list[tuple[float, float, dict[str, Any]]] = []
+    old_pool: list[tuple[float, float, dict[str, Any]]] = []
+    for duration, job in qual:
+        if job.get("conclusion") != "success" or not duration:
+            continue
+        age = _age_days(job)
+        if age is None or age < 0:
+            continue
+        if age < _OPT112_FRESH_ARCHIVE_DAYS:
+            fresh_pool.append((age, float(duration), job))
+        elif age >= _OPT112_TRIM_CUTOFF_DAYS:
+            old_pool.append((age, float(duration), job))
+    if (len(fresh_pool) < _OPT112_MIN_RUNS_PER_WINDOW
+            or len(old_pool) < _OPT112_MIN_RUNS_PER_WINDOW):
+        return None
+    fresh_pool.sort(key=lambda row: row[0])
+    # The representative is already in hand; then the runs nearest the boundary.
+    old_pool.sort(key=lambda row: (row[2].get("id") != repr_job.get("id"), row[0]))
+    known = {repr_job.get("id"): log}
+
+    def _confirmed(pool, limit):
+        out = []
+        for age, duration, job in pool[:limit]:
+            text = known.get(job.get("id"))
+            if text is None:
+                text = _fetch_job_log(client, repo, job)
+            fact = _go_cache_restore_fact(text or "")
+            if (fact is None or fact["retained"]
+                    or fact["cache_key"] != key):
+                continue
+            out.append((age, duration, str(job.get("html_url") or "")))
+        return out
+
+    fresh = _confirmed(fresh_pool, _OPT112_MAX_FRESH_LOGS)
+    if len(fresh) < _OPT112_MIN_RUNS_PER_WINDOW:
+        return None
+    old = _confirmed(old_pool, _OPT112_MAX_OLD_LOGS)
+    if len(old) < _OPT112_MIN_RUNS_PER_WINDOW:
+        return None
+    fresh_median = statistics.median(row[1] for row in fresh)
+    old_median = statistics.median(row[1] for row in old)
+    slowdown = old_median - fresh_median
+    # Every old-archive run must sit above the fresh median: one slow outlier
+    # cannot carry the comparison.
+    if (slowdown < _OPT112_MIN_SLOWDOWN_S
+            or min(row[1] for row in old) <= fresh_median):
+        return None
+    return {
+        "cache_key": key,
+        "archive_created_at": created.isoformat().replace("+00:00", "Z"),
+        "fresh_runs": [{"age_days": round(a, 1), "duration_s": round(d, 1), "url": u}
+                       for a, d, u in fresh],
+        "old_runs": [{"age_days": round(a, 1), "duration_s": round(d, 1), "url": u}
+                     for a, d, u in old],
+        "fresh_median_s": round(fresh_median, 1),
+        "old_median_s": round(old_median, 1),
+        "slowdown_s": round(slowdown, 1),
+    }
+
+
 def _persist_pole_logs(
     client: "GhClient", repo: str, poles: list[dict[str, Any]],
     jobs_per_run_by_wf: dict[str, list], data_dir: "Path", mag_runs: int = 3,
@@ -29472,6 +33502,8 @@ def _persist_pole_logs(
         seen: set[Any] = set()
         logged_matrix: list[tuple[str, str]] = []  # one (check, wf) rep per matrix
         for p in poles:
+            if p.get("non_pr_step_drill"):
+                continue  # descriptive steps only, outside PR log detections and sizing
             wf = p.get("workflow_file")
             job = p.get("job")
             if not wf or not job:
@@ -29572,6 +33604,7 @@ def _persist_pole_logs(
     _prefetch_text(client, [_job_log_endpoint(repo, jid)
                             for *_r, repr_job, jid in drills if _job_has_log(repr_job)])
 
+    captured_stage_logs: dict[Any, str | None] = {}
     for p, wf, job, qual, repr_dur, repr_job, jid in drills:
         log = _fetch_job_log(client, repo, repr_job)
         _opt96_named = any(_opt96_pole_matches(f, p, wf_docs) for f in (opt96_findings or [])
@@ -29585,7 +33618,10 @@ def _persist_pole_logs(
         # A replay-heavy test log can still contain an independent catalog leaf
         # (most commonly dependency-cache state). Preserve that drill; replay
         # exclusion applies only when the log has no other recognized work.
-        leaf0 = bp._parse_log(log, iso, job_duration_s=repr_dur) or {}
+        leaf0 = bp._parse_log(
+            log, iso, job_duration_s=repr_dur,
+            dominant_category=str(p.get("dominant_category") or ""),
+        ) or {}
         replay = bp._test_result_replay_share(log)
         if (not leaf0 and isinstance(replay, dict)
                 and replay.get("replayed") is True):
@@ -29611,7 +33647,27 @@ def _persist_pole_logs(
         # the level-3 log drill on the SAME run.
         steps_fn: str | None = None
         timeline = _step_timeline(repr_job, job, round(repr_dur, 1))
-        if timeline["steps"]:
+        predecessors = (p.get("start_delay") or {}).get("predecessors") or []
+        if predecessors and not bp._catalog_leaf(leaf0):
+            jobs_by_id = {row.get("id"): row for run in jobs_per_run_by_wf.get(wf, [])
+                          for row in run}
+            upstream = []
+            for stage in predecessors:
+                stage_id = stage["job_id"]
+                if stage_id and stage_id not in captured_stage_logs:
+                    captured_stage_logs[stage_id] = None
+                    raw = _fetch_job_log(client, repo, jobs_by_id.get(stage_id))
+                    if raw:
+                        stage_name = f"predecessor-{stage_id}.log"
+                        try:
+                            (data_dir / stage_name).write_text(raw, encoding="utf-8")
+                            captured_stage_logs[stage_id] = stage_name
+                        except OSError as exc:
+                            logger.warning("could not save predecessor log %s: %s",
+                                           stage_name, exc)
+                upstream.append({**stage, "file": captured_stage_logs.get(stage_id)})
+            timeline["predecessors"] = upstream
+        if timeline["steps"] or timeline.get("predecessors"):
             steps_fn = f"{safe}-{jid}.steps.json"
             try:
                 (data_dir / steps_fn).write_text(
@@ -29673,6 +33729,9 @@ def _persist_pole_logs(
         opt13_fact = _opt13_build_in_quality_log(log)
         runtime_ts_loader = (leaf0 if leaf0.get("fix_key") == "runtime-ts-transpilation"
                              else None)
+        go_fixed_wait = _opt19_go_wait_fact(log, repr_dur)
+        go_slow_tests = _go_slow_test_results(log)
+        go_cache_trim = _go_cache_trim_fact(client, repo, log, repr_job, qual)
         manifest.append({
             "job": job, "check": p.get("check"), "job_id": jid, "file": fn,
             "leaf_fix_key": leaf0.get("fix_key"),
@@ -29684,6 +33743,9 @@ def _persist_pole_logs(
             **({"opt13_build_in_script": opt13_fact} if opt13_fact else {}),
             **({"runtime_ts_loader": runtime_ts_loader}
                if runtime_ts_loader else {}),
+            **({"go_fixed_wait": go_fixed_wait} if go_fixed_wait else {}),
+            **({"go_slow_tests": go_slow_tests} if go_slow_tests else {}),
+            **({"go_cache_trim": go_cache_trim} if go_cache_trim else {}),
         })
         logger.debug("saved pole log for %s -> %s (closest to P50 of %d qualifying "
                      "runs)", job, fn, len(qual))
@@ -29832,6 +33894,1967 @@ def _detect_runtime_ts_transpilation(
         finding["runtime_loader_job_s"] = float(job_seconds)
         finding["runtime_loader"] = str(fact.get("loader") or "runtime TypeScript loader")
         if isinstance(runs, int):
+            finding["workflow_runs_30d"] = runs
+        out.append(finding)
+    return out
+
+
+_OPT19_GO_MIN_INTERVALS = 2
+_OPT19_GO_MIN_TEST_SHARE = 0.50
+_OPT19_GO_MIN_JOB_SHARE = 0.20
+_OPT19_GO_RACE_HELPER_MIN_SPAWNS = 3
+_OPT19_GO_MAX_FILES = 400
+_OPT19_GO_MAX_FILE_BYTES = 512_000
+_OPT19_GO_WAIT_OUTPUT_RE = _re.compile(
+    r"\b(?:wait(?:ing)?|poll(?:ing)?|retry(?:ing)?|grace|settling)\b",
+    _re.IGNORECASE,
+)
+# `go test ... -race` on one line, or `-race` inside a GOFLAGS value.
+_OPT19_GO_RACE_RE = _re.compile(
+    r"(?m)^(?=.*(?:\bgo\s+test\b|\bGOFLAGS\b)).*?(?:(?<=\s)|(?<=['\"=:]))"
+    r"-race(?:=true)?(?=\s|$|['\"])")
+_OPT19_GO_TEST_CMD_RE = _re.compile(r"\bgo\s+test\b[^\n]*")
+_OPT19_GO_RUN_RE = _re.compile(r"^=== (?:RUN|CONT)\s+(?P<test>Test\w*)(?:/\S*)?\s*$")
+_OPT19_GO_RESULT_RE = _re.compile(
+    r"^(?P<indent>\s*)--- (?:PASS|FAIL):\s+(?P<test>Test\w*)(?P<sub>/\S+)?\s+"
+    r"\((?P<seconds>\d+(?:\.\d+)?)s\)\s*$")
+_OPT19_GO_PACKAGE_RE = _re.compile(
+    r"^(?:ok|FAIL)\s+(?P<package>[A-Za-z0-9_.\-~/]+)\s+"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)s|(?P<cached>\(cached\))|\[[^\]]*\])")
+_OPT19_GO_UNITS = {"Nanosecond": 1e-9, "Microsecond": 1e-6, "Millisecond": 1e-3,
+                   "Second": 1.0, "Minute": 60.0, "Hour": 3600.0}
+_OPT19_GO_TEST_FUNC_RE = _re.compile(
+    r"(?m)^func\s+(?P<test>Test\w*)\s*\(\s*[A-Za-z_]\w*\s+\*testing\.T\s*\)")
+_OPT19_GO_FUNC_RE = _re.compile(r"(?m)^func\s+(?:\([^)]*\)\s*)?(?P<name>[A-Za-z_]\w*)\s*\(")
+_OPT19_GO_REEXEC_RE = _re.compile(
+    r"\bexec\.Command(?:Context)?\s*\(\s*(?:[A-Za-z_][\w.]*\s*,\s*)?"
+    r"(?:os\.Args\s*\[\s*0\s*\]|testenv\.Executable\s*\(\s*\w+\s*\)|"
+    r"(?P<var>[A-Za-z_]\w*)\s*[,)])")
+_OPT19_GO_SYNC_RE = _re.compile(r"\.(?:Run|Output|CombinedOutput)\s*\(\s*\)")
+_OPT19_GO_ASYNC_RE = _re.compile(r"\.(?:Start|Process)\b")
+
+
+def _opt19_go_message_key(text: str) -> str:
+    return _re.sub(r"\d+(?:\.\d+)?", "#", _re.sub(r"\s+", " ", text.strip()))
+
+
+def _opt19_go_wait_fact(log: str, job_duration_s: float | None) -> dict[str, Any] | None:
+    """What one long-pole ``go test`` log measures about fixed waits.
+
+    Reads ``go test -json`` events and plain (``-v`` or not) output with the
+    runner's own line timestamps: per-test elapsed records, package times
+    (a ``(cached)`` package ran nothing and is dropped), whether the job runs
+    the race detector, and whether ``atexit_sleep_ms=0`` is already present.
+
+    ``poll`` is the measured route: repeated, equally spaced wait messages
+    inside one test whose gaps dominate both that test and the job. Merely
+    slow or irregular tests do not produce it. The static routes (test-body
+    sleeps, race helpers) are resolved against the checkout by the detector.
+    """
+    if not isinstance(job_duration_s, (int, float)) or job_duration_s <= 0:
+        return None
+    elapsed: dict[tuple[str, str], float] = {}
+    packages: dict[str, float] = {}
+    cached: set[str] = set()
+    messages: dict[tuple[str, str, str], list[float]] = {}
+    pending_elapsed: dict[str, float] = {}
+    pending_messages: dict[tuple[str, str], list[float]] = {}
+    current = ""
+    commands: list[str] = []
+
+    def flush(package: str) -> None:
+        for test, seconds in pending_elapsed.items():
+            elapsed[(package, test)] = max(seconds, elapsed.get((package, test), 0.0))
+        for (test, message), stamps in pending_messages.items():
+            messages.setdefault((package, test, message), []).extend(stamps)
+        pending_elapsed.clear()
+        pending_messages.clear()
+
+    for raw in log.splitlines():
+        if not raw.strip():
+            continue
+        parsed = _opt80_log_line(raw)
+        stamp, text = (parsed[0].timestamp(), parsed[1]) if parsed else (None, raw.strip())
+        start = text.find("{")
+        if start >= 0 and '"Action"' in text:
+            try:
+                row = json.loads(text[start:])
+            except (json.JSONDecodeError, TypeError):
+                row = None
+            if isinstance(row, dict):
+                package = str(row.get("Package") or "")
+                test = str(row.get("Test") or "")
+                action = str(row.get("Action") or "")
+                output = str(row.get("Output") or "").strip()
+                value = row.get("Elapsed")
+                if action in {"pass", "fail"} and isinstance(value, (int, float)) and value > 0:
+                    if test and "/" not in test:
+                        elapsed[(package, test)] = float(value)
+                    elif not test and package:
+                        packages[package] = float(value)
+                if (action == "output" and test and "/" not in test
+                        and _OPT19_GO_WAIT_OUTPUT_RE.search(output)
+                        and not output.startswith(("=== ", "--- "))):
+                    when = _parse_dt(row.get("Time"))
+                    if when is not None:
+                        messages.setdefault(
+                            (package, test, _opt19_go_message_key(output)), []
+                        ).append(when.timestamp())
+                if action == "output" and not test and "(cached)" in output and package:
+                    cached.add(package)
+                continue
+        if _OPT19_GO_TEST_CMD_RE.search(text):
+            commands.append(_OPT19_GO_TEST_CMD_RE.search(text).group(0))
+        run = _OPT19_GO_RUN_RE.match(text)
+        if run:
+            current = run.group("test")
+            continue
+        result = _OPT19_GO_RESULT_RE.match(text)
+        if result:
+            if not result.group("indent") and not result.group("sub"):
+                test = result.group("test")
+                pending_elapsed[test] = max(float(result.group("seconds")),
+                                            pending_elapsed.get(test, 0.0))
+            continue
+        package_line = _OPT19_GO_PACKAGE_RE.match(text)
+        if package_line:
+            name = package_line.group("package")
+            flush(name)
+            if package_line.group("cached"):
+                cached.add(name)
+            elif package_line.group("seconds"):
+                packages[name] = max(float(package_line.group("seconds")),
+                                     packages.get(name, 0.0))
+            current = ""
+            continue
+        if current and stamp is not None and _OPT19_GO_WAIT_OUTPUT_RE.search(text):
+            pending_messages.setdefault(
+                (current, _opt19_go_message_key(text)), []).append(stamp)
+    flush("")
+    for name in cached:
+        packages.pop(name, None)
+    elapsed = {key: value for key, value in elapsed.items() if key[0] not in cached}
+
+    poll: dict[str, Any] | None = None
+    for (package, test, message), stamps in messages.items():
+        ordered = sorted(set(stamps))
+        gaps = [later - earlier for earlier, later in zip(ordered, ordered[1:])
+                if later > earlier]
+        if len(gaps) < _OPT19_GO_MIN_INTERVALS:
+            continue
+        interval = statistics.median(gaps)
+        if max(gaps) - min(gaps) > max(0.25, interval * 0.10):
+            continue
+        fixed_s = sum(gaps)
+        test_s = elapsed.get((package, test))
+        if (not isinstance(test_s, (int, float)) or fixed_s > test_s
+                or fixed_s / test_s < _OPT19_GO_MIN_TEST_SHARE
+                or fixed_s / float(job_duration_s) < _OPT19_GO_MIN_JOB_SHARE):
+            continue
+        candidate = {
+            "kind": "poll-interval", "package": package, "test": test,
+            "fixed_wait_s": round(fixed_s, 2),
+            "interval_s": round(interval, 2), "wait_count": len(gaps),
+            "test_elapsed_s": round(test_s, 2), "message": message,
+        }
+        if poll is None or candidate["fixed_wait_s"] > poll["fixed_wait_s"]:
+            poll = candidate
+    tests = [{"package": package, "test": test, "elapsed_s": round(seconds, 2)}
+             for (package, test), seconds in sorted(elapsed.items())]
+    package_rows = [{"package": name, "elapsed_s": round(seconds, 2)}
+                    for name, seconds in sorted(packages.items())]
+    if poll is None and not tests and not package_rows:
+        return None
+    return {
+        "poll": poll, "tests": tests, "packages": package_rows,
+        "race": bool(_OPT19_GO_RACE_RE.search(log)),
+        "exit_sleep_off": bool(_re.search(r"\batexit_sleep_ms\s*=\s*0\b", log)),
+        # A `-run`/`-skip` filter means a package line does not say which
+        # tests ran; the package-level route then stays quiet.
+        "filtered": any(_re.search(r"(?<!\S)-(?:test\.)?(?:run|skip)\b", cmd)
+                        for cmd in commands),
+        "command_seen": bool(commands),
+    }
+
+
+def _opt19_go_mask(text: str) -> str:
+    """Blank Go comments and string/rune literals, keeping offsets and newlines."""
+    out = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                out[i] = " "
+                i += 1
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            for j in range(i, end):
+                if text[j] != "\n":
+                    out[j] = " "
+            i = end
+            continue
+        if ch in "\"'`":
+            j = i + 1
+            while j < n and text[j] != ch:
+                if ch != "`" and text[j] == "\\":
+                    j += 1
+                elif ch != "`" and text[j] == "\n":
+                    break
+                j += 1
+            end = min(j + 1, n)
+            for k in range(i, end):
+                if text[k] != "\n":
+                    out[k] = " "
+            i = end
+            continue
+        i += 1
+    return "".join(out)
+
+
+def _opt19_go_block_end(masked: str, opening: int, pair: str = "{}") -> int | None:
+    depth = 0
+    for index in range(opening, len(masked)):
+        if masked[index] == pair[0]:
+            depth += 1
+        elif masked[index] == pair[1]:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return None
+
+
+def _opt19_go_import_path(root: Path, directory: Path) -> str | None:
+    current = directory
+    while True:
+        mod = current / "go.mod"
+        try:
+            if mod.is_file():
+                found = _re.search(r'(?m)^\s*module\s+"?([^\s"]+)',
+                                   mod.read_text(encoding="utf-8"))
+                if not found:
+                    return None
+                rel = directory.relative_to(current).as_posix()
+                return found.group(1) if rel == "." else f"{found.group(1)}/{rel}"
+        except (OSError, UnicodeError, ValueError):
+            return None
+        if current == root or current.parent == current:
+            return None
+        current = current.parent
+
+
+def _opt19_go_index(root: "Path | None") -> tuple[list[dict[str, Any]], bool]:
+    """Every Go package directory with ``_test.go`` files under ``root``.
+
+    Returns ``(packages, complete)``. Each package carries its import path,
+    its test files (raw and masked) and the duration constants declared in
+    any of its files. ``complete`` is False when a cap or unreadable file
+    truncated the read; a test name is then not provably unique.
+    """
+    if root is None:
+        return [], False
+    try:
+        resolved = root.resolve()
+        paths = sorted(p for p in root.rglob("*_test.go")
+                       if not any(part in {"vendor", "testdata", "node_modules"}
+                                  or part.startswith(".")
+                                  for part in p.relative_to(root).parts[:-1]))
+    except OSError:
+        return [], False
+    complete = len(paths) <= _OPT19_GO_MAX_FILES
+    by_dir: dict[Path, list[Path]] = {}
+    for path in paths[:_OPT19_GO_MAX_FILES]:
+        by_dir.setdefault(path.parent, []).append(path)
+    out: list[dict[str, Any]] = []
+    for directory, files in sorted(by_dir.items()):
+        tests: list[dict[str, Any]] = []
+        consts: dict[str, str] = {}
+        ok = True
+        try:
+            sources = sorted(directory.glob("*.go"))
+        except OSError:
+            complete = False
+            continue
+        for path in sources:
+            try:
+                if (path.is_symlink() or not path.resolve().is_relative_to(resolved)
+                        or path.stat().st_size > _OPT19_GO_MAX_FILE_BYTES):
+                    ok = False
+                    continue
+                raw = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError, ValueError):
+                ok = False
+                continue
+            masked = _opt19_go_mask(raw)
+            # Package-level `const` durations only: a `var` can be shortened by
+            # TestMain or another test, so its value is not readable statically.
+            for block in _re.finditer(r"(?m)^const\s*\(", masked):
+                end = _opt19_go_block_end(masked, block.end() - 1, "()")
+                body = masked[block.end():(end or block.end()) - 1]
+                for line in body.splitlines():
+                    found = _re.match(
+                        r"^\s*([A-Za-z_]\w*)\s*(?:time\.Duration\s*)?=\s*(.+?)\s*$", line)
+                    if found:
+                        consts[found.group(1)] = found.group(2)
+            for found in _re.finditer(
+                    r"(?m)^const\s+([A-Za-z_]\w*)\s*(?:time\.Duration\s*)?=\s*(.+?)\s*$",
+                    masked):
+                consts[found.group(1)] = found.group(2)
+            if path in files:
+                tests.append({"path": path, "raw": raw, "masked": masked})
+        if not ok:
+            complete = False
+        out.append({"dir": directory,
+                    "rel": directory.relative_to(root).as_posix(),
+                    "import_path": _opt19_go_import_path(root, directory),
+                    "files": tests, "consts": consts, "complete": ok})
+    return out, complete
+
+
+def _opt19_go_duration_s(expr: str, consts: dict[str, str], depth: int = 0) -> float | None:
+    """Seconds in a constant Go duration expression, or None when not constant."""
+    text = _re.sub(r"\s+", "", expr)
+    while text.startswith("(") and _opt19_go_block_end(text, 0, "()") == len(text):
+        text = text[1:-1]
+    unit = r"time\.(Nanosecond|Microsecond|Millisecond|Second|Minute|Hour)"
+    number = r"(\d+(?:\.\d+)?)"
+    for pattern, order in ((rf"{unit}", "u"), (rf"{number}\*{unit}", "nu"),
+                           (rf"{unit}\*{number}", "un"),
+                           (rf"time\.Duration\({number}\)\*{unit}", "nu")):
+        found = _re.fullmatch(pattern, text)
+        if found:
+            groups = found.groups()
+            if order == "u":
+                return _OPT19_GO_UNITS[groups[0]]
+            value, name = (groups[0], groups[1]) if order == "nu" else (groups[1], groups[0])
+            return float(value) * _OPT19_GO_UNITS[name]
+    if depth >= 3:
+        return None
+    found = _re.fullmatch(r"(?:(\d+(?:\.\d+)?)\*)?([A-Za-z_]\w*)(?:\*(\d+(?:\.\d+)?))?", text)
+    if found and found.group(2) in consts and not (found.group(1) and found.group(3)):
+        base = _opt19_go_duration_s(consts[found.group(2)], consts, depth + 1)
+        if base is None:
+            return None
+        return base * float(found.group(1) or found.group(3) or 1)
+    return None
+
+
+def _opt19_go_fixed_sleeps(masked: str, opening: int, end: int,
+                           consts: dict[str, str]) -> tuple[float, list[int]] | None:
+    """Unconditional fixed waits in one test body: ``time.Sleep(D)`` and
+    ``<-time.After(D)`` with a constant ``D``, outside loops, branches,
+    goroutines and closures (a ``t.Run`` subtest body counts; it runs inline).
+
+    None when the test cannot be read as serial and always-run: it calls
+    ``Parallel``, may skip or return early, or already uses ``testing/synctest``.
+    """
+    body = masked[opening:end]
+    if (_re.search(r"\.Parallel\s*\(|\.Skip(?:f|Now)?\s*\(|\bsynctest\.|\breturn\b", body)):
+        return None
+    total = 0.0
+    lines: list[int] = []
+    stack: list[str] = []
+    boundary = statement_start = opening + 1
+    index = opening + 1
+    wait_re = _re.compile(r"\btime\.Sleep\s*\(|<-\s*time\.After\s*\(")
+    while index < end - 1:
+        ch = masked[index]
+        if ch == "{":
+            header = masked[boundary:index]
+            if _re.search(r"\.Run\s*\(.*\bfunc\s*\(", header):
+                kind = "inline"
+            elif _re.search(r"\b(?:for|if|else|switch|select|go|defer|func)\b", header):
+                kind = "conditional"
+            else:
+                kind = "inline"
+            stack.append(kind)
+            index += 1
+            boundary = statement_start = index
+            continue
+        if ch == "}":
+            if stack:
+                stack.pop()
+            index += 1
+            boundary = statement_start = index
+            continue
+        if ch == "\n":
+            index += 1
+            boundary = statement_start = index
+            continue
+        if ch == ";":
+            # A `for init; cond; post {` header spans semicolons: only the
+            # statement start moves, not the block header's start.
+            index += 1
+            statement_start = index
+            continue
+        found = wait_re.match(masked, index)
+        if found:
+            close = _opt19_go_block_end(masked, found.end() - 1, "()")
+            if close is None:
+                return None
+            statement = masked[statement_start:index]
+            if (all(kind == "inline" for kind in stack)
+                    and not _re.search(r"\b(?:go|defer|case|select)\b", statement)):
+                seconds = _opt19_go_duration_s(masked[found.end():close - 1], consts)
+                if seconds is not None and seconds > 0:
+                    total += seconds
+                    lines.append(masked.count("\n", 0, index) + 1)
+            index = close
+            continue
+        index += 1
+    return total, lines
+
+
+def _opt19_go_test_definitions(
+    index: list[dict[str, Any]], name: str, package: str | None, complete: bool,
+) -> list[tuple[dict[str, Any], dict[str, Any], re.Match[str]]]:
+    hits = []
+    for pkg in index:
+        if package and pkg["import_path"] != package:
+            continue
+        for source in pkg["files"]:
+            for found in _OPT19_GO_TEST_FUNC_RE.finditer(source["masked"]):
+                if found.group("test") == name:
+                    hits.append((pkg, source, found))
+    if package and not any(pkg["import_path"] == package for pkg in index):
+        return []
+    if not package and not complete:
+        return []
+    return hits
+
+
+def _opt19_go_sleep_of(pkg: dict[str, Any], source: dict[str, Any],
+                       found: re.Match[str]) -> dict[str, Any] | None:
+    masked = source["masked"]
+    opening = masked.find("{", found.end())
+    end = _opt19_go_block_end(masked, opening) if opening >= 0 else None
+    if end is None:
+        return None
+    sleeps = _opt19_go_fixed_sleeps(masked, opening, end, pkg["consts"])
+    if not sleeps or sleeps[0] <= 0:
+        return None
+    rel = source["path"].name
+    file = f"{pkg['rel']}/{rel}" if pkg["rel"] not in {"", "."} else rel
+    return {"test": found.group("test"), "file": file, "lines": sleeps[1],
+            "sleep_s": round(sleeps[0], 3)}
+
+
+def _opt19_go_static_sleep(index: list[dict[str, Any]], complete: bool,
+                           facts: dict[str, Any], job_s: float) -> dict[str, Any] | None:
+    """The measured test (or package) whose source sleeps dominate it."""
+    best: dict[str, Any] | None = None
+    timed_packages = {row["package"] for row in facts.get("tests") or []}
+    for row in facts.get("tests") or []:
+        test_s = float(row.get("elapsed_s") or 0)
+        if test_s <= 0:
+            continue
+        hits = _opt19_go_test_definitions(
+            index, str(row.get("test") or ""), row.get("package") or None, complete)
+        if len(hits) != 1 or not hits[0][0]["complete"]:
+            continue
+        sleep = _opt19_go_sleep_of(*hits[0])
+        if not sleep:
+            continue
+        fixed = float(sleep["sleep_s"])
+        if (fixed > test_s or fixed / test_s < _OPT19_GO_MIN_TEST_SHARE
+                or fixed / job_s < _OPT19_GO_MIN_JOB_SHARE):
+            continue
+        candidate = {"kind": "test-sleep", "package": row.get("package") or "",
+                     "test": sleep["test"], "fixed_wait_s": round(fixed, 2),
+                     "test_elapsed_s": round(test_s, 2),
+                     "sources": [sleep], "level": "test"}
+        if best is None or candidate["fixed_wait_s"] > best["fixed_wait_s"]:
+            best = candidate
+    if best or facts.get("filtered") or not facts.get("command_seen"):
+        return best
+    # Without per-test times, a package line bounds its serial tests' sleeps.
+    for row in facts.get("packages") or []:
+        package = str(row.get("package") or "")
+        if not package or package in timed_packages:
+            continue
+        matches = [pkg for pkg in index if pkg["import_path"] == package]
+        if len(matches) != 1 or not matches[0]["complete"]:
+            continue
+        pkg = matches[0]
+        sleeps = [s for source in pkg["files"]
+                  for found in _OPT19_GO_TEST_FUNC_RE.finditer(source["masked"])
+                  for s in [_opt19_go_sleep_of(pkg, source, found)] if s]
+        fixed = sum(float(s["sleep_s"]) for s in sleeps)
+        package_s = float(row.get("elapsed_s") or 0)
+        if (not sleeps or package_s <= 0 or fixed > package_s
+                or fixed / package_s < _OPT19_GO_MIN_TEST_SHARE
+                or fixed / job_s < _OPT19_GO_MIN_JOB_SHARE):
+            continue
+        candidate = {"kind": "test-sleep", "package": package,
+                     "test": sleeps[0]["test"] if len(sleeps) == 1 else "",
+                     "fixed_wait_s": round(fixed, 2),
+                     "test_elapsed_s": round(package_s, 2),
+                     "sources": sleeps, "level": "package"}
+        if best is None or candidate["fixed_wait_s"] > best["fixed_wait_s"]:
+            best = candidate
+    return best
+
+
+def _opt19_go_functions(masked: str) -> list[tuple[str, int, int, str]]:
+    """Top-level functions: (name, start, end, signature text)."""
+    out = []
+    for found in _OPT19_GO_FUNC_RE.finditer(masked):
+        params_end = _opt19_go_block_end(masked, found.end() - 1, "()")
+        if params_end is None:
+            continue
+        opening = masked.find("{", params_end)
+        end = _opt19_go_block_end(masked, opening) if opening >= 0 else None
+        if end is None:
+            continue
+        out.append((found.group("name"), found.start(), end, masked[params_end:opening]))
+    return out
+
+
+def _opt19_go_race_helpers(index: list[dict[str, Any]],
+                           facts: dict[str, Any]) -> dict[str, Any] | None:
+    """Synchronous re-execs of the race-built test binary in a package the
+    race job ran, with no ``atexit_sleep_ms`` override anywhere in it."""
+    ran = ({str(row.get("package") or "") for row in facts.get("packages") or []}
+           | {str(row.get("package") or "") for row in facts.get("tests") or []}) - {""}
+    best: dict[str, Any] | None = None
+    for pkg in index:
+        if pkg["import_path"] not in ran or not pkg["complete"]:
+            continue
+        if any("atexit_sleep_ms" in source["raw"] for source in pkg["files"]):
+            continue
+        functions = [(source, *fn) for source in pkg["files"]
+                     for fn in _opt19_go_functions(source["masked"])]
+        constructors: set[str] = set()
+        sites: list[tuple[str, int]] = []
+        for source, name, start, end, signature in functions:
+            body = source["masked"][start:end]
+            reexecs = []
+            for found in _OPT19_GO_REEXEC_RE.finditer(body):
+                var = found.group("var")
+                if var and not _re.search(
+                        rf"\b{_re.escape(var)}\b[^\n=]*:?=\s*(?:os\.Executable\s*\(|"
+                        r"os\.Args\s*\[\s*0\s*\])", body):
+                    continue
+                reexecs.append(found)
+            if not reexecs or _OPT19_GO_ASYNC_RE.search(body):
+                continue
+            if _re.search(r"\*\s*exec\.Cmd\b", signature):
+                constructors.add(name)
+            elif _OPT19_GO_SYNC_RE.search(body):
+                line = source["masked"].count("\n", 0, start + reexecs[0].start()) + 1
+                sites.extend((source["path"].name, line) for _ in reexecs)
+        for source, name, start, end, _signature in functions:
+            if name in constructors:
+                continue
+            body = source["masked"][start:end]
+            if _OPT19_GO_ASYNC_RE.search(body) or not _OPT19_GO_SYNC_RE.search(body):
+                continue
+            for helper in constructors:
+                for found in _re.finditer(rf"(?<![\w.]){_re.escape(helper)}\s*\(", body):
+                    sites.append((source["path"].name,
+                                  source["masked"].count("\n", 0, start + found.start()) + 1))
+        if len(sites) < _OPT19_GO_RACE_HELPER_MIN_SPAWNS:
+            continue
+        candidate = {
+            "kind": "race-helper-exit", "package": pkg["import_path"],
+            "helper_sites": len(sites),
+            "sources": [{"file": (f"{pkg['rel']}/{f}" if pkg["rel"] not in {"", "."} else f),
+                         "line": line} for f, line in sorted(set(sites))[:6]],
+        }
+        if best is None or candidate["helper_sites"] > best["helper_sites"]:
+            best = candidate
+    return best
+
+
+def _detect_opt19_go_waits(
+    pole_logs: list[dict[str, Any]], volume_by_workflow: dict[str, int | None],
+    start_idx: int, root: "Path | None" = None,
+) -> list[dict[str, Any]]:
+    """Turn Go fixed waits on drilled long poles into OPT19 findings.
+
+    Three routes: a measured poll interval in the log; constant test-body
+    sleeps read from ``_test.go`` that dominate a measured test or package;
+    and synchronous re-execs of the race-built test binary in a race job.
+    """
+    out: list[dict[str, Any]] = []
+    idx = start_idx
+    index: list[dict[str, Any]] | None = None
+    complete = False
+    for entry in pole_logs:
+        facts = entry.get("go_fixed_wait")
+        job_s = entry.get("duration_s")
+        if not isinstance(facts, dict) or not isinstance(job_s, (int, float)) or job_s <= 0:
+            continue
+        found: list[dict[str, Any]] = []
+        if isinstance(facts.get("poll"), dict):
+            found.append(facts["poll"])
+        elif root is not None:
+            if index is None:
+                index, complete = _opt19_go_index(root)
+            sleep = _opt19_go_static_sleep(index, complete, facts, float(job_s))
+            if sleep:
+                found.append(sleep)
+        if facts.get("race") and not facts.get("exit_sleep_off") and root is not None:
+            if index is None:
+                index, complete = _opt19_go_index(root)
+            helpers = _opt19_go_race_helpers(index, facts)
+            if helpers:
+                found.append(helpers)
+        wf = str(entry.get("workflow_file") or "")
+        job = str(entry.get("job") or "")
+        url = str(entry.get("html_url") or "")
+        runs = volume_by_workflow.get(wf)
+        for fact in found:
+            kind = fact.get("kind")
+            if kind == "race-helper-exit":
+                sites = int(fact.get("helper_sites") or 0)
+                where = ", ".join(f"`{s['file']}:{s['line']}`" for s in fact["sources"])
+                evidence = (
+                    f"The representative `{job}` log runs `go test` with the race "
+                    f"detector, and package `{fact['package']}` re-executes its "
+                    f"race-built test binary synchronously at {sites} call sites "
+                    f"({where}) without an `atexit_sleep_ms=0` override. Each such "
+                    "child sleeps for the race runtime's default 1 s before it exits."
+                )
+                fix = (
+                    "Preserve every existing `GORACE` option and append "
+                    "`atexit_sleep_ms=0` only to the environment of the synchronous "
+                    "helper children (for example, in the helper that builds the "
+                    "`exec.Cmd`); keep the parent job, its race options and any "
+                    "asynchronous children unchanged. Then compare the package's "
+                    "`go test -race` time before and after on the same runner."
+                )
+                size_note = (
+                    "wall-clock effect: unsized (the log does not count helper "
+                    "re-execs per run; each one sleeps 1 s at exit by default); "
+                    "runner-minute saving: unsized (the log does not count helper "
+                    "re-execs per run)")
+                idx += 1
+                finding = _new_finding(
+                    "OPT19", "MEDIUM", "Race Helper Exit Sleep", wf, job, evidence,
+                    fix, "opt19--test-source-sleep-dominance-includes-playwright-waitfortimeout",
+                    idx, wc_p50=0.0, rm=None, size_note=size_note, realization="none",
+                    measured_evidence=_measured_evidence(
+                        ["Helper call site", "Package", "Representative run"],
+                        [[f"`{s['file']}:{s['line']}`", f"`{fact['package']}`",
+                          f"[job log]({url})" if url else "captured job log"]
+                         for s in fact["sources"]],
+                        evidence,
+                        "Static source read; measure the package before and after."),
+                )
+                finding["sizing_basis"] = "measured"
+                finding["go_wait_kind"] = kind
+                finding["go_race_helper_sites"] = sites
+                out.append(finding)
+                continue
+            seconds = float(fact.get("fixed_wait_s") or 0)
+            if seconds <= 0:
+                continue
+            runner_min = (round(seconds * runs / 60.0, 1)
+                          if isinstance(runs, int) and runs > 0 else None)
+            if kind == "poll-interval":
+                test = str(fact.get("test") or "Go test")
+                evidence = (
+                    f"`{test}` spends {seconds:.1f}s in "
+                    f"{int(fact.get('wait_count') or 0)} measured "
+                    f"{float(fact.get('interval_s') or 0):.1f}s fixed poll intervals "
+                    f"of its {float(fact.get('test_elapsed_s') or 0):.1f}s "
+                    "in the representative long-pole log."
+                )
+                fix = (
+                    "Change only the test. Run the waiting test on `testing/synctest`'s "
+                    "virtual clock. If the dependency cannot use that clock, expose "
+                    "only the interval as a package variable that this test shortens "
+                    "and restores with `t.Cleanup`; keep the production default "
+                    "unchanged and retain the timeout assertions."
+                )
+                rows = [[f"`{job}`", f"`{test}`", f"{seconds:.1f}s",
+                         f"[job log]({url})" if url else "captured job log"]]
+                headers = ["Job", "Test", "Measured fixed wait", "Representative run"]
+                basis = "measured fixed-wait ceiling"
+            else:
+                sources = fact.get("sources") or []
+                lead = sources[0] if sources else {}
+                subject = (f"`{fact['test']}`" if fact.get("test")
+                           else f"the serial tests of package `{fact['package']}`")
+                measured = ("its measured" if fact.get("level") == "test"
+                            else "the package's measured")
+                evidence = (
+                    f"{subject} sleep for a constant {seconds:.1f}s in "
+                    f"`time.Sleep`/`time.After` calls (`{lead.get('file')}` lines "
+                    f"{', '.join(str(n) for n in (lead.get('lines') or [])[:6])}), "
+                    f"{seconds / float(fact['test_elapsed_s']):.0%} of {measured} "
+                    f"{float(fact['test_elapsed_s']):.1f}s in the representative "
+                    "long-pole log."
+                )
+                fix = (
+                    "Change only the test. Replace each fixed sleep with a wait on "
+                    "the event it stands in for (a channel, or a readiness check "
+                    "polled with a deadline). Where it waits out a timer in the code "
+                    "under test, run the test on `testing/synctest`'s virtual clock, "
+                    "or expose only that interval as a package variable the test "
+                    "shortens and restores with `t.Cleanup`; keep the production "
+                    "default unchanged and retain the timeout assertions."
+                )
+                rows = [[f"`{s.get('test')}`", f"`{s.get('file')}`",
+                         ", ".join(f"L{n}" for n in (s.get("lines") or [])[:8]),
+                         f"{float(s.get('sleep_s') or 0):.1f}s"]
+                        for s in sources]
+                headers = ["Test", "Source", "Sleep lines", "Constant sleep"]
+                basis = "constant source sleeps, within the measured test time"
+            if runner_min is not None:
+                size_note = (
+                    f"runner-minute saving: at most {runner_min:.1f}/month ({basis}"
+                    f" of {seconds:.1f}s from 1 representative run x {runs} workflow "
+                    "runs in 30 days)"
+                )
+            elif runs == 0:
+                size_note = ("runner-minute saving: unsized (the 30-day volume window "
+                             "holds no runs of this workflow)")
+            else:
+                size_note = ("runner-minute saving: unsized (30-day run volume for this "
+                             "workflow is unavailable)")
+            idx += 1
+            finding = _new_finding(
+                "OPT19", "HIGH", "Go Test Fixed Wait Dominance", wf, job, evidence,
+                fix, "opt19--test-source-sleep-dominance-includes-playwright-waitfortimeout",
+                idx, wc_p50=round(seconds, 1), rm=runner_min,
+                size_note=size_note, realization="direct",
+                measured_evidence=_measured_evidence(
+                    headers, rows, evidence,
+                    "The fixed wait is a ceiling; re-measure the same test after the change."),
+            )
+            finding["sizing_basis"] = "measured"
+            finding["go_wait_kind"] = kind
+            finding["go_fixed_wait_s"] = round(seconds, 1)
+            if isinstance(runs, int):
+                finding["workflow_runs_30d"] = runs
+            out.append(finding)
+    return out
+
+_GO_TEST_COMMAND_RE = re.compile(
+    r"^##\[group\]Run\s+(?:(?:env|sudo|time)\s+)?(?:go\s+test|gotestsum)(?:\s|$)",
+    re.IGNORECASE)
+_GO_TEST_RESULT_RE = re.compile(
+    r"^\s*---\s+(?:PASS|FAIL):\s+(?P<test>Test[A-Za-z0-9_]+)"
+    r"(?:/\S+)?\s+\((?P<seconds>\d+(?:\.\d+)?)s\)\s*$")
+_GO_TEST_FUNCTION_RE = re.compile(
+    r"\bfunc\s+(?P<test>Test[A-Za-z0-9_]+)\s*\(\s*"
+    r"(?P<arg>[A-Za-z_][A-Za-z0-9_]*)\s+\*testing\.T\s*\)")
+_GO_PARALLEL_MIN_TEST_S = 10.0
+_GO_PARALLEL_MAX_FILES = 200
+_GO_PARALLEL_MAX_FILE_BYTES = 512_000
+
+
+_GO_PACKAGE_RESULT_RE = re.compile(
+    r"^\s*(?P<status>ok|FAIL)\s+(?P<package>[A-Za-z0-9_.\-~/]+)\s+"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)s|\(cached\)|\[[^\]]*\])")
+# gotestsum's default package line: `✓  pkg (1m2.5s)` / `✖  pkg (3.1s)`.
+_GO_GOTESTSUM_PACKAGE_RE = re.compile(
+    "^\\s*[✓✖✔✗]\\s+(?P<package>[A-Za-z0-9_.\\-~/]+)\\s+"
+    r"\((?P<duration>[0-9hms.]+)\)\s*$")
+_GO_DURATION_RE = re.compile(
+    r"^(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m(?!s))?(?:(?P<s>\d+(?:\.\d+)?)s)?"
+    r"(?:(?P<ms>\d+(?:\.\d+)?)ms)?$")
+# A step that is not `go test` itself but may run it: `make <target>` or a
+# repository script. The detector resolves these against the checkout and
+# stays quiet unless the recipe or script is a plain `go test` line.
+_GO_TEST_VIA_RE = re.compile(
+    r"^##\[group\]Run\s+(?P<via>make\s+(?P<target>[A-Za-z0-9_.\-]+)|"
+    r"(?:(?:ba)?sh\s+)?(?P<script>\.?/?[A-Za-z0-9_.\-/]+\.sh))\s*$")
+
+
+def _go_duration_s(text: str) -> float | None:
+    match = _GO_DURATION_RE.match(text)
+    if not match or not any(match.groupdict().values()):
+        return None
+    return (float(match.group("h") or 0) * 3600 + float(match.group("m") or 0) * 60
+            + float(match.group("s") or 0) + float(match.group("ms") or 0) / 1000)
+
+
+def _go_slow_test_results(log: str) -> list[dict[str, Any]]:
+    """Slow Go tests (or packages) from one long-pole ``go test`` log.
+
+    Reads verbose ``--- PASS: TestX (Ns)`` lines, ``go test -json`` events
+    and, when per-test times are absent, plain ``ok <pkg> Ns`` or gotestsum
+    package lines (``level: package`` rows). Each package's results precede
+    its package line, so a test row carries that ``package`` when the log
+    prints it. A ``make <target>`` or script step is recorded as ``via``; the
+    detector resolves it against the checkout.
+    """
+    records, _untimestamped, _total = _opt80_log_records(log)
+    via = ""
+    if not any(_GO_TEST_COMMAND_RE.search(text) for _stamp, text in records):
+        for _stamp, text in records:
+            match = _GO_TEST_VIA_RE.match(text)
+            if match:
+                via = re.sub(r"\s+", " ", match.group("via"))
+                break
+        if not via:
+            return []
+    found: dict[tuple[str, str], float] = {}
+    packages: dict[str, float] = {}
+    timed_packages: set[str] = set()
+    pending: dict[str, float] = {}
+
+    def flush(package: str) -> None:
+        for name, seconds in pending.items():
+            key = (name, package)
+            found[key] = max(seconds, found.get(key, 0.0))
+        pending.clear()
+
+    for _stamp, text in records:
+        if text.startswith("{") and '"Action"' in text:
+            try:
+                event = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or event.get("Action") not in {"pass", "fail"}:
+                continue
+            package = str(event.get("Package") or "")
+            elapsed = event.get("Elapsed")
+            if not isinstance(elapsed, (int, float)):
+                continue
+            test = event.get("Test")
+            if test:
+                if package:
+                    timed_packages.add(package)
+                if (isinstance(test, str) and "/" not in test
+                        and re.fullmatch(r"Test[A-Za-z0-9_]+", test)
+                        and elapsed >= _GO_PARALLEL_MIN_TEST_S):
+                    key = (test, package)
+                    found[key] = max(float(elapsed), found.get(key, 0.0))
+            elif package:
+                packages[package] = max(float(elapsed), packages.get(package, 0.0))
+            continue
+        match = _GO_TEST_RESULT_RE.match(text)
+        if match:
+            seconds = float(match.group("seconds"))
+            pending.setdefault(match.group("test"), 0.0)
+            pending[match.group("test")] = max(seconds, pending[match.group("test")])
+            continue
+        package_line = _GO_PACKAGE_RESULT_RE.match(text)
+        seconds: float | None = None
+        name = ""
+        if package_line:
+            name = package_line.group("package")
+            if package_line.group("seconds"):
+                seconds = float(package_line.group("seconds"))
+        else:
+            gts = _GO_GOTESTSUM_PACKAGE_RE.match(text)
+            if gts:
+                name = gts.group("package")
+                seconds = _go_duration_s(gts.group("duration"))
+        if name:
+            if pending:
+                timed_packages.add(name)
+            for test_name, test_s in list(pending.items()):
+                if test_s < _GO_PARALLEL_MIN_TEST_S:
+                    del pending[test_name]
+            flush(name)
+            if seconds is not None:
+                packages[name] = max(seconds, packages.get(name, 0.0))
+    if pending:
+        timed_packages.add("")
+    for test_name, test_s in list(pending.items()):
+        if test_s < _GO_PARALLEL_MIN_TEST_S:
+            del pending[test_name]
+    flush("")
+    rows: list[dict[str, Any]] = []
+    for (name, package), seconds in sorted(found.items()):
+        row: dict[str, Any] = {"test": name, "duration_s": round(seconds, 2)}
+        if package:
+            row["package"] = package
+        rows.append(row)
+    if "" not in timed_packages:
+        # Per-test times are absent for these packages: a package row is an
+        # upper bound, and the source read decides which tests qualify.
+        for package, seconds in sorted(packages.items()):
+            if package not in timed_packages and seconds >= _GO_PARALLEL_MIN_TEST_S:
+                rows.append({"package": package, "duration_s": round(seconds, 2),
+                             "level": "package"})
+    if via:
+        for row in rows:
+            row["via"] = via
+    return rows
+
+def _go_code_mask(text: str) -> str:
+    """Blank Go comments and literals while preserving offsets and newlines."""
+    out = list(text)
+    i = 0
+    state = "code"
+    quote = ""
+    while i < len(text):
+        if state == "code":
+            if text.startswith("//", i):
+                out[i] = out[i + 1] = " "
+                i += 2
+                state = "line"
+                continue
+            if text.startswith("/*", i):
+                out[i] = out[i + 1] = " "
+                i += 2
+                state = "block"
+                continue
+            if text[i] in {'"', "'", "`"}:
+                quote = text[i]
+                out[i] = " "
+                i += 1
+                state = "raw" if quote == "`" else "quote"
+                continue
+        elif state == "line":
+            if text[i] == "\n":
+                state = "code"
+            else:
+                out[i] = " "
+            i += 1
+            continue
+        elif state == "block":
+            if text.startswith("*/", i):
+                out[i] = out[i + 1] = " "
+                i += 2
+                state = "code"
+            else:
+                if text[i] != "\n":
+                    out[i] = " "
+                i += 1
+            continue
+        elif state == "raw":
+            if text[i] == "`":
+                state = "code"
+            if text[i] != "\n":
+                out[i] = " "
+            i += 1
+            continue
+        else:
+            if text[i] == "\\" and i + 1 < len(text):
+                out[i] = " "
+                if text[i + 1] != "\n":
+                    out[i + 1] = " "
+                i += 2
+                continue
+            if text[i] == quote:
+                state = "code"
+            if text[i] != "\n":
+                out[i] = " "
+            i += 1
+            continue
+        i += 1
+    return "".join(out)
+
+
+def _go_function_end(masked: str, opening: int) -> int | None:
+    depth = 0
+    for index in range(opening, len(masked)):
+        if masked[index] == "{":
+            depth += 1
+        elif masked[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return None
+
+
+# Process-global mutations that the source text cannot classify as case-local;
+# any of them anywhere in the test withholds the finding (fail closed).
+_GO_PROCESS_GLOBAL_RE = re.compile(
+    r"\b(?:os\.(?:Setenv|Unsetenv|Clearenv|Chdir)|net\.Listen|flag\.Set|"
+    r"log\.Set(?:Output|Flags|Prefix)|signal\.Notify|runtime\.GOMAXPROCS|"
+    r"http\.(?:Handle|HandleFunc)|[A-Za-z_][A-Za-z0-9_]*\.Chdir)\s*\(|"
+    r"\bhttp\.Default[A-Za-z]+\b")
+_GO_DECL_RE = re.compile(
+    r"(?:^|[;{\s])(?P<names>[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)"
+    r"\s*:=|\bvar\s+(?P<var>[A-Za-z_][A-Za-z0-9_]*)")
+_GO_RANGE_RE = re.compile(
+    r"\bfor\s+(?P<a>[A-Za-z_][A-Za-z0-9_]*)(?:\s*,\s*(?P<b>[A-Za-z_][A-Za-z0-9_]*))?"
+    r"\s*:?=\s*range\s+(?P<table>[A-Za-z_][A-Za-z0-9_.]*)")
+_GO_LOOP_COPY_RE = re.compile(
+    r"\b(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?P=name)\b")
+
+
+def _go_package_vars(directory: "Path") -> dict[str, str] | None:
+    """Package-level ``var`` names in one Go package directory, each mapped to
+    its masked declaration text (a whole ``var (...)`` block for grouped ones).
+    """
+    names: dict[str, str] = {}
+    try:
+        files = sorted(directory.glob("*.go"))
+    except OSError:
+        return None
+    if len(files) > _GO_PARALLEL_MAX_FILES:
+        return None
+    for path in files:
+        try:
+            if path.is_symlink() or path.stat().st_size > _GO_PARALLEL_MAX_FILE_BYTES:
+                return None
+            masked = _go_code_mask(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return None
+        starts = [m.start() for m in re.finditer(
+            r"(?m)^(?:func|var|const|type|import)\b", masked)] + [len(masked)]
+        for decl in re.finditer(r"(?m)^var\b", masked):
+            end = next(pos for pos in starts if pos > decl.start())
+            text = masked[decl.start():end]
+            block = re.match(r"var\s*\(", text)
+            for name in (re.findall(r"(?m)^\s+([A-Za-z_][A-Za-z0-9_]*)", text[block.end():])
+                         if block else
+                         re.findall(r"^var\s+([A-Za-z_][A-Za-z0-9_]*)", text)):
+                names[name] = text
+    return names
+
+
+# Calls a table literal may make without creating state shared by its rows.
+_GO_PURE_TABLE_CALL_RE = re.compile(
+    r"^(?:func|len|make|new|string|byte|rune|bool|u?int(?:8|16|32|64)?|"
+    r"float(?:32|64)|(?:time|errors|fmt|filepath|path|strings|bytes|strconv|"
+    r"json)\.[A-Za-z0-9_]+)$")
+
+
+def _go_blank_func_literals(masked: str) -> str:
+    """Blank the bodies of ``func(...) ... { }`` literals (row-local code)."""
+    out = list(masked)
+    for lit in re.finditer(r"\bfunc\s*\(", masked):
+        params_end = _go_paren_end(masked, lit.end() - 1)
+        if params_end is None:
+            continue
+        opening = masked.find("{", params_end)
+        end = _go_function_end(masked, opening) if opening >= 0 else None
+        if end is None:
+            continue
+        for index in range(opening, end):
+            if out[index] != "\n":
+                out[index] = " "
+    return "".join(out)
+
+
+def _go_table_is_row_local(literal: str, names: set[str]) -> bool:
+    """True when a table literal names no variable and makes no stateful call."""
+    if any(re.search(rf"(?<![.\w]){re.escape(name)}\b", literal) for name in names):
+        return False
+    calls = _go_blank_func_literals(literal)
+    return all(_GO_PURE_TABLE_CALL_RE.match(call.group(1))
+               for call in re.finditer(r"([A-Za-z_][A-Za-z0-9_.]*)\s*\(", calls))
+
+def _go_import_path(root: "Path", directory: "Path") -> str | None:
+    """Import path of ``directory`` from its nearest ``go.mod`` under ``root``."""
+    current = directory
+    while True:
+        mod = current / "go.mod"
+        try:
+            if mod.is_file():
+                found = re.search(r'(?m)^\s*module\s+"?([^\s"]+)',
+                                  mod.read_text(encoding="utf-8"))
+                if not found:
+                    return None
+                module = found.group(1)
+                rel = directory.relative_to(current).as_posix()
+                return module if rel == "." else f"{module}/{rel}"
+        except (OSError, UnicodeError, ValueError):
+            return None
+        if current == root or current.parent == current:
+            return None
+        current = current.parent
+
+
+def _go_test_parallel_proof(
+    body: str, arg: str, package_vars: dict[str, str],
+) -> dict[str, Any] | None:
+    """Prove a test's table cases are independent, or return None (fail closed)."""
+    if re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\.Parallel\s*\(", body):
+        return None
+    if (re.search(r"\bfor\b[^{}\n]*\brange\b", body) is None
+            or re.search(rf"\b{arg}\.Run\s*\(", body) is None):
+        return None
+    if _GO_PROCESS_GLOBAL_RE.search(body):
+        return None
+    subtests = re.compile(
+        rf"\b{arg}\.Run\s*\([^,]+,\s*func\s*\(\s*"
+        r"(?P<arg>[A-Za-z_][A-Za-z0-9_]*)\s+\*testing\.T\s*\)\s*\{",
+        re.DOTALL)
+    regions: list[tuple[int, int, str]] = []
+    for sub in subtests.finditer(body):
+        sub_end = _go_function_end(body, sub.end() - 1)
+        if sub_end is None:
+            return None
+        regions.append((sub.end() - 1, sub_end, sub.group("arg")))
+    outer = list(body)
+    for start, end, _sub_arg in regions:
+        for index in range(start, end):
+            if outer[index] != "\n":
+                outer[index] = " "
+    parent = "".join(outer)
+    # Parallel subtests resume only after the parent function returns: a parent
+    # defer would already have run, and a parent t.Setenv/t.Chdir makes every
+    # t.Parallel() below it panic.
+    if re.search(r"\bdefer\b", parent) or re.search(
+            rf"\b{arg}\.(?:Setenv|Chdir)\s*\(", parent):
+        return None
+    loops = list(_GO_RANGE_RE.finditer(parent))
+    loop_names: set[str] = {"_"}
+    tables: set[str] = set()
+    for loop in loops:
+        loop_names.update(n for n in (loop.group("a"), loop.group("b")) if n)
+        tables.add(loop.group("table"))
+    loop_names.update(m.group("name") for m in _GO_LOOP_COPY_RE.finditer(parent))
+    declared: set[str] = set()
+    for decl in _GO_DECL_RE.finditer(parent):
+        if decl.group("var"):
+            declared.add(decl.group("var"))
+        else:
+            declared.update(n.strip() for n in decl.group("names").split(","))
+    # The parent may declare only its case tables and loop variables: any other
+    # parent value could reach every case through a row or a closure.
+    if declared - loop_names - tables:
+        return None
+    if not loops:
+        return None
+    for loop in loops:
+        table = loop.group("table")
+        local = re.search(
+            rf"(?:\b{re.escape(table)}\s*:=|\bvar\s+{re.escape(table)}\b)",
+            parent[:loop.start()])
+        if local:
+            literal = parent[local.end():loop.start()]
+        elif table in package_vars:
+            literal = package_vars[table].split("=", 1)[-1]
+        else:
+            return None  # a helper, field or other package's table: unreadable
+        others = set(package_vars) - {table}
+        if not _go_table_is_row_local(literal, others):
+            return None
+    shared_names = (declared - loop_names) | set(package_vars)
+    isolated: list[tuple[str, bool]] = []
+    for start, end, sub_arg_raw in regions:
+        sub_body = body[start:end]
+        sub_arg = re.escape(sub_arg_raw)
+        if any(re.search(rf"(?<![.\w]){re.escape(name)}\b", sub_body)
+               for name in shared_names):
+            continue
+        temp_vars = re.findall(
+            rf"\b([A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*{sub_arg}\.TempDir\s*\(", sub_body)
+        temp_ref = "|".join(
+            [rf"\b{sub_arg}\.TempDir\s*\("]
+            + [rf"\b{re.escape(name)}\b" for name in temp_vars])
+        server = re.search(
+            r"\bhttptest\.New(?:TLS)?Server\s*\(", sub_body) is not None
+        store_bound = False
+        for store in re.finditer(
+                r"\b(?:new|open|make|create)[A-Za-z0-9_]*Store\s*\(", sub_body,
+                re.IGNORECASE):
+            args_end = _go_paren_end(sub_body, store.end() - 1)
+            if args_end is not None and re.search(
+                    temp_ref, sub_body[store.end():args_end - 1]):
+                store_bound = True
+        setenv = re.search(rf"\b{sub_arg}\.Setenv\s*\(", sub_body) is not None
+        config = re.search(r"\b[A-Za-z0-9_]*Config\s*\{", sub_body) is not None
+        if temp_vars and store_bound and server:
+            isolated.append(("resources", setenv))
+        elif setenv and config and server:
+            isolated.append(("config", True))
+    if not isolated:
+        return None
+    return {
+        "setenv_blocker": any(setenv for _kind, setenv in isolated),
+        "isolation": (isolated[0][0]
+                      if all(kind == isolated[0][0] for kind, _ in isolated)
+                      else "mixed"),
+    }
+
+
+def _go_paren_end(masked: str, opening: int) -> int | None:
+    depth = 0
+    for index in range(opening, len(masked)):
+        if masked[index] == "(":
+            depth += 1
+        elif masked[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return None
+
+
+def _go_parallel_source_definitions(
+    root: "Path | None", wanted: set[str],
+) -> tuple[dict[str, list[dict[str, Any]]], bool]:
+    """Every definition of each wanted Go test, with its proof (or None).
+
+    Returns ``(definitions, complete)``; ``complete`` is False when the file
+    cap truncated the scan, so a name's uniqueness cannot be shown.
+    """
+    if root is None or not wanted:
+        return {}, True
+    resolved = root.resolve()
+    out: dict[str, list[dict[str, Any]]] = {}
+    try:
+        paths = sorted(root.rglob("*_test.go"))
+    except OSError:
+        return {}, False
+    complete = len(paths) <= _GO_PARALLEL_MAX_FILES
+    package_vars: dict[Path, dict[str, str] | None] = {}
+    for path in paths[:_GO_PARALLEL_MAX_FILES]:
+        try:
+            target = path.resolve()
+            if (not target.is_relative_to(resolved) or path.is_symlink()
+                    or path.stat().st_size > _GO_PARALLEL_MAX_FILE_BYTES):
+                complete = False
+                continue
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            complete = False
+            continue
+        masked = _go_code_mask(text)
+        for match in _GO_TEST_FUNCTION_RE.finditer(masked):
+            name = match.group("test")
+            if name not in wanted:
+                continue
+            definition: dict[str, Any] = {
+                "test": name,
+                "file": path.relative_to(root).as_posix(),
+                "line": text.count("\n", 0, match.start()) + 1,
+                "import_path": _go_import_path(root, path.parent),
+                "proof": None,
+            }
+            out.setdefault(name, []).append(definition)
+            opening = masked.find("{", match.end())
+            end = _go_function_end(masked, opening) if opening >= 0 else None
+            if end is None:
+                continue
+            if path.parent not in package_vars:
+                package_vars[path.parent] = _go_package_vars(path.parent)
+            pkg_vars = package_vars[path.parent]
+            if pkg_vars is None:
+                continue
+            definition["proof"] = _go_test_parallel_proof(
+                masked[opening:end], re.escape(match.group("arg")), pkg_vars)
+    return out, complete
+
+
+def _go_parallel_source_match(
+    definitions: dict[str, list[dict[str, Any]]], complete: bool,
+    test: str, package: str | None,
+) -> dict[str, Any] | None:
+    """The one proven definition for a measured test, or None when ambiguous."""
+    defs = definitions.get(test) or []
+    if package:
+        if any(d["import_path"] is None for d in defs):
+            return None
+        defs = [d for d in defs if d["import_path"] == package]
+    elif not complete:
+        return None
+    if len(defs) != 1 or defs[0]["proof"] is None:
+        return None
+    found = defs[0]
+    return {"test": found["test"], "file": found["file"], "line": found["line"],
+            **found["proof"]}
+
+
+def _go_parallel_source_candidates(
+    root: "Path | None", wanted: set[str],
+) -> dict[str, dict[str, Any]]:
+    """Conservative source proof that a measured Go test owns per-case state.
+
+    Without a measured package, a name defined more than once is ambiguous
+    and withheld.
+    """
+    definitions, complete = _go_parallel_source_definitions(root, wanted)
+    out: dict[str, dict[str, Any]] = {}
+    for name in wanted:
+        found = _go_parallel_source_match(definitions, complete, name, None)
+        if found:
+            out[name] = found
+    return out
+
+_GO_PLAIN_TEST_LINE_RE = re.compile(
+    r"^\s*(?:exec\s+)?(?:(?:env|time)\s+)?(?:go\s+test|gotestsum)(?:\s|$)")
+
+
+def _go_via_runs_go_test(root: "Path | None", via: str) -> bool:
+    """True when a ``make <target>`` or script step is a plain ``go test`` line."""
+    if root is None:
+        return False
+    make = re.fullmatch(r"make (?P<target>[A-Za-z0-9_.\-]+)", via)
+    try:
+        if make:
+            for name in ("GNUmakefile", "makefile", "Makefile"):
+                path = root / name
+                if path.is_file() and not path.is_symlink():
+                    break
+            else:
+                return False
+            if path.stat().st_size > _GO_PARALLEL_MAX_FILE_BYTES:
+                return False
+            lines = path.read_text(encoding="utf-8").splitlines()
+            target = re.escape(make.group("target"))
+            for index, line in enumerate(lines):
+                if re.match(rf"^{target}\s*:(?!=)", line):
+                    recipe: list[str] = []
+                    for following in lines[index + 1:]:
+                        if not following.startswith("\t"):
+                            break
+                        recipe.append(following[1:].lstrip("@-+ "))
+                    return any(_GO_PLAIN_TEST_LINE_RE.match(r) for r in recipe)
+            return False
+        script = re.sub(r"^(?:(?:ba)?sh\s+)", "", via)
+        path = (root / script.removeprefix("./")).resolve()
+        if (not path.is_relative_to(root.resolve()) or not path.is_file()
+                or path.stat().st_size > _GO_PARALLEL_MAX_FILE_BYTES):
+            return False
+        return any(_GO_PLAIN_TEST_LINE_RE.match(line)
+                   for line in path.read_text(encoding="utf-8").splitlines())
+    except (OSError, UnicodeError, ValueError):
+        return False
+
+
+def _go_package_test_proofs(
+    root: "Path | None", package: str,
+) -> list[dict[str, Any]]:
+    """Every proven-independent, serial Test function in one Go package."""
+    if root is None or not package:
+        return []
+    try:
+        paths = sorted(root.rglob("*_test.go"))
+    except OSError:
+        return []
+    directories: dict[Path, str | None] = {}
+    for path in paths[:_GO_PARALLEL_MAX_FILES]:
+        if path.parent not in directories:
+            directories[path.parent] = _go_import_path(root, path.parent)
+    matches = [d for d, imp in directories.items() if imp == package]
+    if len(matches) != 1:
+        return []
+    names: set[str] = set()
+    for path in sorted(matches[0].glob("*_test.go")):
+        try:
+            masked = _go_code_mask(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError):
+            return []
+        names.update(m.group("test") for m in _GO_TEST_FUNCTION_RE.finditer(masked))
+    definitions, complete = _go_parallel_source_definitions(root, names)
+    proven: list[dict[str, Any]] = []
+    for name in sorted(names):
+        found = _go_parallel_source_match(definitions, complete, name, package)
+        if found:
+            proven.append(found)
+    return proven
+
+
+def _detect_go_test_parallelism(
+    pole_logs: list[dict[str, Any]], root: "Path | None", start_idx: int,
+) -> list[dict[str, Any]]:
+    """Route measured isolated-but-serial Go tests to OPT88.
+
+    Per-test times (verbose or ``-json`` output) size the finding by the
+    slowest proven test. Plain package lines fall back to a static read of
+    the package: the wall-clock effect is then unsized, since the package's
+    measured time is only an upper bound.
+    """
+    wanted = {
+        str(row.get("test") or "")
+        for entry in pole_logs
+        for row in (entry.get("go_slow_tests") or [])
+        if isinstance(row, dict) and row.get("test")
+    }
+    definitions, complete = _go_parallel_source_definitions(root, wanted)
+    via_ok: dict[str, bool] = {}
+    out: list[dict[str, Any]] = []
+    idx = start_idx
+    for entry in pole_logs:
+        job_s = entry.get("duration_s")
+        matched: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        package_level: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+        for row in entry.get("go_slow_tests") or []:
+            if not (isinstance(row, dict)
+                    and isinstance(row.get("duration_s"), (int, float))
+                    and isinstance(job_s, (int, float))
+                    and 0 < float(row["duration_s"]) <= float(job_s)):
+                continue
+            via = str(row.get("via") or "")
+            if via:
+                if via not in via_ok:
+                    via_ok[via] = _go_via_runs_go_test(root, via)
+                if not via_ok[via]:
+                    continue
+            package = row.get("package")
+            if row.get("level") == "package":
+                proven = _go_package_test_proofs(root, str(package or ""))
+                if proven:
+                    package_level.append((row, proven))
+                continue
+            source_row = _go_parallel_source_match(
+                definitions, complete, str(row.get("test") or ""),
+                str(package) if package else None)
+            if source_row:
+                matched.append((row, source_row))
+        if not matched and not package_level:
+            continue
+        job = str(entry.get("job") or "")
+        workflow = str(entry.get("workflow_file") or "")
+        url = str(entry.get("html_url") or "")
+        if matched:
+            matched.sort(key=lambda pair: (-float(pair[0]["duration_s"]),
+                                           str(pair[0]["test"])))
+            sources = [src for _row, src in matched]
+            lead, source = matched[0]
+            lead_s = float(lead["duration_s"])
+            names = ", ".join(f"`{row['test']}`" for row, _src in matched[:4])
+            measured_what = (f"measures {names} running serially; the slowest "
+                             f"takes {_link(lead_s, url)}")
+            table = [[f"`{row['test']}`", f"{float(row['duration_s']):.2f}s",
+                      f"`{src['file']}:{src['line']}`",
+                      f"[job log]({url})" if url else "captured job log"]
+                     for row, src in matched]
+            headline = f"The slowest independent serial Go test takes {lead_s:.2f}s."
+            size_note = (
+                f"measured serial test wall {lead_s:.2f}s; "
+                "runner-minute saving: unsized (no same-runner before/after "
+                "timing of the parallel form was collected)")
+            candidate = {**source, "duration_s": lead_s}
+        else:
+            package_level.sort(key=lambda pair: (-float(pair[0]["duration_s"]),
+                                                 str(pair[0]["package"])))
+            lead_row, proven = package_level[0]
+            sources = [src for _row, srcs in package_level for src in srcs]
+            lead_s = float(lead_row["duration_s"])
+            names = ", ".join(f"`{src['test']}`" for src in sources[:4])
+            measured_what = (
+                f"measures package `{lead_row['package']}` taking "
+                f"{_link(lead_s, url)} without per-test times; its source has "
+                f"{names} running serially")
+            table = [[f"`{src['test']}` (package `{row['package']}`)",
+                      f"package {float(row['duration_s']):.2f}s",
+                      f"`{src['file']}:{src['line']}`",
+                      f"[job log]({url})" if url else "captured job log"]
+                     for row, srcs in package_level for src in srcs]
+            headline = (f"Package `{lead_row['package']}` takes {lead_s:.2f}s; "
+                        "per-test times are not in the log.")
+            size_note = (
+                "wall-clock effect: unsized (per-test times not in the log; the "
+                f"package's measured {lead_s:.2f}s is an upper bound); "
+                "runner-minute saving: unsized (no same-runner before/after "
+                "timing of the parallel form was collected)")
+            candidate = {**proven[0], "package": lead_row["package"],
+                         "package_duration_s": lead_s}
+        setenv = any(src["setenv_blocker"] for src in sources)
+        kinds = {src["isolation"] for src in sources}
+        owned = {
+            frozenset({"resources"}):
+                "its own temp tree, a store opened on that tree, and a test server",
+            frozenset({"config"}): "its own config and test server",
+        }.get(frozenset(kinds),
+              "either its own temp tree, a store opened on that tree, and a test "
+              "server, or its own config and test server")
+        evidence = (
+            f"The representative `{job}` Go test log {measured_what}. Their "
+            f"source gives each table case {owned}, captures no parent-scope or "
+            "package-level variable, makes no other process-global change, and "
+            "does not opt the test into `t.Parallel()`."
+        )
+        if setenv:
+            evidence += " `t.Setenv` is the process-global blocker in at least one case."
+        loop_note = (
+            " On a module whose `go` directive is below 1.22, copy the loop "
+            "variable (`tc := tc`) before `t.Run`.")
+        verify_note = (
+            " Run the focused package with `go test -race`, confirm the same case "
+            "count and failures, and compare several before/after timings on the "
+            "same runner.")
+        fix = (
+            "Keep cases that share process-global state sequential. For the proven "
+            "isolated cases, pass the config explicitly instead of `t.Setenv` only "
+            "where the code under test takes that value from the config; a case "
+            "whose code still reads the environment keeps `t.Setenv` and stays "
+            "sequential. Then call `t.Parallel()` at the start of each independent "
+            "subtest." + loop_note + verify_note
+            if setenv else
+            "Keep cases that share process-global state sequential, and call "
+            "`t.Parallel()` at the start of each proven independent subtest."
+            + loop_note + verify_note
+        )
+        measured = _measured_evidence(
+            ["Test", "Measured wall", "Source", "Representative run"], table,
+            headline,
+            "Source isolation is a safety gate, not proof of a saving; benchmark before and after.",
+        )
+        idx += 1
+        finding = _new_finding(
+            "OPT88", "MEDIUM", "Independent Go Tests Run Serially",
+            workflow, job, evidence, fix,
+            "opt88--test-concurrency-is-a-guess-not-a-measurement", idx,
+            wc_p50=0.0, rm=None, size_note=size_note,
+            realization="none", measured_evidence=measured,
+        )
+        finding["sizing_basis"] = "measured"
+        finding["go_parallel_candidate"] = candidate
+        out.append(finding)
+    return out
+
+
+# --- OPT106, uninstrumented path -------------------------------------------
+# Issue #397's default detection: a heavy step on a drilled long pole whose
+# RESOLVED command runs TypeScript through a runtime loader. Without a profile
+# the loader's share of the step is unknown, so the finding is unsized on both
+# axes and its fix leads with measuring. The step's p50 is stated only as an
+# upper bound, never credited. Routing reuses OPT83's floors (at least
+# `_OPT83_MIN_STEP_S` seconds and `_OPT83_MIN_SHARE` of the pole's job p50) and
+# OPT84's YAML step join and package-script resolver; anything the read cannot
+# pin down (an expression, a directory change, an unreadable script) stays
+# quiet, never a guessed loader.
+_OPT106_LOADER_BINARIES = frozenset({"tsx", "ts-node", "ts-node-esm"})
+_OPT106_LOADER_MODULES = frozenset({
+    "tsx", "tsx/esm", "tsx/cjs", "ts-node", "ts-node/esm", "ts-node/register",
+    "ts-node/register/transpile-only", "ts-node/esm/transpile-only"})
+_OPT106_NODE_LOADER_FLAGS = frozenset({
+    "--loader", "--experimental-loader", "--import", "-r", "--require"})
+_OPT106_ENV_WRAPPERS = frozenset({"cross-env", "env"})
+# node options that take their value as the next token; the option loop skips
+# that value instead of mistaking it for the script name.
+_OPT106_NODE_VALUE_FLAGS = frozenset({
+    "--loader", "--experimental-loader", "--import", "-r", "--require",
+    "--conditions", "-C", "--input-type", "--env-file", "--title",
+    "--redirect-warnings", "--stack-trace-limit", "--max-old-space-size"})
+_OPT106_SHELL_SEPARATORS = frozenset({";", "&&", "||", "|", "&", "\n"})
+_OPT106_RUNNER_PREFIXES: tuple[tuple[str, ...], ...] = (
+    ("npm", "exec", "--"), ("npm", "exec"), ("pnpm", "exec"), ("pnpm", "dlx"),
+    ("yarn", "exec"), ("yarn", "dlx"), ("bun", "x"), ("npx",), ("bunx",))
+_OPT106_ASSIGN_RE = _re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_OPT106_MAX_EXPANSIONS = 20
+
+
+def _opt106_node_options_loader(value: Any) -> "str | None":
+    """The loader flag a NODE_OPTIONS value carries (`--import tsx`), else None."""
+    import shlex
+    try:
+        toks = shlex.split(str(value or ""))
+    except ValueError:
+        return None
+    for i, tok in enumerate(toks):
+        flag, eq, val = tok.partition("=")
+        if flag not in _OPT106_NODE_LOADER_FLAGS:
+            continue
+        mod = val if eq else (toks[i + 1] if i + 1 < len(toks) else "")
+        if mod in _OPT106_LOADER_MODULES:
+            return f"{flag} {mod}"
+    return None
+
+
+def _opt106_loader_in_tokens(tokens: list[str], env_loader: "str | None",
+                             via_js: bool) -> "str | None":
+    """The runtime TypeScript loader a command's tokens start, else None.
+
+    Leading `VAR=value` assignments and `cross-env` / `env` wrappers are read
+    (a NODE_OPTIONS among them counts like a step/job/workflow one), runner
+    prefixes (`npx`, `pnpm exec`, ...) are stripped, then: a `tsx` / `ts-node`
+    / `ts-node-esm` binary; `node` with `--loader`, `--import`, `-r` or
+    `--require` naming tsx or ts-node; or NODE_OPTIONS carrying such a flag on
+    a `node` process or a JS tool reached through a runner or package script
+    (`via_js`). An `echo`, a comment or any other binary is not a loader."""
+    t = list(tokens)
+    inline_env: "str | None" = None
+    inline_supplied = False
+    while t:
+        if t[0].rsplit("/", 1)[-1] in _OPT106_ENV_WRAPPERS:
+            t = t[1:]
+            continue
+        if _OPT106_ASSIGN_RE.match(t[0]):
+            name, _eq, val = t[0].partition("=")
+            if name == "NODE_OPTIONS":
+                # An inline NODE_OPTIONS replaces the inherited one, even when
+                # it is empty or names no loader.
+                inline_supplied = True
+                inline_env = _opt106_node_options_loader(val)
+            t = t[1:]
+            continue
+        break
+    for prefix in _OPT106_RUNNER_PREFIXES:
+        if tuple(t[:len(prefix)]) == prefix:
+            t = t[len(prefix):]
+            while t and t[0].startswith("-") and t[0] != "--":
+                t = t[1:]
+            if t[:1] == ["--"]:
+                t = t[1:]
+            via_js = True
+            break
+    if not t:
+        return None
+    binary = t[0].rsplit("/", 1)[-1]
+    if binary in _OPT106_LOADER_BINARIES:
+        return binary
+    env = inline_env if inline_supplied else env_loader
+    if binary == "node":
+        i = 1
+        while i < len(t):
+            tok = t[i]
+            if tok == "--" or not tok.startswith("-"):
+                break  # the script name (or end of options)
+            flag, eq, val = tok.partition("=")
+            takes_value = flag in _OPT106_NODE_VALUE_FLAGS and not eq
+            if flag in _OPT106_NODE_LOADER_FLAGS:
+                mod = val if eq else (t[i + 1] if i + 1 < len(t) else "")
+                if mod in _OPT106_LOADER_MODULES:
+                    return f"node {flag} {mod}"
+            i += 2 if takes_value else 1
+        return f"NODE_OPTIONS={env}" if env else None
+    if env and via_js and binary not in ("echo", "printf", "#", "true", ":"):
+        return f"NODE_OPTIONS={env}"
+    return None
+
+
+def _opt106_raw_segment_overrides(cmd: str) -> "dict[tuple[str, ...], tuple[str | None, bool]]":
+    """Inline `NODE_OPTIONS=...` assignments in a raw command, keyed by the
+    segment's tokens with the leading assignments and `env` / `cross-env`
+    wrappers removed (the form the run-leaf resolver hands back). The value is
+    `(loader or None, True)`: an inline NODE_OPTIONS replaces the inherited
+    one even when it names no loader. Unparseable text yields no overrides."""
+    import shlex
+    out: dict[tuple[str, ...], tuple["str | None", bool]] = {}
+    for line in str(cmd or "").splitlines():
+        try:
+            lex = shlex.shlex(line, posix=True, punctuation_chars=";&|")
+            lex.whitespace_split = True
+            lex.commenters = "#"
+            toks = list(lex)
+        except ValueError:
+            continue
+        seg: list[str] = []
+        for tok in toks + [";"]:
+            if tok in _OPT106_SHELL_SEPARATORS or set(tok) <= set(";&|"):
+                rest = list(seg)
+                supplied, loader = False, None
+                while rest:
+                    if rest[0].rsplit("/", 1)[-1] in _OPT106_ENV_WRAPPERS:
+                        rest = rest[1:]
+                        continue
+                    if _OPT106_ASSIGN_RE.match(rest[0]):
+                        name, _eq, val = rest[0].partition("=")
+                        if name == "NODE_OPTIONS":
+                            supplied, loader = True, _opt106_node_options_loader(val)
+                        rest = rest[1:]
+                        continue
+                    break
+                if supplied and rest:
+                    out[tuple(rest)] = (loader, True)
+                seg = []
+            else:
+                seg.append(tok)
+    return out
+
+
+def _opt106_inline_override(toks: list[str]) -> "tuple[str | None, bool] | None":
+    """`(loader or None, True)` when the tokens start with an inline
+    `NODE_OPTIONS=` assignment (through `env` / `cross-env`), else None."""
+    rest = list(toks)
+    found: "tuple[str | None, bool] | None" = None
+    while rest:
+        if rest[0].rsplit("/", 1)[-1] in _OPT106_ENV_WRAPPERS:
+            rest = rest[1:]
+            continue
+        if _OPT106_ASSIGN_RE.match(rest[0]):
+            name, _eq, val = rest[0].partition("=")
+            if name == "NODE_OPTIONS":
+                found = (_opt106_node_options_loader(val), True)
+            rest = rest[1:]
+            continue
+        break
+    return found
+
+
+def _opt106_override_for_chain(
+        raw: "dict[tuple[str, ...], tuple[str | None, bool]]", entry: str,
+) -> "tuple[str | None, bool] | None":
+    """The inline NODE_OPTIONS override of the raw segment that started a
+    package-script chain: same package manager, same script name
+    (`pnpm gen` and `pnpm run gen` both start `pnpm run gen`). None when no
+    raw segment matches, or when more than one does with different values."""
+    parts = entry.split()
+    if len(parts) < 2:
+        return None
+    found = {v for k, v in raw.items()
+             if k and k[0] == parts[0] and k[-1] == parts[-1]}
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def _opt106_resolve_loader(run: str, wd: str,
+                           scripts_by_dir: dict[str, dict[str, str]],
+                           scripts_unreadable: "frozenset[str]",
+                           walk_complete: bool, env_loader: "str | None",
+                           ) -> "tuple[str, str] | None":
+    """`(loader, command)` for the first runtime TypeScript loader the step's
+    resolved command starts, following package scripts (`pnpm test` ->
+    `tsx --test ...`) the way OPT84 does. None when no resolved command starts
+    one, including when part of the command cannot be followed."""
+    import shlex
+    # (cmd, cwd, chain, via_js, depth, inherited NODE_OPTIONS loader or None,
+    #  whether an inherited inline NODE_OPTIONS replaced the step env)
+    queue: list[tuple[str, str, list[str], bool, int, "str | None", bool]] = [
+        (run, wd, [], False, 0, None, False)]
+    budget = _OPT106_MAX_EXPANSIONS
+    while queue:
+        cmd, cwd, chain, via, depth, inh_env, inh_supplied = queue.pop(0)
+        raw = _opt106_raw_segment_overrides(cmd)
+        base_env = inh_env if inh_supplied else env_loader
+        res = _resolve_run_leaves(cmd, cwd, scripts_by_dir, scripts_unreadable,
+                                  chain=list(chain), walk_complete=walk_complete)
+        segments: list[tuple[list[str], list[str]]] = []
+        for u in res.unresolved:
+            if u.get("kind") != "delegated":
+                continue
+            try:
+                toks = shlex.split(str(u.get("segment") or ""), comments=True)
+            except ValueError:
+                continue
+            segments.append((toks, list(u.get("chain") or [])))
+        for lf in res.leaves:
+            lf_toks = list(lf.get("tokens") or [])
+            segments.append((lf_toks, list(lf.get("chain") or [])))
+            op = _opt84_opaque_leaf(lf)
+            if (op is not None and op[0] == "expand" and lf.get("wd") is not None
+                    and budget > 0 and depth < _OPT82_MAX_SCRIPT_DEPTH):
+                budget -= 1
+                ov = _opt106_inline_override(lf_toks) or raw.get(tuple(lf_toks))
+                child_env, child_sup = (ov if ov is not None
+                                        else (inh_env, inh_supplied))
+                queue.append((op[1], str(lf["wd"]), list(lf.get("chain") or []),
+                              True, depth + 1, child_env, child_sup))
+        for toks, seg_chain in segments:
+            if toks[:1] == ["#"] or (toks and toks[0].startswith("#")):
+                continue
+            ov = raw.get(tuple(toks))
+            if ov is None and seg_chain:
+                # A package-script body inherits the NODE_OPTIONS set inline on
+                # the call that started it (`NODE_OPTIONS=... pnpm gen`).
+                ov = _opt106_override_for_chain(raw, str(seg_chain[0]))
+            seg_env = ov[0] if ov is not None else base_env
+            loader = _opt106_loader_in_tokens(toks, seg_env,
+                                              via or bool(seg_chain))
+            if loader is not None:
+                return loader, " ".join(toks)
+    return None
+
+
+def _detect_runtime_ts_loader_steps(
+    poles: list[dict[str, Any]], wf_docs: dict[str, Any],
+    block: "dict[str, Any] | None", start_idx: int,
+    seen: "set[tuple[str, str]] | None" = None,
+) -> list[dict[str, Any]]:
+    """OPT106 without a profile: a heavy long-pole step whose resolved command
+    runs TypeScript through a runtime loader. Unsized on both axes."""
+    out: list[dict[str, Any]] = []
+    idx = start_idx
+    seen = set() if seen is None else seen
+    tal: dict[str, Any] = block if isinstance(block, dict) else {}
+    scripts_by_dir = {str(k): v for k, v in (tal.get("package_scripts") or {}).items()
+                      if isinstance(v, dict)}
+    scripts_unreadable = frozenset(str(d) for d in
+                                   (tal.get("package_scripts_unreadable") or []))
+    walk_complete = tal.get("truncated") is False
+
+    def _finite(v: Any) -> "float | None":
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            return None
+        return x if math.isfinite(x) else None
+
+    def _defaults_wd(m: Any) -> Any:
+        d = m.get("defaults") if isinstance(m, dict) else None
+        r = d.get("run") if isinstance(d, dict) else None
+        return r.get("working-directory") if isinstance(r, dict) else None
+
+    for p in poles or []:
+        if not isinstance(p, dict):
+            continue
+        wf = str(p.get("workflow_file") or "")
+        job = str(p.get("job") or "")
+        if not wf or not job or (wf, job) in seen:
+            continue
+        job_p50 = _finite(p.get("job_p50_s")) or 0.0
+        steps = [s for s in (p.get("steps") or []) if isinstance(s, dict)]
+        if job_p50 <= 0 or not steps:
+            continue
+        floor = max(_OPT83_MIN_STEP_S, _OPT83_MIN_SHARE * job_p50)
+        cands = []
+        for s in steps:
+            d = _finite(s.get("p50_s"))
+            name = str(s.get("step") or "").strip()
+            if d is not None and name and d >= floor:
+                cands.append((name, d))
+        if not cands:
+            continue
+        doc = wf_docs.get(wf) if isinstance(wf_docs, dict) else None
+        jobs = doc.get("jobs") if isinstance(doc, dict) else None
+        hit = _opt83_match_yaml_job(jobs, job) if isinstance(jobs, dict) else None
+        if hit is None:
+            continue
+        _yaml_key, spec = hit
+        walk = job_walk(spec)
+        by_name: dict[str, list[int]] = {}
+        for i, lf in enumerate(walk.leaves):
+            n = _opt79_yaml_step_display(lf.step)
+            if n:
+                by_name.setdefault(n, []).append(i)
+        for name, p50 in sorted(cands, key=lambda c: -c[1]):
+            idxs = by_name.get(name, [])
+            if len(idxs) != 1:
+                continue
+            st = walk.leaves[idxs[0]].step
+            run = st.get("run")
+            if st.get("uses") or not isinstance(run, str):
+                continue
+            raw_wd = st.get("working-directory",
+                            _defaults_wd(spec) if _defaults_wd(spec) is not None
+                            else _defaults_wd(doc))
+            env_values = [e.get("NODE_OPTIONS") for e in
+                          (st.get("env"), spec.get("env"), doc.get("env"))
+                          if isinstance(e, dict) and "NODE_OPTIONS" in e]
+            if ("${{" in run or "${{" in str(raw_wd or "")
+                    or any("${{" in str(v) for v in env_values[:1])
+                    or _OPT83_CD_RE.search(run)):
+                continue
+            wd_raw = str(raw_wd or "").strip()
+            wd = _opt82_norm_dir(raw_wd)
+            wd = _posixpath.normpath(wd) if wd else ""
+            if wd_raw.startswith(("/", "~")) or wd == ".." or wd.startswith("../"):
+                continue
+            wd = "" if wd == "." else wd
+            env_loader = (_opt106_node_options_loader(env_values[0])
+                          if env_values else None)
+            found = _opt106_resolve_loader(run, wd, scripts_by_dir,
+                                           scripts_unreadable, walk_complete,
+                                           env_loader)
+            if found is None:
+                continue
+            loader, command = found
+            seen.add((wf, job))
+            reason = (f"loader share not measured; the step's measured p50 of "
+                      f"{p50:.1f}s is an upper bound")
+            evidence = (
+                f"Long-pole job `{job}` spends a measured p50 of {p50:.1f}s "
+                f"({100.0 * p50 / job_p50:.0f}% of its {job_p50:.1f}s p50) in step "
+                f"`{name}`, whose resolved command `{command}` runs TypeScript "
+                f"through a runtime loader (`{loader}`). How much of the step the "
+                "loader takes has not been measured.")
+            measured = _measured_evidence(
+                ["Job", "Step", "Step p50", "Job p50", "Loader"],
+                [[f"`{job}`", f"`{name}`", f"{p50:.1f}s", f"{job_p50:.1f}s",
+                  f"`{loader}`"]],
+                (f"The step's {p50:.1f}s p50 bounds what removing runtime "
+                 "transpilation can save; the loader's share is unmeasured."),
+                "Profile one run before crediting any saving.",
+            )
+            idx += 1
+            finding = _new_finding(
+                "OPT106", "HIGH", "Runtime TypeScript Transpilation on the Long Pole",
+                wf, job, evidence,
+                "Measure first: profile one run of this step (`node --cpu-prof`, or "
+                "one instrumented run) to learn the loader's self time. Then "
+                "precompile the exact TypeScript surfaces once (or preload a cached "
+                "transform) and add a guard that fails if any exercised path falls "
+                "back to the runtime loader.",
+                "opt106--runtime-typescript-transpilation-on-the-long-pole", idx,
+                wc_p50=None, rm=None,
+                size_note=(f"wall-clock saving: unsized ({reason}); "
+                           f"runner-minute saving: unsized ({reason})"),
+                realization="none", measured_evidence=measured,
+            )
+            finding["sizing_basis"] = "unmeasured_loader_share"
+            finding["runtime_loader"] = loader
+            finding["runtime_loader_command"] = command
+            finding["runtime_loader_step"] = name
+            finding["runtime_loader_step_p50_s"] = round(p50, 1)
+            finding["runtime_loader_job_p50_s"] = round(job_p50, 1)
+            out.append(finding)
+            break
+    return out
+
+
+def _detect_go_cache_trim(
+    pole_logs: list[dict[str, Any]], volume_by_workflow: dict[str, int | None],
+    start_idx: int,
+) -> list[dict[str, Any]]:
+    """Turn a same-key fresh-versus-old Go cache slowdown into OPT112."""
+    out: list[dict[str, Any]] = []
+    idx = start_idx
+    for entry in pole_logs:
+        fact = entry.get("go_cache_trim")
+        if not isinstance(fact, dict):
+            continue
+        seconds = fact.get("slowdown_s")
+        fresh = fact.get("fresh_runs")
+        old = fact.get("old_runs")
+        job_seconds = entry.get("duration_s")
+        if (not isinstance(seconds, (int, float)) or isinstance(seconds, bool)
+                or seconds < _OPT112_MIN_SLOWDOWN_S
+                or not isinstance(job_seconds, (int, float))
+                or job_seconds <= 0 or seconds > job_seconds
+                or not isinstance(fresh, list) or not isinstance(old, list)
+                or len(fresh) < _OPT112_MIN_RUNS_PER_WINDOW
+                or len(old) < _OPT112_MIN_RUNS_PER_WINDOW):
+            continue
+        workflow = str(entry.get("workflow_file") or "")
+        job = str(entry.get("job") or "")
+        runs = volume_by_workflow.get(workflow)
+        sample = (f"{len(old)} old-archive vs {len(fresh)} fresh-archive sampled "
+                  "runs of the same cache key")
+        runner_min = (round(float(seconds) * runs / 60.0, 1)
+                      if isinstance(runs, int) and not isinstance(runs, bool)
+                      and runs > 0 else None)
+        if runner_min is not None:
+            runner_effect = (
+                f"runner-minute saving: at most {runner_min:.1f}/month (median "
+                f"slowdown from {sample} x {runs} workflow runs in 30 days; runs "
+                "that restore an archive younger than five days save nothing)")
+        elif isinstance(runs, int) and not isinstance(runs, bool) and runs <= 0:
+            runner_effect = ("runner-minute saving: unsized (the 30-day volume "
+                             "window holds no runs of this workflow)")
+        else:
+            runner_effect = ("runner-minute saving: unsized (30-day run volume for "
+                             "this workflow is unavailable)")
+        key = str(fact.get("cache_key") or "")
+        fresh_median = float(fact.get("fresh_median_s") or 0.0)
+        old_median = float(fact.get("old_median_s") or 0.0)
+        evidence = (
+            f"`{job}` restores the same exact Go build-cache archive (`{key}`) in "
+            f"every compared run. Runs that restored it within five days of its "
+            f"creation took a median {fresh_median:.0f}s; runs that restored it "
+            f"after Go's five-day trim limit took a median {old_median:.0f}s, "
+            f"{float(seconds):.0f}s slower ({sample})."
+        )
+        rows = [[f"`{job}`", label, f"{float(run.get('age_days') or 0.0):.1f} days",
+                 f"{float(run.get('duration_s') or 0.0):.1f}s",
+                 f"[job log]({run['url']})" if run.get("url") else "sampled job"]
+                for label, group in (("fresh", fresh), ("old", old))
+                for run in group if isinstance(run, dict)]
+        measured = _measured_evidence(
+            ["Job", "Archive", "Archive age at start", "Job wall", "Run"], rows,
+            (f"Same cache key, median job wall {fresh_median:.1f}s while the archive "
+             f"was younger than five days and {old_median:.1f}s after; the "
+             f"{float(seconds):.1f}s difference is the measured trim loss."),
+            "The difference compares sampled runs, not a before/after of the fix; "
+            "confirm with the same job after adding the retention step.",
+        )
+        idx += 1
+        finding = _new_finding(
+            "OPT112", "HIGH", "Restored Go Build Cache Trimmed Before Reuse",
+            workflow, job, evidence,
+            "Touch every restored `GOCACHE` file immediately after setup and before "
+            "the first Go command. Do not add a warm-up build: it can trim the other "
+            "flag population instead. Preserve the cache key and test flags, then "
+            "compare the same job before and after.",
+            "opt112--restored-go-build-cache-trimmed-before-reuse", idx,
+            wc_p50=float(seconds), rm=runner_min,
+            size_note=(f"measured median slowdown {float(seconds):.1f}s per old-archive "
+                       f"run; {runner_effect}"),
+            realization="tail", measured_evidence=measured,
+        )
+        finding["sizing_basis"] = "measured"
+        finding["go_cache_key"] = key
+        finding["go_cache_archive_created_at"] = str(fact.get("archive_created_at") or "")
+        finding["go_cache_slowdown_s"] = float(seconds)
+        finding["go_cache_fresh_runs"] = len(fresh)
+        finding["go_cache_old_runs"] = len(old)
+        if isinstance(runs, int) and not isinstance(runs, bool):
             finding["workflow_runs_30d"] = runs
         out.append(finding)
     return out
@@ -30075,12 +36098,91 @@ def _opt13_source_output_guard(root: "Path | None") -> dict[str, Any]:
 # Orchestration
 # =============================================================================
 
+def _stamp_runner_min_states(doc: dict[str, Any]) -> None:
+    """Close the runner-minute state of every finding leaving `collect()`.
+
+    An OPT21 finding (remove a `needs:` edge) has no runner-minute effect
+    whatever was sampled. A finding with no `runner_min_saving` at all and no
+    reason was never sized: an early exit (no `--repo`, gh refused, the
+    collection aborted) returned before the sizing pass. Its saving is unsized,
+    not absent, so stamp a literally true reason; otherwise its group heading
+    would read "no bill saving" (`tests/test_unsized_reason_guard.py`)."""
+    sources = doc.get("data_sources") if isinstance(doc.get("data_sources"), dict) else {}
+    reason = ("no CI runs were sampled, so nothing measured its runner-minutes"
+              if not sources.get("tiers_run")
+              else "the run collection stopped before this finding was sized")
+    for f in doc.get("findings") or []:
+        if not isinstance(f, dict) or f.get("runner_min_no_effect_reason"):
+            continue
+        if (f.get("pattern") == "OPT21"
+                and not isinstance(f.get("runner_min_saving"), (int, float))):
+            f["runner_min_no_effect_reason"] = _OPT21_NO_RUNNER_MIN_EFFECT
+            continue
+        if "runner_min_saving" in f or f.get("runner_min_unsized_reason"):
+            continue
+        cfg = _SIZING.get(str(f.get("pattern") or "")) or {}
+        if cfg.get("model") == "runner-min-only" and not cfg.get("hit_rate"):
+            # Sized to zero whatever the sample: the model credits no hit rate.
+            f["runner_min_no_effect_reason"] = (
+                "the sizing model credits this fix no runner-minute saving")
+        else:
+            f["runner_min_unsized_reason"] = reason
+
+
+def _closes_runner_min_states(fn):
+    """Run `_stamp_runner_min_states` on whatever document `collect()` returns,
+    from every one of its exits (early returns included)."""
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        doc = fn(*args, **kwargs)
+        if isinstance(doc, dict):
+            _stamp_runner_min_states(doc)
+        return doc
+    return wrapper
+
+
+# The real gh client class, captured before any test can monkeypatch `GhClient`:
+# only a live, non-replaying instance of it may reach for `sling` (issue #562).
+_LIVE_GH_CLIENT_CLASS = GhClient
+
+
+def _stamp_timing_sources(findings_doc: dict[str, Any], client: Any, repo: str,
+                          wf_by_path: dict[str, Any], *,
+                          runner: Callable[[list[str]], Any] | None = None,
+                          which: Callable[[str], Any] | None = None) -> None:
+    """Stamp where each run-timing family came from (`timing_sources`) and, when
+    `sling` supplied any, its numbers (`sling_timings`). sling is used only when
+    installed, signed in and able to read `repo`; an offline replay, a recording,
+    or a test double never reaches it. Families sling cannot supply stay on gh
+    and are labelled so. See `sling_source`."""
+    live = (isinstance(client, _LIVE_GH_CLIENT_CLASS)
+            and not getattr(client, "_fixtures_dir", None)
+            and not getattr(client, "_record_dir", None))
+    run = runner or sling_source.run_sling
+    decision = sling_source.select_timing_source(
+        repo, runner=run, which=which or shutil.which, live=live)
+    # The critical path is asked for the workflows that hold the long poles.
+    pole_wfs: list[str] = []
+    cp = findings_doc.get("pr_critical_path")
+    for pole in (cp.get("poles") or []) if isinstance(cp, dict) else []:
+        wf = wf_by_path.get(str((pole or {}).get("workflow_file") or ""))
+        name = wf.get("name") if isinstance(wf, dict) else None
+        if isinstance(name, str) and name and name not in pole_wfs:
+            pole_wfs.append(name)
+    findings_doc.update(sling_source.build_timing_sources(
+        repo, decision, runner=run, workflows=pole_wfs))
+
+
+@_closes_runner_min_states
 def collect(findings_doc: dict[str, Any], repo: str | None,
             max_runs: int, with_logs: bool = False,
             created_before: str | None = None,
             data_dir: "Path | None" = None,
             shallow_runs: int = _SHALLOW_RUNS,
-            root: "Path | None" = None) -> dict[str, Any]:
+            root: "Path | None" = None, *,
+            rest_request_budget: int | None = None,
+            pr_job_list_read_cap: int = _PR_SAMPLE_JOB_LIST_READ_CAP,
+            min_sample_days: int | None = None) -> dict[str, Any]:
     # Preserve an upstream per-commit handoff before this pass rebuilds
     # `pr_critical_path`. The queue/work consumer accepts either location, and
     # must not make nested callers move the stamp to a temporary top-level key.
@@ -30117,6 +36219,18 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         }
         return findings_doc
     client = GhClient()
+    if rest_request_budget is not None:
+        client.rest_request_budget = rest_request_budget
+        shallow_runs = min(shallow_runs, max_runs)
+
+    def usage_fields() -> dict[str, Any]:
+        # A live pass always reports what it spent, budgeted or not; an offline
+        # replay spends nothing, so its recorded output stays unchanged.
+        usage = getattr(client, "api_usage", None)
+        if not callable(usage) or (
+                rest_request_budget is None and getattr(client, "_fixtures_dir", None)):
+            return {}
+        return {"api_usage": usage()}
     gh_ok = client.available()
     if not gh_ok:
         # `available()` fails for two OPPOSITE reasons that must not be conflated. If gh
@@ -30137,7 +36251,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             _probe = getattr(client, "probe_failure", None)
             findings_doc["data_sources"] = {
                 "tiers_run": [], "gh_available": True,
-                "gh_query_count": client.queries, "gh_error_count": client.errors,
+                "gh_query_count": client.queries, **usage_fields(), "gh_error_count": client.errors,
                 "partial_reason": (
                     "gh is installed and a token is configured, but the GitHub API "
                     "REFUSED the collection before any run could be sampled "
@@ -30190,7 +36304,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                        "rather than auditing the repo as though it had no workflows", repo)
         findings_doc["data_sources"] = {
             "tiers_run": [], "gh_available": True,
-            "gh_query_count": client.queries,
+            "gh_query_count": client.queries, **usage_fields(),
             "gh_error_count": client.errors,
             "partial_reason": (
                 "the workflow-list fetch failed (gh API error), so NO workflow could be "
@@ -30200,6 +36314,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             "partial_kind": _PARTIAL_COLLECTION_FAILED,
             "run_list_fetch_failures": [], "job_fetch_failures": [],
         }
+        _stamp_budget_exhaustion(findings_doc["data_sources"], client)
         return findings_doc
     wf_by_path = {w.get("path"): w for w in wfs if w.get("path")}
     workflow_paths = set(wf_by_path)
@@ -30229,6 +36344,12 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # its current side. A later candidate page can cross that boundary and must
     # stop there instead of introducing retired workflow timings.
     config_era_boundary_by_wf: dict[str, str] = {}
+    # Workflows whose kept spine runs all used the current workflow file, so the
+    # scanned `needs:` graph describes them (#542 start-delay attribution).
+    current_graph_wfs: set[str] = set()
+    # Every resolved content-era map, kept even when it proves no split (all
+    # runs current), so a detector reading today's YAML keeps that proof.
+    content_era_by_wf: dict[str, dict[str, str]] = {}
     config_era_boundary_checked: set[str] = set()
     # Per-workflow event buckets (`jobs_by_event`), retained so a cache pole's push
     # (default-branch) runs can be probed for their hit rate — `jobs_per_run_by_wf`
@@ -30315,7 +36436,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             repo, client.queries, client.errors)
         findings_doc["data_sources"] = {
             "tiers_run": [], "gh_available": True,
-            "gh_query_count": client.queries,
+            "gh_query_count": client.queries, **usage_fields(),
             "gh_error_count": client.errors,
             "run_list_fetch_failures": run_list_fetch_failures,
             "job_fetch_failures": job_fetch_failures,
@@ -30323,6 +36444,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 client.errors, _sample_gaps(), gave_up=True),
             "partial_kind": _PARTIAL_COLLECTION_FAILED,
         }
+        _stamp_budget_exhaustion(findings_doc["data_sources"], client)
         _stamp_auth_interruption(findings_doc["data_sources"], client)
         return findings_doc
     # Fetch failures in job samples that feed `runner_minute_spine` rows. Keep this
@@ -30544,8 +36666,14 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             if _era_boundary and _timestamp_straddles(runs, _era_boundary):
                 _content_era, _era_basis = _resolve_content_eras(
                     client, repo, wf_path, runs, _era_last_sha, _era_prev_sha)
+                if isinstance(_content_era, dict):
+                    content_era_by_wf[wf_path] = dict(_content_era)
             runs_for_spine, _era_fact = _partition_config_era(
                 runs, _era_boundary, _era_prev, _content_era)
+            if not _era_boundary or all(
+                    _run_config_era(r, _era_boundary, _content_era) == "post"
+                    for r in runs_for_spine):
+                current_graph_wfs.add(wf_path)
             if _era_fact is not None:
                 _era_fact["workflow_file"] = wf_path
                 if _content_era is not None:
@@ -31100,6 +37228,10 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         required_checks.rulesets_read if required_checks is not None else False)
     findings_doc["required_checks_advice_complete"] = (
         required_checks.advice_complete if required_checks is not None else False)
+    # OPT46's cancelled-run aggregate flavor needs this read: promote only the
+    # candidates whose check is provably not required (see the helper).
+    findings.extend(_promote_opt46_aggregates(
+        findings_doc.pop("opt46_aggregate_candidates", None), required_checks))
 
     import pr_lifecycle
     findings_doc["pr_lifecycle"] = pr_lifecycle.collect(
@@ -31122,6 +37254,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # makespan >= chain_s is NOT an invariant, and PR-N2's divergence
     # disclosure must expect negative divergence. Caps apply at stamp time.
     sha_check_intervals: dict[str, dict[str, tuple[str, str]]] = {}
+    # Beside each stashed job interval: the `run_attempt` it came from, so the long-pole
+    # ranking can tell a later re-run from a job that ran with the PR's other checks.
+    sha_check_attempts: dict[str, dict[str, int]] = {}
 
     # #58: dedupe the presence candidates to PR identity BEFORE sampling, so a
     # merge-queue (`merge_group`) run reinforces its PR's population row instead of
@@ -31133,19 +37268,39 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # the pre-#58 per-sha behaviour.
     _rep_ts, _rep_members = _group_dev_shas_by_pr(sha_meta)
 
+    def _elapsed_goal_met(first: str, last: str) -> bool:
+        if min_sample_days is None:
+            return True
+        elapsed = _duration_s(first, last)
+        return elapsed is not None and elapsed / 86400 >= min_sample_days
+
     def _spread_target(rep_ts: dict[str, str]) -> int:
-        """Keep walking past the count floor until five UTC dates are represented."""
+        """Return the smallest recent prefix meeting the count, date and elapsed goals."""
+        timestamps = sorted(rep_ts.values(), reverse=True)
         days: set[str] = set()
-        for index, sha in enumerate(
-                sorted(rep_ts, key=lambda key: rep_ts[key], reverse=True), 1):
-            days.add(str(rep_ts[sha])[:10])
-            if index >= _REPR_PR_TARGET and len(days) >= _PR_SAMPLE_MIN_DISTINCT_DAYS:
+        for index, timestamp in enumerate(timestamps, 1):
+            days.add(timestamp[:10])
+            if (index >= _REPR_PR_TARGET and len(days) >= _PR_SAMPLE_MIN_DISTINCT_DAYS
+                    and _elapsed_goal_met(timestamp, timestamps[0])):
                 return index
-        return _REPR_PR_TARGET
+        # An explicit elapsed request keeps the widest available prefix if the
+        # normal caps or the available history prevent reaching the target.
+        return _REPR_PR_TARGET if min_sample_days is None else len(timestamps)
 
     check_runs_complete_by_sha: dict[str, bool] = {}
     _member_check_runs: dict[str, list[dict[str, Any]]] = {}
     _member_check_runs_complete: dict[str, bool] = {}
+
+    def _prime_commit_checks(representatives: Iterable[str]) -> None:
+        if not getattr(client, "use_bulk_graphql", False):
+            return
+        from github_bulk_reads import check_runs as bulk_check_runs
+
+        members = [member for sha in representatives
+                   for member in _rep_members.get(sha, [sha]) if member not in _member_check_runs]
+        measured = bulk_check_runs(client, repo, members)
+        _member_check_runs.update(measured)
+        _member_check_runs_complete.update(dict.fromkeys(measured, True))
 
     def _checks_for_member(member_sha: str) -> list[dict[str, Any]] | None:
         if member_sha in _member_check_runs:
@@ -31275,7 +37430,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             if job_memo.contains(_fetch_run_jobs, repo, run_id):
                 allowed.append(run)
                 continue
-            if _candidate_job_list_reads >= _PR_SAMPLE_JOB_LIST_READ_CAP:
+            if _candidate_job_list_reads >= pr_job_list_read_cap:
                 _candidate_job_list_cap_hit = True
                 continue
             _candidate_job_list_reads += 1
@@ -31328,7 +37483,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             sha: ts for sha, ts in _rep_ts.items() if sha in eligible_reps
         }
 
-    def _candidate_sample_ready() -> bool:
+    def _candidate_sample_ready(*, final: bool = False) -> bool:
         """Whether the observed run/job population already satisfies the sample.
 
         Count only completed identities first. When a readable required suite is
@@ -31345,9 +37500,13 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         if (len(eligible_ts) < _REPR_PR_TARGET
                 or len(raw_days) < _PR_SAMPLE_MIN_DISTINCT_DAYS):
             return False
+        elapsed_goal_met = _elapsed_goal_met(
+            min(eligible_ts.values()), max(eligible_ts.values()))
+        if not elapsed_goal_met and _candidate_active and not final:
+            return False
         if not req_names:
             _candidate_scoped_ts = eligible_ts
-            return True
+            return elapsed_goal_met
 
         ordered_reps = sorted(
             eligible_ts, key=lambda sha: eligible_ts[sha], reverse=True)
@@ -31437,7 +37596,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             scoped_days = {str(ts or "")[:10]
                            for ts in _candidate_scoped_ts.values()}
             if (len(_candidate_scoped_ts) >= _REPR_PR_TARGET
-                    and len(scoped_days) >= _PR_SAMPLE_MIN_DISTINCT_DAYS):
+                    and len(scoped_days) >= _PR_SAMPLE_MIN_DISTINCT_DAYS
+                    and _elapsed_goal_met(min(_candidate_scoped_ts.values()),
+                                          max(_candidate_scoped_ts.values()))):
                 return True
             if _candidate_job_list_cap_hit:
                 return False
@@ -31510,7 +37671,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # identity has completed. The memo makes jobs already used by the workflow drill
     # free here; deeper candidate pages pay one jobs read per selected run.
     _candidate_rows, _rows_by_sha, _eligible_ts = _candidate_snapshot()
-    _candidate_sample_ready()
+    _candidate_sample_ready(final=True)
     _raw_eligible_days = {str(ts or "")[:10] for ts in _eligible_ts.values()}
     _job_population_read = (
         len(_eligible_ts) >= _REPR_PR_TARGET
@@ -31518,7 +37679,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         and (not req_names or _candidate_scope_evaluated))
     if _candidate_scope_evaluated and _candidate_observable_required:
         _eligible_ts = _candidate_scoped_ts
-    _selection_target = _spread_target(_eligible_ts)
+    _selection_target = (
+        _spread_target(_eligible_ts) if _job_population_read else _REPR_PR_TARGET)
     _eligible_days = {str(ts or "")[:10] for ts in _eligible_ts.values()}
     if _job_population_read:
         repr_shas = sorted(
@@ -31550,6 +37712,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         }
         _rep_ts = _eligible_ts
     else:
+        _prime_commit_checks(sorted(_eligible_ts, key=_eligible_ts.__getitem__, reverse=True))
         repr_shas, per_sha_checks, check_durs, sample_diag = _select_repr_shas(
             _eligible_ts, _checks_for, req_names, _selection_target,
             repo_published=_repo_published_required(
@@ -31592,6 +37755,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     for _rep in repr_shas:
         _m: dict[str, float] = {}
         _iv: dict[str, tuple[str, str]] = {}
+        _att: dict[str, int] = {}
         for _job in _jobs_by_rep.get(_rep, []):
             _name = str(_job.get("name") or "")
             _duration = _job_duration_s(_job)
@@ -31603,6 +37767,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             _completed = str(_job.get("completed_at") or "")
             if _started and _completed:
                 _iv[_name] = (_started, _completed)
+                _attempt = _job.get("run_attempt")
+                _att[_name] = (_attempt if isinstance(_attempt, int)
+                               and not isinstance(_attempt, bool) else 1)
         if ((not _m or _rep in _sample_failed_reps)
                 and _job_population_read):
             _partial_reps += 1
@@ -31612,6 +37779,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         _job_maps.append(_m)
         if _job_population_read:
             sha_check_intervals[_rep] = _iv
+            sha_check_attempts[_rep] = _att
             check_runs_complete_by_sha[_rep] = bool(_m) and _rep not in _sample_failed_reps
     if _job_population_read and _job_maps and any(_job_maps):
         per_sha_checks = _job_maps
@@ -31639,10 +37807,12 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         "partial_count": _partial_reps,
     })
 
+    sample_diag["min_elapsed_days"] = min_sample_days
     if (_candidate_job_list_cap_hit):
         sample_diag["stop_reason"] = "job_list_cap"
     elif (len(repr_shas) >= _REPR_PR_TARGET
             and len(_sample_dates) >= _PR_SAMPLE_MIN_DISTINCT_DAYS
+            and _elapsed_goal_met(sample_diag["span_first"], sample_diag["span_last"])
             and not sample_diag.get("required_suite_unsatisfiable")):
         sample_diag["stop_reason"] = "target_met"
     elif (sample_diag.get("fetch_failures") or _candidate_page_failed
@@ -31673,7 +37843,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             _candidate_page_failures + len(all_status_failed)),
         "candidate_era_door": _candidate_era_door,
         "job_list_reads": _candidate_job_list_reads,
-        "job_list_read_cap": _PR_SAMPLE_JOB_LIST_READ_CAP,
+        "job_list_read_cap": pr_job_list_read_cap,
         "job_list_cap_hit": _candidate_job_list_cap_hit,
     })
     # Config-era thin-flip (issue #74, direction (a): the timing spine flips WITH the rule). Now that
@@ -31837,6 +38007,84 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     _wf_docs = _fetch_workflow_docs(
         client, repo, set(crit_by_wf) | set(jobs_per_run_by_wf), root=root,
         source_counts=workflow_yaml_source)
+    _graph = findings_doc.get("workflow_job_graph") or {}
+    _OUTPUT_MATRIX_CURRENT_HEADS.clear()
+    _output_matrix_blobs: dict[str, str | None] = {}
+    _output_matrix_checked: set[tuple[str, str]] = set()
+
+    def _prove_output_matrix_heads(wf: str, runs: list[list[dict[str, Any]]]) -> None:
+        """Record which sampled heads ran the very workflow file parsed here: one
+        contents read per unique head, only for a workflow with an output-named
+        matrix job. A head that cannot be compared stays unproven."""
+        wf_doc = _wf_docs.get(wf, {})
+        specs = wf_doc.get("jobs") if isinstance(wf_doc, dict) else None
+        if not isinstance(specs, dict) or not any(
+                isinstance(spec, dict) and _output_named_matrix_job(spec)
+                for spec in specs.values()):
+            return
+        if wf not in _output_matrix_blobs:
+            current = None
+            local = _read_local_workflow(root, wf)
+            try:
+                import yaml as _yaml
+                same = local is not None and _yaml.safe_load(local) == wf_doc
+            except Exception:  # noqa: BLE001 — an unreadable copy proves nothing
+                same = False
+            if same and root is not None:
+                try:
+                    current = _git_blob_sha((root.resolve() / wf).read_bytes())
+                except (OSError, ValueError):
+                    current = None
+            elif not same:
+                listing = client.json(f"repos/{repo}/contents/{wf}", allow_missing=True)
+                if isinstance(listing, dict) and listing.get("sha"):
+                    current = str(listing["sha"])
+            _output_matrix_blobs[wf] = current
+        current = _output_matrix_blobs[wf]
+        if current is None:
+            return
+        for run_jobs in runs:
+            for head in {_job_head_sha(job) for job in run_jobs} - {""}:
+                if (wf, head) in _output_matrix_checked:
+                    continue
+                _output_matrix_checked.add((wf, head))
+                if _workflow_blob_at(client, repo, wf, head) == current:
+                    _OUTPUT_MATRIX_CURRENT_HEADS.setdefault(wf, set()).add(head)
+
+    for _wf_path, _wf_runs in jobs_per_run_by_wf.items():
+        _prove_output_matrix_heads(_wf_path, _wf_runs)
+
+    def _record_output_matrix_nodes(wf: str) -> None:
+        wf_doc = _wf_docs.get(wf, {})
+        specs = wf_doc.get("jobs")
+        nodes = _graph.get(wf) or {}
+        if not isinstance(specs, dict):
+            return
+        dynamic = {key for key, spec in specs.items()
+                   if key in nodes and isinstance(spec, dict)
+                   and spec.get("name") == nodes[key].get("name")
+                   and _output_named_matrix_job(spec)}
+        if not dynamic:
+            return
+        for key in dynamic:
+            nodes[key]["output_named_matrix"] = True
+        # Population-level consumers may use a name only when every sampled
+        # occurrence of that exact name resolved to the same node.
+        observed: dict[str, set[str | None]] = defaultdict(set)
+        for run_jobs in jobs_per_run_by_wf.get(wf, []):
+            matches = _output_matrix_matches(
+                wf_doc, run_jobs, _OUTPUT_MATRIX_CURRENT_HEADS.get(wf))
+            for job in run_jobs:
+                name = str(job.get("name") or "")
+                match = matches.get(id(job))
+                observed[name].add(match[0] if match else None)
+        crit_by_wf[wf]["output_matrix_job_nodes"] = {
+            name: next(iter(keys)) for name, keys in observed.items()
+            if name and len(keys) == 1 and None not in keys
+        }
+
+    for _wf_path in crit_by_wf:
+        _record_output_matrix_nodes(_wf_path)
     logger.info("workflow YAML: %d read from the checkout, %d fetched from the gh "
                 "contents API (default-branch HEAD)",
                 workflow_yaml_source.get("checkout", 0),
@@ -31846,6 +38094,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # Credited levers held back because their steps run side by side (OPT24,
     # the structural OPT70/72/75 route): `_PARALLEL_STEPS_WITHHELD_DOC_KEY`.
     _overlap_withheld: list[dict[str, Any]] = []
+    # OPT24 candidates whose existing Go matrix split could not be verified.
+    _opt24_withheld: list[dict[str, Any]] = []
     # The job keys each workflow DECLARES, stamped straight off the parsed YAML
     # here — once, before any detector runs, and independent of all of them.
     # OPT77's whole-workflow gate rests entirely on "these are every job the
@@ -32025,10 +38275,12 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     sample_diag["complete"] = (
         len(_era_repr_shas) >= _REPR_PR_TARGET
         and int(sample_diag.get("distinct_days") or 0) >= _PR_SAMPLE_MIN_DISTINCT_DAYS
+        and _elapsed_goal_met(sample_diag["span_first"], sample_diag["span_last"])
+        and not _candidate_job_list_cap_hit
         and not sample_diag.get("required_suite_unsatisfiable"))
     if (_era_dropped_pr_count and not sample_diag["complete"]
             and sample_diag.get("stop_reason") not in {
-                "fetch_failures", "required_checks_unobservable",
+                "job_list_cap", "fetch_failures", "required_checks_unobservable",
                 "required_suite_empty"}):
         sample_diag["stop_reason"] = "era_door"
         sample_diag["candidate_era_door"] = True
@@ -32043,72 +38295,11 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         _confirmed_gate_checks = frozenset(
             name for name in pr_check_p50
             if _pole_is_required_reachable(name, req_names, _job_graph, crit_by_wf))
-    # Duration alone does not make a job bookkeeping. It must also have
-    # actually finished last on a sampled PR (the distortion this filter is
-    # meant to remove), and a confirmed required/needs-reachable chain remains
-    # real developer wait even when its stages are fast.
-    _bookkeeping_last_finishers: set[str] = set()
-    _bookkeeping_last_freq: dict[str, int] = defaultdict(int)
-    for _intervals in _era_sha_intervals.values():
-        _completed_by_wf: dict[str, dict[str, datetime]] = defaultdict(dict)
-        for _name, (_start, _end) in _intervals.items():
-            _ended = _parse_dt(_end)
-            if _name not in pr_check_p50 or _ended is None:
-                continue
-            _wf_key = _era_check_wf_of(_name) or f"<unmapped:{_name}>"
-            _completed_by_wf[_wf_key][_name] = _ended
-        for _completed in _completed_by_wf.values():
-            _latest = max(_completed.values())
-            for _name, _ended in _completed.items():
-                if _ended == _latest:
-                    _bookkeeping_last_finishers.add(_name)
-                    _bookkeeping_last_freq[_name] += 1
-    _bookkeeping_checks = {
-        name for name, span in pr_check_p50.items()
-        if float(_span_caps.get(name, span)) < _GATE_BOOKKEEPING_CUTOFF_S
-        and name in _bookkeeping_last_finishers
-        and (_confirmed_gate_checks is None or name not in _confirmed_gate_checks)
-    }
-    _protected_short_gates: set[str] = set()
-    if _confirmed_gate_checks is None and _bookkeeping_checks:
-        _remaining = set(pr_check_p50) - _bookkeeping_checks
-        _remaining_has_substantive = any(
-            float(_span_caps.get(name, pr_check_p50[name]))
-            >= _GATE_BOOKKEEPING_CUTOFF_S
-            for name in _remaining)
-        if (not _remaining_has_substantive
-                and not any(_bookkeeping_last_freq.get(name, 0) > 0
-                            for name in _remaining)):
-            # With no readable required set, duration alone must not erase the
-            # only observed gate and crown a faster check that finished last on
-            # zero sampled PRs. Preserve the most frequent last finisher; ties
-            # remain ties rather than depending on insertion order.
-            _best = max(_bookkeeping_last_freq.get(name, 0)
-                        for name in _bookkeeping_checks)
-            _protected_short_gates = {
-                name for name in _bookkeeping_checks
-                if _bookkeeping_last_freq.get(name, 0) == _best}
-            _bookkeeping_checks.difference_update(_protected_short_gates)
-    _short_required_aggregators: set[str] = set()
-    if spine_required_scoped and req_names and _job_graph:
-        for _name, _span in pr_check_p50.items():
-            if (_name not in req_names
-                    or _name not in _bookkeeping_last_finishers
-                    or float(_span_caps.get(_name, _span)) >= _GATE_BOOKKEEPING_CUTOFF_S):
-                continue
-            _node = _check_to_job_node(_name, _job_graph, crit_by_wf)
-            if _node is None:
-                _node = _check_to_job_node_scanned(_name, _job_graph)
-            if _node is None:
-                continue
-            _wf, _jid = _node
-            _meta = (_job_graph.get(_wf) or {}).get(_jid) or {}
-            if _meta.get("needs"):
-                # A tiny required aggregation job is not the work a developer
-                # waits to optimize; its `needs:` dependencies are. Exclude it
-                # from poles without calling it bookkeeping, because it remains
-                # part of the confirmed gate chain.
-                _short_required_aggregators.add(_name)
+    _bookkeeping_checks, _protected_short_gates, _short_required_aggregators = (
+        _short_pole_exclusion_sets(
+            pr_check_p50, _span_caps, _era_sha_intervals, _era_check_wf_of,
+            _confirmed_gate_checks, spine_required_scoped, req_names, _job_graph,
+            crit_by_wf))
     _short_pole_exclusions = _bookkeeping_checks | _short_required_aggregators
     pr_check_p50 = {
         name: span for name, span in pr_check_p50.items()
@@ -32118,13 +38309,16 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         {name: span for name, span in row.items() if name not in _short_pole_exclusions}
         for row in _era_per_sha_checks
     ]
-    _rank_span_caps = {
-        name: span for name, span in _span_caps.items()
-        if name not in _protected_short_gates
-    }
+    # The long-pole basis: per sampled PR, each spine check's measured job time and start
+    # offset from the intervals already in hand, so the pole is the check that FINISHES last
+    # (P95-clipped, late re-runs out), not the longest p50-capped span. Stamped below verbatim.
+    _pole_basis = _pole_basis_rows(
+        _gate_per_sha_checks, set(pr_check_p50),
+        [_era_sha_intervals.get(sha) or {} for sha in _era_repr_shas],
+        [sha_check_attempts.get(sha) or {} for sha in _era_repr_shas])
     pr_checks_tuple, check_present, present_n_pr, check_pole_freq = _rank_spine_present_first(
-        pr_check_p50, _gate_per_sha_checks, req_names, _rank_span_caps,
-        _confirmed_gate_checks)
+        pr_check_p50, _gate_per_sha_checks, req_names, _confirmed_gate_checks,
+        pole_basis=_pole_basis)
     # Headline-crown recovery. The crowned `critical_path_check` (pr_checks_tuple[0]) is what the
     # report HEADLINES as the merge gate. When it maps to a workflow that run-list triage skipped
     # (jobs never fetched), the headline pole has no sampled job to drill and dead-ends ("no
@@ -32177,6 +38371,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 # Refresh landed: real job timing replaces the triaged stub, the crown's spine
                 # flips to `workflow_jobs`, and it drops out of `triaged_fast_workflows`.
                 jobs_per_run_by_wf[_crown_wf] = _cr_crit_runs
+                _prove_output_matrix_heads(_crown_wf, _cr_crit_runs)
+                _record_output_matrix_nodes(_crown_wf)
                 events_jobs_by_wf[_crown_wf] = _cr_jbe
                 # Deliberately NOT stashed into `deepen_stash`: the deepen pass already ran above,
                 # so a stash here could never deepen the crown but WOULD inflate the
@@ -32378,6 +38574,12 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             if (not _rid or _sha not in _commit_sha_set
                     or (_wf, _rid) in _commit_jobs_by_run):
                 continue
+            # In elapsed-window mode, the sample already spent or declined
+            # these reads. The wall-clock spine may reuse them, but cannot
+            # expand the job-list budget by reading them again.
+            if min_sample_days is not None and not job_memo.contains(
+                    _fetch_run_jobs, repo, _run.get("id")):
+                continue
             _candidate_run_wf[_rid] = _wf
             _candidate_commit_runs.append(_run)
     if _candidate_commit_runs:
@@ -32423,6 +38625,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             if not _run_jobs:
                 _missing.add(_wf)
                 continue
+            _prove_output_matrix_heads(_wf, [_run_jobs])
+            _run_matrix_matches = _output_matrix_matches(
+                _wf_docs.get(_wf, {}), _run_jobs, _OUTPUT_MATRIX_CURRENT_HEADS.get(_wf))
             _completed_here = False
             for _job in _run_jobs:
                 _started_dt = _parse_dt(str(_job.get("started_at") or ""))
@@ -32461,13 +38666,21 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                         f"{_wf}/{str(_job.get('name') or '')}/{step['name']}"
                         for step in _steps],
                 })
+                _node = _commit_job_node(_wf, str(_job.get("name") or ""))
+                _dynamic_match = _run_matrix_matches.get(id(_job))
+                if (_dynamic_match is not None
+                        and (_jg.get(_wf) or {}).get(_dynamic_match[0], {}).get(
+                            "output_named_matrix")):
+                    _node = _dynamic_match[0]
+                elif (_jg.get(_wf) or {}).get(_node, {}).get("output_named_matrix"):
+                    _node = None  # a population match cannot prove this run's edge
                 _job_rows.append({
                     "name": str(_job.get("name") or ""),
                     "workflow_file": _wf,
                     "duration_s": round(_duration, 3),
                     "started_ts": _started_dt.timestamp(),
                     "completed_ts": _completed_dt.timestamp(),
-                    "node": _commit_job_node(_wf, str(_job.get("name") or "")),
+                    "node": _node,
                     "run_id": str(_job.get("_run_id") or ""),
                     "run_attempt": _job.get("_run_attempt"),
                     "runner": _job_runner_label(_job),
@@ -32877,7 +39090,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 ]
                 _push_decomp = _decompose_job_steps(_push_instances)
                 _push_leaf = bp._parse_log(
-                    _push_log or "", findings_doc.get("test_runner_isolation"))
+                    _push_log or "", findings_doc.get("test_runner_isolation"),
+                    dominant_category=str((_push_decomp or {}).get(
+                        "dominant_category") or ""))
                 _leaf_fix_key = str((_push_leaf or {}).get("fix_key") or "")
                 # The numbered catalog routes that can also have a static/data-driven
                 # finding on this job. Other recognised leaves still carry their full
@@ -33062,9 +39277,18 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             _opt107_jobs_by_run[(_push_run_wf.get(_rid, ""), _rid)] = list(_jobs)
         _push_lane["opt107_job_fetch_count"] = len(_opt107_rows)
         _push_lane["opt107_job_fetch_failures"] = int(_opt107_failures)
+    _output_nodes_by_sha = {
+        fact["sha"]: {
+            (row["workflow_file"], row["name"]): row["node"]
+            for row in fact["job_projections"]
+            if (_jg.get(row["workflow_file"]) or {}).get(row["node"], {}).get(
+                "output_named_matrix")
+        }
+        for fact in _commit_facts
+    }
     _chain_facts = _stamp_chain_facts(
         _era_repr_shas, _era_per_sha_checks, _chain_spine, _span_caps, _jg,
-        crit_by_wf, _era_sha_intervals)
+        crit_by_wf, _era_sha_intervals, output_nodes_by_sha=_output_nodes_by_sha)
     _chain_summary_val = _chain_summary(_chain_facts)
     _opt21_workflows = {
         str(f.get("workflow_file") or "") for f in findings
@@ -33310,6 +39534,14 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             for share, checks in pr_check_populations
         ],
         "population_check_runs_complete": pr_check_population_complete,
+        # The long-pole basis (`_pole_basis_rows`): one row per sampled PR with each spine
+        # check's measured job time, start offset and re-run attempt. `checks[].pole_n`, the
+        # headline and the rendered "finishes last on N/M PRs" all re-derive from it
+        # (`_pole_basis_winners`: real finish order, P95 clip, late re-runs out).
+        "pole_basis": {
+            "rule": _POLE_BASIS_RULE,
+            "per_pr": _pole_basis,
+        },
         # Checks excluded from the critical path as non-PR-gating (push/schedule-only
         # workflows whose check-run rode along on a sampled SHA) - recorded so the
         # exclusion is visible, never a silent drop.
@@ -33383,6 +39615,20 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 # the anchor when the TIMING mapper resolved it (checked inside).
                 mapping_pinned=_pinned)
             if timing_source != "workflow_jobs":
+                # Keep the PR headline, population and saving basis unchanged.
+                # Non-PR steps live on a separate, descriptive drill.
+                if (timing_source == "pr_check_runs"
+                        and (crit_by_wf.get(wf_path) or {}).get("event_scope") == "all-events"
+                        and not findings_doc.get("workflows_tree_dirty")):
+                    sampled = _map_check_to_job(check_name, crit_by_wf)
+                    if sampled is not None and sampled[0] == wf_path and sampled[1] == check_name:
+                        drill = _non_pr_step_drill(
+                            _wf_docs.get(wf_path, {}), sampled[1],
+                            [job for run in jobs_per_run_by_wf.get(wf_path, [])
+                             for job in run if job.get("name") == sampled[1]])
+                        if drill is not None:
+                            entry["non_pr_step_drill"] = drill
+                            return entry
                 entry["job_timing_unavailable"] = (
                     "PR check-run timing was measured, but no sampled workflow job "
                     "for this check ran on a developer-facing event; step drill is "
@@ -33398,6 +39644,17 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             decomp = _decompose_job_steps(
                 job_inst, bimodal=job_bimodal_all.get(check_name))
             _stamp_pole_decomposition(entry, decomp)
+            graph = (findings_doc.get("workflow_job_graph") or {}).get(wf_path) or {}
+            # Runs from an older workflow file ran under a different `needs:` graph;
+            # withhold rather than explain their waits with today's edges (#542).
+            if (graph and not findings_doc.get("workflows_tree_dirty")
+                    and _start_delay_graph_current(
+                        wf_path, current_graph_wfs, config_era_facts)):
+                delay = _pole_start_delay(
+                    job_name, jobs_per_run_by_wf.get(wf_path, []), graph,
+                    _wf_docs.get(wf_path, {}), _OUTPUT_MATRIX_CURRENT_HEADS.get(wf_path))
+                if delay is not None:
+                    entry["start_delay"] = delay
             if _measured_decomposition(decomp) is not None:
                 # Record the runner label the headline was measured on, so the drill's
                 # cross-run sample can be scoped to the same population.
@@ -33543,6 +39800,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 for p in fb_poles]
             cp["critical_path_check"] = fb_poles[0]["check"]
             cp["critical_path_s"] = fb_poles[0]["p50_s"]
+            # These synthesized rows carry no per-PR pole counts, so the spine's long-pole basis
+            # no longer describes them: drop it rather than leave counts nothing re-derives.
+            cp.pop("pole_basis", None)
             drill_poles = fb_poles[:_DRILL_DISTINCT_MATRICES]
             logger.info(
                 "critical path: no file-backed required gate — falling back to the "
@@ -33682,8 +39942,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             continue
         _provisional = _detect_opt24_long_test_no_sharding(
             _wf_path, _jobs_per_run, 0, vol_by_wf.get(_wf_path),
-            sharded_bases=_sharded_bases(_wf_docs.get(_wf_path, {})),
-            wf_doc=_wf_docs.get(_wf_path, {}))
+            sharded_bases=_sharded_bases(_wf_docs.get(_wf_path, {}), root),
+            wf_doc=_wf_docs.get(_wf_path, {}), repo_root=root)
         _opt24_probe_jobs.extend(
             _opt24_representative_log_jobs(_jobs_per_run, _provisional))
     # A critical matrix leg may already be sharded and therefore never be an
@@ -33796,10 +40056,11 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
 
         new = _detect_opt24_long_test_no_sharding(
             wf_path, jobs_per_run, next_id, monthly,
-            sharded_bases=_sharded_bases(_wf_docs.get(wf_path, {})),
+            sharded_bases=_sharded_bases(_wf_docs.get(wf_path, {}), root),
             wf_doc=_wf_docs.get(wf_path, {}),
             overlap_withheld=_overlap_withheld,
-            logs_by_job_id=opt24_logs)
+            logs_by_job_id=opt24_logs, repo_root=root,
+            opt24_withheld=_opt24_withheld)
         next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
         findings.extend(new)
 
@@ -33959,6 +40220,23 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         for _f in new:
             if isinstance(_f.get("type_aware_lint"), dict):
                 _f["type_aware_lint"]["merge_group_workflows"] = list(_mq)
+        next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
+        findings.extend(new)
+
+        # OPT105 joins supported local-hook configurations to PR workflow commands
+        # through the shared package-script resolver, then admits only steps whose
+        # jobs-API timings clear the named duration/share floors. It makes no gh call.
+        try:
+            new = _detect_opt105_hook_duplication(
+                root, wf_path, jobs_per_run, crit, _wf_docs.get(wf_path, {}),
+                findings_doc.get("type_aware_lint"), opt65_monthly, next_id,
+                is_pr=is_pr)
+        except Exception as e:  # noqa: BLE001 — never take the data pass down
+            logger.warning("OPT105 detector failed on %s: %s: %s",
+                           wf_path, type(e).__name__, e)
+            _skip_detectors(wf_path, ["OPT105"],
+                            f"the local-hook duplication check failed ({type(e).__name__})")
+            new = []
         next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
         findings.extend(new)
 
@@ -34254,9 +40532,11 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                                                          memo=job_memo)
                     jobs_fetch_failures += wf_failures
                     _accumulate_jobs(kept, schedule_jobs, {})
+                    opt36_changed_paths = _opt36_compare_paths(
+                        client, repo, schedule_runs, wf_doc)
                     new = _detect_opt36_schedule_burn(
                         wf_path, schedule_runs, schedule_jobs, wf_doc, schedule_monthly,
-                        next_id)
+                        next_id, changed_paths_by_pair=opt36_changed_paths)
                     next_id = max(next_id, max((int(f["id"][1:]) for f in new),
                                                default=next_id))
                     _supersede_static_opt36(findings, new)
@@ -34355,7 +40635,43 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         new = _detect_runtime_ts_transpilation(pole_logs, vol_by_wf, next_id)
         next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
         findings.extend(new)
+        new = _detect_opt19_go_waits(pole_logs, vol_by_wf, next_id, root)
+        next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
+        findings.extend(new)
+        new = _detect_go_test_parallelism(pole_logs, root, next_id)
+        next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
+        findings.extend(new)
+        new = _detect_go_cache_trim(pole_logs, vol_by_wf, next_id)
+        next_id = max(next_id, max((int(f["id"][1:]) for f in new), default=next_id))
+        findings.extend(new)
         findings_doc["findings"] = findings
+    memoized_jobs = job_memo.wrap(_fetch_run_jobs)
+
+    def _cached_run_jobs(run_id: int) -> list[dict[str, Any]] | None:
+        if job_memo.contains(_fetch_run_jobs, repo, run_id):
+            return memoized_jobs(client, repo, run_id)
+        return None
+
+    def _sample_detector_jobs(runs: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+        nonlocal jobs_fetch_failures
+        kept, failures = _gather_run_jobs(client, repo, runs, memo=job_memo)
+        jobs_fetch_failures += failures
+        return [jobs for _, jobs in kept]
+
+    append_collected_findings(findings, CollectedRuns(
+        root=root, workflows=_wf_docs, runs=sampled_runs_by_wf,
+        jobs=jobs_per_run_by_wf, volumes=vol_by_wf,
+        poles=tuple(drill_poles or poles), pole_logs=tuple(pole_logs), log_dir=data_dir,
+        package_state=findings_doc.get("type_aware_lint") or {},
+        graph=findings_doc.get("workflow_job_graph") or {},
+        job_log=(lambda job: _fetch_job_log(client, repo, job)) if with_logs else None,
+        withhold=_skip_detectors,
+        tree_dirty=bool(findings_doc.get("workflows_tree_dirty")),
+        config_eras={wf: (config_era_boundary_by_wf.get(wf), content_era_by_wf.get(wf))
+                     for wf in config_era_boundary_checked},
+        all_status_runs=all_status_runs_by_wf, cached_jobs=_cached_run_jobs,
+        sample_jobs=_sample_detector_jobs,
+    ))
     _opt96_check_default_branch(findings_doc, default_branch)
     _ground_opt96(findings, drill_poles or poles, _wf_docs,
                   fetch_gaps={str(g.get("workflow_file")) for g in _sample_gaps()})
@@ -34370,6 +40686,9 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         vol_by_wf, job_memo, findings_doc.get("workflow_job_graph"))
 
     _changed_files: dict[int, list[str] | None] = {}
+    _measure_opt39_language_jobs(
+        client, repo, findings, sampled_runs_by_wf, jobs_per_run_by_wf,
+        vol_by_wf, findings_doc.get("workflow_job_graph"))
     _measure_opt32_path_filters(
         client, repo, findings, sampled_runs_by_wf, _wf_docs,
         changed_files=_changed_files)
@@ -34408,6 +40727,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # workflow_activity (runs_30d / last_run / dormant) from the sampling
     # above so the report can show "N runs in 30d · most recent YYYY-MM-DD"
     # per finding-group.
+    _stamp_predecessor_levers(drill_poles, findings, _wf_docs)
+    _drop_start_delay_replays(drill_poles, poles, candidates)
     for f in findings:
         wf_path = f.get("workflow_file", "")
         crit = crit_by_wf.get(wf_path, {})
@@ -34574,6 +40895,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # groups or background steps keeps a byte-identical findings document.
     if _overlap_withheld:
         findings_doc[_PARALLEL_STEPS_WITHHELD_DOC_KEY] = _overlap_withheld
+    if _opt24_withheld:
+        findings_doc[_OPT24_WITHHELD_DOC_KEY] = _opt24_withheld
     # Record the analysis depth so the report can distinguish a check that was
     # structurally analyzed and found genuinely inherent from one ranked below
     # this depth that was never examined (don't claim "inherent cost" for it).
@@ -34614,7 +40937,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 [_o83_pole], _wf_docs, crit_by_wf, _o83_next,
                 withheld=findings_doc.setdefault("opt83_withheld_by_gate", {}),
                 withheld_candidates=findings_doc.setdefault(_OPT83_WITHHELD_DOC_KEY, []),
-                seen=_o83_seen)
+                seen=_o83_seen, root=root)
         except Exception as e:  # noqa: BLE001 — never take the data pass down
             _o83_p = _o83_pole if isinstance(_o83_pole, dict) else {}
             _o83_wf = str(_o83_p.get("workflow_file") or "")
@@ -34648,6 +40971,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     _o84_opt82 = [f for f in findings if str(f.get("pattern")) == "OPT82"]
     findings_doc.setdefault("opt84_withheld_by_gate", {})
     findings_doc.setdefault(_OPT84_WITHHELD_DOC_KEY, [])
+    step_verdicts: list[dict[str, Any]] = []
+    findings_doc[_OPT84_STEP_VERDICTS_DOC_KEY] = step_verdicts
     _o84_seen: set[tuple[str, str]] = set()
     for _o84_pole in list((findings_doc.get("pr_critical_path") or {}).get("poles") or []):
         try:
@@ -34656,7 +40981,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
                 _o84_next,
                 withheld=findings_doc.setdefault("opt84_withheld_by_gate", {}),
                 withheld_candidates=findings_doc.setdefault(_OPT84_WITHHELD_DOC_KEY, []),
-                seen=_o84_seen)
+                seen=_o84_seen, root=root, step_verdicts=step_verdicts,
+                monthly_volume=vol_by_wf)
         except Exception as e:  # noqa: BLE001 — never take the data pass down
             _o84_p = _o84_pole if isinstance(_o84_pole, dict) else {}
             _o84_wf = str(_o84_p.get("workflow_file") or "")
@@ -34673,6 +40999,36 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             if act is not None:
                 f["workflow_activity"] = act
         _o84_next = max(_o84_next, max((int(f["id"][1:]) for f in new), default=_o84_next))
+        findings.extend(new)
+
+    # OPT106 uninstrumented path: a heavy long-pole step whose resolved command
+    # runs TypeScript through a runtime loader. A job the profile path already
+    # reported (sized from its loader profile) is skipped. Unsized; no gh call.
+    _o106_seen = {(str(f.get("workflow_file") or ""),
+                   str((f.get("affected_jobs") or [""])[0]))
+                  for f in findings if str(f.get("pattern")) == "OPT106"}
+    _o106_next = max((int(f["id"][1:]) for f in findings
+                      if f.get("id", "").startswith("f") and f["id"][1:].isdigit()),
+                     default=0)
+    for _o106_pole in list((findings_doc.get("pr_critical_path") or {}).get("poles") or []):
+        try:
+            new = _detect_runtime_ts_loader_steps(
+                [_o106_pole], _wf_docs, findings_doc.get("type_aware_lint"),
+                _o106_next, seen=_o106_seen)
+        except Exception as e:  # noqa: BLE001 — never take the data pass down
+            _o106_p = _o106_pole if isinstance(_o106_pole, dict) else {}
+            _o106_wf = str(_o106_p.get("workflow_file") or "")
+            logger.warning("OPT106 loader-step detector failed on %s: %s: %s",
+                           _o106_wf, type(e).__name__, e)
+            _skip_detectors(_o106_wf, ["OPT106"],
+                            f"the runtime-loader step check failed ({type(e).__name__})")
+            new = []
+        for f in new:
+            act = activity_by_wf.get(str(f.get("workflow_file") or ""))
+            if act is not None:
+                f["workflow_activity"] = act
+        _o106_next = max(_o106_next, max((int(f["id"][1:]) for f in new),
+                                         default=_o106_next))
         findings.extend(new)
 
     # OPT81 A2: the runner-size advisory, the lever of LAST RESORT on a
@@ -34884,7 +41240,7 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         # each affected workflow (verify_report enforces it).
         "detectors_skipped": sorted(detectors_skipped.values(),
                                     key=lambda e: str(e.get("workflow"))),
-        "gh_query_count": client.queries,
+        "gh_query_count": client.queries, **usage_fields(),
         "gh_error_count": client.errors,
         # Sampling window pin: when set, the run sample is the latest N
         # successful runs created ≤ this timestamp, so the finding set is
@@ -35143,6 +41499,16 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
     # agree, which is exactly why the clobber went unnoticed. Any future upgrade to
     # a `data_sources` key that a later line re-stamps has this failure mode; keep
     # the derivation in ONE helper so the two writes cannot drift.
+    findings_doc["data_sources"].update(usage_fields())
+    if rest_request_budget is not None:
+        # The disclosure facts for a budgeted sample. run.py adds its estimate.
+        findings_doc["data_sources"]["request_budget"] = {
+            "rest_request_budget": rest_request_budget,
+            "max_runs": max_runs,
+            "pr_job_list_read_cap": pr_job_list_read_cap,
+            # A fitted plan always lowers the PR read cap with the run sample.
+            "reduced": pr_job_list_read_cap < _PR_SAMPLE_JOB_LIST_READ_CAP,
+        }
     findings_doc["data_sources"]["gh_query_count"] = client.queries
     findings_doc["data_sources"]["gh_error_count"] = client.errors
     findings_doc["data_sources"]["run_list_fetch_failures"] = run_list_fetch_failures
@@ -35154,7 +41520,13 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
         client.errors, _sample_gaps(), gave_up=getattr(client, "gave_up", False))
     findings_doc["data_sources"]["partial_kind"] = _partial_kind(
         client.errors, _sample_gaps(), gave_up=getattr(client, "gave_up", False))
+    _stamp_budget_exhaustion(findings_doc["data_sources"], client)
     _stamp_auth_interruption(findings_doc["data_sources"], client)
+    # The OPT84 bound uses measured workflow volume even if its workflow had
+    # no billable cost-spine row. Keep that source available to the verifier.
+    final_volume_workflows.update(
+        str(f.get("workflow_file") or "") for f in findings_doc.get("findings") or []
+        if f.get("pattern") == "OPT84")
     findings_doc["per_workflow_monthly_volume"] = {
         wf: vol_by_wf[wf] for wf in sorted(final_volume_workflows) if wf in vol_by_wf
     }
@@ -35203,6 +41575,8 @@ def collect(findings_doc: dict[str, Any], repo: str | None,
             sum(s["prior_attempt_job_minutes"] for s in _gate_stats), 1),
         "sampled_prs": int(findings_doc["pr_critical_path"].get("sampled_pr_count") or 0),
     }
+    _stamp_timing_sources(findings_doc, client, repo, wf_by_path)
+    findings_doc["runner_minute_effect_schema"] = 1
     return findings_doc
 
 
@@ -35227,10 +41601,15 @@ def main(argv: list[str] | None = None) -> int:
     # too thin — it mis-identified ci.yml's dominant runner and inverted the
     # better-auth long-pole ranking.
     p.add_argument("--max-runs", type=int, default=20)
+    p.add_argument("--min-sample-days", type=int,
+                   help="Aim for at least this many elapsed days between sampled "
+                        "PR commits, within the existing sampling limits.")
     # Adaptive 2-pass: shallow-sample every workflow at --shallow-runs, then deepen
     # the top pole candidates to --max-runs. Set `--shallow-runs` >= `--max-runs` to
     # force a single full-depth pass (the pre-adaptive behavior).
     p.add_argument("--shallow-runs", type=int, default=_SHALLOW_RUNS)
+    p.add_argument("--rest-request-budget", type=int, default=None)
+    p.add_argument("--pr-job-list-read-cap", type=int, default=_PR_SAMPLE_JOB_LIST_READ_CAP)
     # Pin the run-sampling window so a regen reproduces the same finding set
     # instead of drifting as new runs land. Pass the prior audit's scan time
     # (ISO-8601, e.g. 2026-05-31T18:28:55Z) to re-sample the exact same runs.
@@ -35257,6 +41636,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalog", type=Path, default=None,
                    help="(orchestrator flag, ignored here; scan.py uses it).")
     args = p.parse_args(argv)
+    if args.rest_request_budget is not None and args.rest_request_budget < 1:
+        p.error("--rest-request-budget must be positive")
+    if not 1 <= args.pr_job_list_read_cap <= _PR_SAMPLE_JOB_LIST_READ_CAP:
+        p.error("--pr-job-list-read-cap must be between one and the normal sample cap")
+    if (args.pr_job_list_read_cap < _PR_SAMPLE_JOB_LIST_READ_CAP
+            and args.rest_request_budget is None):
+        p.error("--pr-job-list-read-cap below the normal cap needs --rest-request-budget")
+    if args.min_sample_days is not None and args.min_sample_days < 1:
+        p.error("--min-sample-days must be a positive integer")
 
     try:
         findings_doc = json.loads(args.input_path.read_text(encoding="utf-8"))
@@ -35270,7 +41658,9 @@ def main(argv: list[str] | None = None) -> int:
                            created_before=args.created_before,
                            data_dir=args.data_dir,
                            shallow_runs=args.shallow_runs,
-                           root=args.root)
+                           root=args.root, rest_request_budget=args.rest_request_budget,
+                           pr_job_list_read_cap=args.pr_job_list_read_cap,
+                           min_sample_days=args.min_sample_days)
     _capture_bill_gap_workflows(findings_doc)
     timings = findings_doc.setdefault("timings", {})
     timings["gh_timing_s"] = round(time.time() - t0, 2)
@@ -35287,4 +41677,6 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     from log_level import configure_logging  # STARSLING_LOG_LEVEL opt-in
     configure_logging()
+    # Registered detectors reuse the finding helpers in this running module.
+    sys.modules.setdefault("collect_runs", sys.modules[__name__])
     sys.exit(main())

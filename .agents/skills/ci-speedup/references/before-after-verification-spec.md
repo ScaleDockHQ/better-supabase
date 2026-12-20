@@ -1,5 +1,22 @@
 # Before/After speedup verification — methodology (v1)
 
+## Contents
+
+- [Problem](#problem)
+- [Goal](#goal)
+- [Where it fits — a new phase 7 (post-fix verification)](#where-it-fits--a-new-phase-7-post-fix-verification)
+- [Measurement design](#measurement-design)
+- [Comparability and disclosure contract](#comparability-and-disclosure-contract)
+- [Disclaimers — mandatory, auto-included](#disclaimers--mandatory-auto-included)
+- [Triggering the runs (Decision 3)](#triggering-the-runs-decision-3)
+- [Trigger and resume contract (2026-09-08 amendment)](#trigger-and-resume-contract-2026-09-08-amendment)
+- [Fetching + computing "after"](#fetching--computing-after)
+- [Output (rendered in the close, plain-English)](#output-rendered-in-the-close-plain-english)
+- [Cost, automation, and configuration (Decisions 4 & 5)](#cost-automation-and-configuration-decisions-4--5)
+- [Edge cases](#edge-cases)
+- [Decisions (locked)](#decisions-locked)
+- [Implementation map](#implementation-map)
+
 **Status:** implemented. The six design decisions are **locked** (see
 "Decisions" below); this is the methodology contract for ci-speedup's built-in
 post-fix verification phase.
@@ -113,6 +130,29 @@ If the fix targeted a specific step, the report must show that same step's
 before/after beside the push-cohort wall clock (the report already has the step
 timeline). This line is mandatory so unrelated checkout or setup noise cannot
 hide or imitate the changed step's result.
+
+### Optional account-level weekly context
+
+Teams that already have an account export may pass it to `run.py` with
+`--account-weekly-series PATH`. The skill does not extrapolate one repository's
+sample into an account total. Each supplied week must carry:
+
+- week start, runner-hours and jobs completed;
+- merged pull-request count, from which the report derives runner-hours per
+  merged pull request; and
+- a plain statement of the workload change for that week. A total without this
+  context is rejected rather than presented as a speedup.
+
+The optional `paired_runs` input carries explicit before and after
+runner-minute observations. A before/after result requires at least **five paired
+runs per side**, with equal counts, and a `workload_change` statement covering
+both sides, and compares the two medians. The report attributes the result to
+the supplied export: it is not a ci-speedup finding and is never counted in the
+report's savings. It states the effect as `runner-minute saving`, `runner-minute added cost`, or
+`runner-minute unchanged`; it never writes a bare signed zero. Fewer than five
+observations per side remain visible as weekly context, but the paired comparison is
+withheld. This account view is descriptive runner-minute context and does not
+replace phase 7's push-wide wall-clock headline or change locked Decision 6.
 
 ## Comparability and disclosure contract
 
@@ -543,4 +583,4 @@ Decision 6.
   workflow cannot be reported as the old check's merge-wait delta), and the
   "CI failed / 1 run / high variance" degradations — all offline with
   synthesized run timings.
-- CHANGELOG entry.
+- Changelog entry (a fragment under `changelog.d/`).

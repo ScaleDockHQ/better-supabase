@@ -1128,6 +1128,131 @@ runner, so no warning was emitted.
 
 ---
 
+### OPT112 — Restored Go Build Cache Trimmed Before Reuse
+
+<!-- METADATA
+pattern: OPT112
+impact: HIGH
+class: data-driven
+detector: same-key-go-cache-age-slowdown
+risk: LOW
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,**/*.go,go.mod,go.sum"
+fix_strategy: restored-go-build-cache-trimmed-before-reuse
+title_template: "Restored Go Build Cache Trimmed Before Reuse"
+-->
+
+**TL;DR**: `actions/setup-go` and `actions/cache` restore Go build-cache
+entries with their saved modification times. `cmd/go` trims entries unused for
+five days (plus a one-hour mtime granularity), at most once a day, when a Go
+command finishes. Once the restored archive is past that limit, the job's first
+Go command deletes every entry it did not itself use, and a later command with
+different flags (for example a plain build after `-race` tests) recompiles what
+the archive held. Mark the restored files as recently used before the first Go
+command so `cmd/go` keeps both populations.
+
+**Detection heuristic** (every gate required; reads only what an ordinary job
+prints, no extra flags or markers):
+
+1. A captured long-pole job log restores a Go build cache: setup-go's standard
+   `Cache restored from key: setup-go-*` line, or an `actions/cache` step whose
+   logged `path:` input names `go-build` or `GOCACHE`. Two different Go keys in
+   one log, or a later step that touches the Go build cache (the fix already in
+   place), withhold the finding.
+2. GitHub's cache inventory returns exactly one archive for that key; its
+   `created_at` splits the job's sampled successful runs into runs that
+   restored it while it was younger than five days (fresh) and runs that
+   restored it at least five days and one hour after creation (old).
+3. At least two fresh and two old runs are confirmed from their own logs to
+   restore that same exact key without a retention step.
+4. The old runs' median job duration exceeds the fresh runs' median by at least
+   30 seconds, and every old run is slower than the fresh median.
+5. Missing or ambiguous cache metadata, too few runs in either window, or no
+   slowdown keeps the finding quiet.
+
+**Fix recipe**, safest first:
+
+1. Immediately after `setup-go` or `actions/cache`, resolve `go env GOCACHE`,
+   create it on a cache miss, and touch every restored file before any Go
+   command runs.
+2. Keep the existing cache key, flags, package set, race coverage, and failure
+   behavior. Do not substitute a warm-up build: the warm-up can trim the other
+   flag population before it is used.
+3. Pin the retention step's position in a workflow contract test, then compare
+   the same job before and after. Confirm the later build no longer recompiles
+   the broad package set and that every test still runs.
+
+**Guardrail**: touching cache entries changes only their access recency; it must
+not turn an untrusted cache into executable input, weaken the cache key, skip a
+race or non-race build, or hide a failed restore. On a cache miss, the retention
+step is a no-op. Preserve Go's own cache validation and every existing test flag.
+
+**Sizing**: the wall-clock saving is the measured median slowdown of old-archive
+runs over fresh-archive runs of the same cache key, the same job and the same
+dependency set. The runner-minute saving is stated as a ceiling: that slowdown
+times the workflow's 30-day run count, because runs that restore an archive
+younger than five days save nothing. The comparison is between sampled runs,
+not a before/after of the fix, so confirm it on the same job after adding the
+retention step.
+
+**Real-world example (OpenClaw)**, their numbers, not a forecast for another
+repository: openclaw/crabbox [#2833](https://github.com/openclaw/crabbox/pull/2833)
+reported the first in-test CLI build falling from a 135-second mean to 30
+seconds after retaining restored Go cache entries, while the race-shard test
+time fell by about 110 seconds.
+
+**Risk**: **LOW**. The change is reversible and leaves cache keys and test
+commands intact, but its ordering is load-bearing: it must run after restore
+and before the first Go command.
+
+---
+
+### OPT120 — Tests reset the database with per-case truncation or flush
+
+<!-- METADATA
+pattern: OPT120
+impact: MEDIUM
+class: data-driven
+detector: per-test-db-reset
+risk: MEDIUM
+affected_files: "**/conftest.py,**/test_*.py,**/*.test.*,**/*.spec.*,spec/*.rb"
+fix_strategy: keep-test-isolation-with-cheaper-database-resets
+title_template: "Tests reset the database with per-case truncation or flush"
+-->
+
+**Detection:** Look for a function-scoped pytest fixture, unittest teardown,
+Django transaction test case, JavaScript `beforeEach` or `afterEach` hook (in
+a test file or a configured setup file), or Rails per-case cleanup that
+truncates tables or flushes the database. Count only hooks that the drilled
+job's test command loads: its working directory, selected paths and ignored
+paths decide which suites run. A suite-scoped cleanup or fixture that rolls
+back a transaction stays quiet.
+
+**Sizing:** Source alone gives an unsized lead. Use a profile that isolates
+reset time or a complete per-test teardown table. Multiply the measured
+per-test average by this run's test count. Treat combined teardown time as
+a ceiling when it includes other cleanup. Leave savings uncredited until a
+paired CI run compares the two reset strategies.
+
+**Options, from lowest to higher risk:**
+
+1. Use a transaction or savepoint and roll it back where tests do not need
+   committed data across connections.
+2. For tests that need committed data, delete from the affected tables in
+   dependency order in one database round trip, or truncate only the tables
+   written by the case. Check foreign keys, triggers and isolation.
+3. Keep identity resets for assertions that need them or remove the
+   assertions' dependence on generated IDs. Run the same cases in random
+   order before and after and check that cleanup leaves no rows.
+
+**Evidence:** [How we made our CI 3x faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster)
+reports about 45 ms per test using per-table truncation on Postgres and
+about 2 ms for a statement that deletes from every table.
+
+**Related:** OPT116 covers database setup done once per run. OPT78 covers
+test startup and collection.
+
+---
+
 ### OPT11 — Redundant Environment Variables
 
 <!-- METADATA
@@ -1287,8 +1412,63 @@ production build may be deleted.
 
 The catalog metadata stays static because the broad "does this job need its
 build?" judgment remains manual and is still disclosed as an uncovered scanner
-pattern. Only the fully proven exception above becomes a data-driven finding
-during collection.
+pattern. Collection also recognizes two measured forms:
+
+- **Repeated build behind a dependency.** A completed job and an upstream
+  `needs:` job ran the same literal build in the same directory and workflow
+  run. Filter order does not change the target set. When the repeated build's
+  log reports all tasks cached, report it as cache-restore only. If the two
+  builds declare different environment variables (cache access mode and
+  credentials aside), the outputs may differ, so only executions whose own
+  log reports every task cached are counted, and the finding is withheld when
+  none do. At most eight executions are checked; later ones are not counted
+  and the evidence says how many were left out. A different runner, container, checkout or setup step (such as a
+  Node version), or a matrix expression in one of them, withholds it too.
+- **Cold build with a read-only remote cache.** A job began the same build
+  before a writable-cache producer finished on the same PR or branch commit.
+  The workflows have the same, readable trigger declaration, the builds
+  share their runner, setup steps, cache location and environment apart from
+  cache access mode and credentials, and the reader's own
+  build log must report cache misses. A CLI flag such as Turbo's
+  `--remote-only` alone does not distinguish read-only from read-write.
+
+Both forms read the build inputs from the current workflow file, so they
+count only runs that executed that file: the run's head commit carries the
+current workflow content, or the run started after the file's last change.
+When no sampled build qualifies, or the last change cannot be read, the check
+is withheld and disclosed.
+
+For both forms, the observed step median is a ceiling. The runner-minute
+ceiling sums every repeating leg in a run, so a four-shard matrix counts four
+builds. A repeated build bounds the wall-clock saving only when its job
+finished last in every sampled run. A cold reader claims no wall-clock
+saving, because ordering it after the writer can lengthen its workflow.
+Check whether the jobs can share an artifact before removing repeated work. Always keep tests
+that exercise bundles, CJS imports, generated declarations, or built CLIs on
+the built path. For a cold reader, measure a warm run before deciding whether
+ordering it after the writer helps. Any additional serialization can consume
+the saving.
+
+An OPT13 row without measured axes takes the shared direct sizing model with
+a 90-second per-run placeholder, and the cache-proof check reads at most eight
+job logs:
+
+```json report-defaults-contract
+{
+  "opt13-cache-proof-log-cap": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt13_repeated_builds.py:_OPT13_CACHE_PROOF_LOG_CAP": 8
+    }
+  },
+  "opt13-static-fallback": {
+    "decision": "ten-percent-sizing-rules",
+    "sources": {
+      "detectors/opt13_repeated_builds.py:_OPT13_STATIC_FALLBACK_S": 90.0
+    }
+  }
+}
+```
 
 **Fix**: Safest first, add a runtime-only build target for the lint/test job and
 keep one full build for the same package in the artifact or validation job.
@@ -1456,6 +1636,32 @@ title_template: "Within-Job Duplicate Commands"
 
 **Detection heuristic**:
 
+The static scanner also recognizes one form of repeated analysis in which
+the runs differ only in report or issue-selection flags. It covers Knip only:
+Knip's `--include`, `--reporter` and issue-type flags (`--files`, `--exports`,
+`--dependencies` and the like) select or render issues from one project
+analysis, so the scanner can tell them apart from scope-defining arguments.
+Other analysis tools run several times over one scope are not flagged by this
+static form. Each step's command is read through the shared run-leaf resolver,
+so package scripts (`pnpm knip:json`, `npm run knip`) and `\`-continued lines
+are followed. Runs in one job match, in one step or in several, when the
+working directory, the step `if:` condition and every other argument
+(`--config`, `--production`, `--workspace` and so on) are identical; a `>`
+redirect of the report counts as output. A different config, production mode,
+workspace, working directory or step condition stays quiet, and so do a run
+with `--fix`, a step that changes directory, and runs in one step that a
+conditional chain (`||`, `if`, `case`) chooses between. Evidence: the public
+[OpenClaw #185851](https://github.com/openclaw/openclaw/pull/185851) change
+took 91.3 s to 65.9 s.
+
+For this form, run Knip once with the combined issue selection, then split or
+filter its output, keeping each selection's pass/fail policy. The
+runner-minute effect is a saving (25.4 s, about 0.42 runner-minutes per run,
+in the cited change), but the finding reports `runner-minute saving: unsized`
+because the combined run still performs the analysis once and its cost is
+specific to each repository. Time the separate runs and the combined run on
+the same commit before crediting minutes.
+
 Job logs can prove the Cargo variant even when the workflow commands differ:
 if two distinct step groups print the same in-repository
 `Compiling <crate> v<version> (<path>)` line, every local crate in the later
@@ -1480,6 +1686,18 @@ upper bound. It can include nearby work in that step, so the report never credit
 more than that duration and requires re-measurement after the duplicate leaf
 command is removed.
 
+Test source can hide the same duplication from both workflow and job-log command
+matching. In one Go package, inspect distinct `Test*` functions for the same
+`exec.Command` build (`go build`, `cargo build`, or a bundler build) whose output
+is routed through that test's own `t.TempDir`. Two or more tests with the same
+build inputs are one OPT16 finding. Same inputs means the same literal tool,
+verb, flags (`-tags`, `-ldflags`), target, command `Env` and `Dir`, in files
+with the same build constraint. A shared helper containing the one build,
+different build targets, and builds without per-test temporary output stay quiet.
+A test that sets process environment (`t.Setenv("GOOS", ...)`), changes
+directory, or passes a test-local variable as a build input is withheld: source
+alone cannot show that its build matches the others.
+
 ```bash
 # For each job in each workflow, check if any command appears in multiple steps
 for f in /tmp/workflows/*.yml; do
@@ -1499,6 +1717,79 @@ then confirm every original test target still builds and runs. If distinct featu
 or platform coverage is intentional, keep both builds. If the rebuild is a
 workaround for stale artifacts, fix the root cause (e.g., cache key, build system
 incremental support) instead.
+
+For repeated builds inside test source, create one once-per-process build helper
+shared by those tests and clean its artifact at process exit. Build into a
+directory the process owns (for Go, `os.MkdirTemp` in `TestMain`, removed after
+`m.Run()`), not into the first caller's `t.TempDir`, which is deleted when that
+test ends. Keep the build error and fail every caller with it. Preserve each test's
+arguments, environment, failure assertions, and isolation around the built binary;
+only construction is shared. Add a helper failure test and run the original tests
+against the shared artifact before deleting their local build paths. Static source
+does not reveal the build duration or monthly execution count, so the runner-minute
+saving remains unsized until before/after timing is collected. A public example
+shares one CLI build across five contract tests in
+[openclaw/crabbox#1674](https://github.com/openclaw/crabbox/pull/1674).
+
+---
+
+### OPT110 — Uploaded Artifact Has No Repository Consumer
+
+<!-- METADATA
+pattern: OPT110
+impact: MEDIUM
+class: static
+detector: yaml-cross-workflow
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml"
+fix_strategy: remove-or-reuse-unused-artifact
+title_template: "Uploaded artifact has no repository consumer (unverified externally)"
+-->
+
+**Anti-pattern**: A job packs and uploads a build output or compiled worker that
+no job downloads and no release or deploy step consumes. The upload time,
+retention storage and repeated packaging are pure cost when no human or
+external system uses the artifact either.
+
+**Detection heuristic**: Index each literal `actions/upload-artifact` name
+across the repository. Match it against literal `actions/download-artifact`
+names and patterns, `gh run download` selectors, `actions/deploy-pages`, other
+artifact actions that name the artifact, and uploaded paths referenced by
+release or deploy steps. A download without a selector consumes all names.
+Withhold every finding when a download selector is dynamic or unreadable, or
+when the repository calls the artifacts API, an external reusable workflow, a
+third-party artifact action without a literal name, or a local action that may
+download. Withhold an upload whose likely reader is a person or a delivery:
+uploads gated on `failure()`, `always()` or `cancelled()`, diagnostic names or
+paths (logs, reports, traces, coverage, screenshots), release- or deploy-named
+artifacts, `github-pages`, uploads whose URL or id output is read, and every
+upload in a reusable (`workflow_call`), tag- or release-triggered or
+release-like workflow or in a release or deploy job. The scan cannot see a
+human download or an external API consumer, so a remaining finding is
+explicitly unverified outside the repository.
+
+**Fix recipe (safest first)**:
+
+1. Search workflow history, release automation and owner documentation for the
+   artifact name and path. Confirm whether a person or external system still
+   depends on it and whether its retention is required for diagnostics.
+2. If there is no consumer, remove the upload and any packaging done only for
+   it. Preserve every test, build, diagnostic and release step.
+3. If another job rebuilds the same output, keep one producer and reuse its
+   artifact there instead (OPT14). Prove the consumer validates the same source,
+   dependency and toolchain inputs before deleting its local build.
+
+**Sizing**: Runner-minute effect is a **saving**: the upload step's measured
+billed compute, plus packaging time performed only for that upload. Do not
+state a number until those steps are timed. Storage reduction is real but is a
+separate retention quantity, not runner-minute saving. Removing an off-path
+upload normally does not shorten pull-request merge wait.
+
+**Public evidence**: [OpenClaw pull request #154095](https://github.com/openclaw/openclaw/pull/154095)
+is the public example of this shape.
+
+**Risk**: MEDIUM. A repository-local search cannot disprove human downloads or
+external API use. Removing a diagnostic or release artifact can break incident
+response or delivery without making CI red, so confirm those consumers first.
 
 ---
 
@@ -1877,6 +2168,123 @@ pays its prefix once instead of `n` times.
 
 ---
 
+### OPT105 — Local Hook Work Is Repeated in Pull-Request CI
+
+<!-- METADATA
+pattern: OPT105
+impact: MEDIUM
+class: data-driven
+detector: collect_runs
+affected_files: ".husky/*,.githooks/*,lefthook.yml,lefthook.yaml,.pre-commit-config.yaml,.pre-commit-config.yml,package.json,.github/workflows/*.yml,.github/workflows/*.yaml"
+fix_strategy: reuse-local-hook-work-by-input
+title_template: "Local Hook Work Is Repeated in Pull-Request CI"
+-->
+
+**TL;DR**: A local Git hook runs the same resolved type-check, lint, test, or
+build command that pull-request CI runs again from scratch. The repeated CI
+steps are a measured share of the job. Keep CI authoritative, but make its
+second proof cheap by reusing work keyed to the inputs.
+
+**Detection heuristic**: read static hook configuration from `.husky/`,
+`.githooks/`, `lefthook.yml`, `.pre-commit-config.yaml`, or `simple-git-hooks`
+in `package.json`. Resolve package scripts on both the hook and workflow sides,
+then match literal leaf commands. Admit a finding only when the matched CI steps
+have jobs-API timestamps, total at least 20 seconds at p50, and account for at
+least 15% of the pull-request job. A missing, unreadable, dynamic, or different
+hook stays quiet.
+
+**Fix recipe — input-keyed reuse is the default**: make the CI rerun cheap
+without trusting a claim from a developer machine. Depending on the matched
+work, use `tsc --incremental` with a cached `.tsbuildinfo`, `eslint --cache`
+with its cache file persisted, changed-file test selection such as
+`--changedSince`, or a remote task cache such as Turborepo or Nx. Key reuse on
+the source tree, lockfile, configuration, and tool versions. A cache miss or
+changed input still performs the full check in CI. When `actions/cache` stores
+local tool-result state, use a rolling primary key such as
+`<tool>-<os>-<lockfile-hash>-${{ github.sha }}` and a matching `restore-keys`
+prefix such as `<tool>-<os>-<lockfile-hash>-`; set a cache budget and retention
+policy so superseded results do not grow without bound.
+
+**Optional, owner-approved alternative — trailer skip**: a hook may record a
+commit trailer naming the checks it ran, but this is opt-in because it changes
+the trust model. Bind the claim to the commit's tree hash, lockfile, and tool
+versions so an amend, rebase, dependency change, or tool change invalidates it.
+Honor it only for branches in the same repository, never pull requests from a
+fork. Keep the full suite on the merge queue or, when there is no merge queue,
+the default branch, so the merge gate still proves the work. State plainly that
+a trailer can be written by hand and a hook can be bypassed with `--no-verify`:
+accepting it is a trust decision for the repository owner, not a cache hit.
+
+**Sizing**: wall-clock is the matched steps' measured p50, bounded by the
+affected job's critical-path headroom. Runner-minutes are the same measured
+step compute scaled by observed pull-request run volume and capped at the
+affected job's measured completed-run compute. Both are ceilings until the
+chosen input-keyed reuse is measured after adoption; the trailer alternative
+gets no credit on the merge-gate run where the full suite remains mandatory.
+
+---
+
+### OPT113 — A Test Fixture Is Much Larger Than Its Contract Needs
+
+<!-- METADATA
+pattern: OPT113
+impact: MEDIUM
+class: static
+detector: go-test-source-correlated
+affected_files: "**/*_test.go"
+fix_strategy: small-contract-fixture
+title_template: "A Test Fixture Is Much Larger Than Its Contract Needs"
+-->
+
+**Anti-pattern**: A test archives, compresses or hashes the linked Go test
+executable, or a binary it just built, when the contract under test only needs
+ordinary file bytes. The linked test binary can be many megabytes and grows
+further under instrumentation such as the race detector, so every repeated
+archive pays to move bytes the assertion does not distinguish.
+
+**Detection heuristic**: In a Go `_test.go` file, find one function that opens
+or reads the linked test executable (`os.Executable()`, directly or through a
+helper that returns it) or the output of an explicit `go build -o` in that
+function, and passes those same bytes into a writer made by an archive,
+compression or hash constructor (or a direct digest call). A file that inspects
+format headers (`debug/elf`, `debug/macho`, `debug/pe`), verifies a signature,
+executes a binary, or asserts a file mode stays quiet: there the real binary is
+the contract. Reads of a different file beside the executable, and a small byte
+fixture going through the same archive path, also stay quiet. If the source
+cannot tie the executable bytes to the archive or hash, withhold the finding
+rather than guessing.
+
+**Fix recipe (safest first)**:
+
+1. State the contract the test exercises: ordinary bytes and their digest,
+   archive layout, executable mode, platform metadata, or the built program's
+   actual behavior.
+2. For byte, digest and layout checks, create one small shared fixture with
+   deterministic bytes and pass it through every existing archive/compression
+   assertion. Keep the modes, inventory entries, stale-hash rejection and
+   extraction checks intact.
+3. Keep a real executable for cases that inspect executable metadata, execute
+   the program, or validate a property that a byte fixture cannot represent.
+4. Compare the affected test lane before and after on the same commit, runner
+   class and instrumentation mode; confirm the test and coverage inventory is
+   unchanged.
+
+**Sizing**: The static finding credits neither wall-clock nor runner-minutes.
+Runner-minute saving is **unsized** until run timings identify the affected
+test and its monthly execution count. As a public single-run observation, not a
+general estimate, [openclaw/crabbox#2876](https://github.com/openclaw/crabbox/pull/2876)
+reported its package's race lane falling from 256.401 seconds to 61.720 seconds
+and the enclosing race job from 16m45s to 11m04s — a runner-time saving of
+5m41s for that one observed run. The detector does not claim a merge-wait
+saving from source.
+
+**Risk**: MEDIUM. Replacing a real artifact can weaken a test that checks
+permissions, architecture, signing, executable metadata or actual execution.
+Keep those cases on real artifacts and shrink only the fixtures whose contract
+is byte content, hashing or archive shape.
+
+---
+
 ## Category 3: Docker
 
 ---
@@ -1965,6 +2373,7 @@ title_template: "Test Source Sleep Dominance (includes Playwright `waitForTimeou
 - **Cypress** — `cy.wait(N)` (note: `cy.wait('@alias')` waiting on a network intercept is OK; numeric ms is the anti-pattern).
 - **Node/Jest/Vitest** — `await new Promise(r => setTimeout(r, N))`, `await sleep(N)`, `await delay(N)` in `*.test.ts` / `*.spec.ts`.
 - **Integration-test fixtures** — `sleep N` in shell wrappers, `time.sleep(N)` in Python tests, fixed waits before assertion retries.
+- **Go tests** — on a drilled long pole whose log runs `go test` (plain, `-v` or `-json`): constant `time.Sleep` / `<-time.After` waits in a `_test.go` body that dominate the measured test or package time; repeated, equally spaced wait/poll/retry output inside one test; or a `-race` job whose test files synchronously re-execute the race-built test binary, so each child pays the race runtime's exit sleep.
 
 **Detection heuristic (run ALL greps; aggregate matches; sum `sleep_ms` across every file)**:
 
@@ -1990,6 +2399,12 @@ grep -rn 'time\.sleep([0-9]' tests/ --include='*.py' 2>/dev/null
 **Aggregation**: Sum `sleep_ms` across EVERY matched file. Compute total sleep per full test run (if test is a single script, sum is the per-run cost; if test is sharded, divide by shard count only if each shard runs a non-overlapping subset). Report the per-run total and the source-of-truth file list in `evidence`.
 
 **Fix**: Replace with event-driven waits. For Playwright: `page.waitForSelector`, `page.waitForLoadState`, `expect(locator).toBeVisible({ timeout })`. For Cypress: `cy.wait('@alias')` on route aliases. For DB/service readiness: ping the service in a bounded retry loop (e.g. `@testcontainers` readiness probes).
+
+For a Go test that reaches production poll intervals or grace periods, run the waiting test on `testing/synctest`'s virtual clock. If that dependency cannot use the virtual clock, expose only the interval as a package variable that the test shortens and restores with `t.Cleanup`; keep the production default and timeout assertions unchanged. For synchronous race-built helper children, preserve every inherited `GORACE` option and append `atexit_sleep_ms=0` only to the child environment. Do not apply that override to the parent race job or asynchronous children.
+
+The Go routes fail closed. A test-body sleep counts only when its duration is a literal or a package `const` (a `var` interval may already be shortened by the tests), it runs unconditionally (not in a loop, branch, `select`, goroutine or closure other than an inline `t.Run` body), and the test does not call `t.Parallel`, skip, return early or use `testing/synctest`; the constant total must be at most, and at least half of, the measured test time (or, without `-v`, the package time from a `go test` line with no `-run`/`-skip` filter; a `(cached)` package ran nothing), and at least one fifth of the job. The poll route needs at least two consistent intervals inside one test, timed by `go test -json` or the runner's own line timestamps, with the same shares. The race route needs a `-race` `go test` (or `GOFLAGS`) line, a package the job ran, at least three synchronous call sites that re-execute `os.Args[0]` (directly or through a helper returning `*exec.Cmd`), no asynchronous `Start`, and no `atexit_sleep_ms` anywhere in the package or the log. Sleep and poll findings state the runner-minute saving as a ceiling from one representative run and the workflow's 30-day run count; the race finding is unsized, because the log does not count helper re-execs.
+
+Public examples cut a detached-seed matrix under `-race` from 558.58 s to 297.99 s (one local run each side) in [openclaw/crabbox#2969](https://github.com/openclaw/crabbox/pull/2969), move fixture waits to virtual time in [openclaw/crabbox#2455](https://github.com/openclaw/crabbox/pull/2455), and remove the race exit sleep only for synchronous helper children in [openclaw/crabbox#1761](https://github.com/openclaw/crabbox/pull/1761).
 
 **Real-world example (mastra golden 2026-04-09)**: 37 `page.waitForTimeout()` calls across `packages/playground/e2e/tests/` totaling 65,500ms per full run. On E2E kitchen-sink (2,368 runs/mo × 65.5s/run) this is 2,585 min/mo. Initial detection required grepping `page.waitForTimeout` in the `packages/playground/e2e/` scope — looking only at `stores/*.test.ts` misses it entirely.
 
@@ -2081,6 +2496,71 @@ each runner's cores and memory against link-time optimisation and parallel links
 and build only the binaries the image ships. Preserve every platform, verify the
 produced binary architecture, test each image natively, and compare total runner
 minutes as well as wall time.
+
+---
+
+### OPT114 — Docker Image Layers Repeat npm Advisory Lookups Already Run by CI
+
+<!-- METADATA
+pattern: OPT114
+impact: MEDIUM
+class: static
+detector: yaml-job-correlated
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,Dockerfile,**/Dockerfile*"
+fix_strategy: avoid-duplicate-docker-npm-audits
+title_template: "Docker image layers repeat npm advisory lookups already run by CI"
+-->
+
+**Anti-pattern**: A CI job runs `npm ci` on the host with npm's default audit
+reporting, then builds a local Dockerfile whose `RUN npm ci`, `npm install` or
+`npm prune` commands make the same advisory lookup again. Several image layers
+can repeat the request, and a slow advisory service can hold up the image build.
+
+**Detection heuristic**: Require both halves in one readable job. The host
+half is a direct `npm ci` that keeps audit on: its flags, step/job/workflow
+environment and every repository `.npmrc` from its effective working directory
+(`defaults.run.working-directory` included) up to the checkout root leave audit
+enabled, and it runs whenever the image build runs (no `if:`, or the build's
+own `if:`). The image half is a local Docker build whose selected stage, or a
+stage it builds from, runs `npm ci`, `npm install` or `npm prune` with audit
+still on after copying in that same host lockfile. Image audit settings are read
+as Docker applies them: `ENV`/`ARG NPM_CONFIG_AUDIT`, `npm config set audit`
+and an `.npmrc` copied into the image, in instruction order; a build-context
+`.npmrc` the Dockerfile never copies does not count. Heredoc bodies and quoted
+text are data, not commands. Expressions, `cd`/`--prefix` directory changes,
+remote contexts, unreadable files, unknown audit values, an unselected stage, a
+separate lockfile, and Docker commands that already disable audit stay quiet.
+
+**Fix recipe (safest first)**:
+
+1. Keep the host `npm ci` audit reporting unchanged so the job still reports
+   advisories once.
+2. Add `--no-audit` only to each image-layer `npm ci`, `npm install` and
+   `npm prune` that the finding names. Preserve lockfile resolution, lifecycle
+   scripts, production pruning and every image input.
+3. Build the old and new image from the same lockfile, compare the application
+   artifacts and installed production package versions/integrities, then run the
+   image's existing smoke or syntax check.
+
+**Sizing**: Runner-minute effect is a **saving** because the same image-build
+runner waits on fewer advisory requests. The static finding is **unsized**: it
+has neither measured Docker-layer duration nor the job's 30-day run count. Use
+matched before/after layer timings to size it; do not import another project's
+numbers as a forecast. Wall-clock also goes down only when these layers are on
+the job's gating path.
+
+**Public evidence**:
+
+- [OpenClaw Crabbox pull request #1804](https://github.com/openclaw/crabbox/pull/1804)
+  is the merged change for this shape.
+- [OpenClaw Crabbox pull request #1807](https://github.com/openclaw/crabbox/pull/1807)
+  measured the original Dockerfile reproducing the stall with install at 242.8
+  seconds and build/prune at 423.4 seconds; the Docker build then completed in
+  24 seconds. Those are that pull request's samples, not a forecast.
+
+**Risk**: LOW when the host audit remains mandatory. The change must not disable
+the last advisory report, alter dependency resolution or pruning, or skip the
+image's parity checks.
 
 ---
 
@@ -2199,8 +2679,11 @@ title_template: "Long Test Job Without Sharding"
 - Identify test jobs with wall-clock time >5 minutes
 - Check if the test framework supports sharding (Playwright `--shard`, vitest `--shard`)
 - Check if sharding is configured
+- For `go test` / `go test -coverprofile`, require sampled package summaries to show that one package owns at least 60% of the package time and of the job's P50. Missing summaries and balanced packages are not classified. A matrix value reaching `go test -run` / `-skip` counts as an existing shard only when the split is a verified partition: the filter values are distinct and, for the one literal package (resolved against the step's working directory), every `Test`/`Fuzz` function in its `*_test.go` files runs in exactly one leg. A provable non-partition (a repeated value, a single leg, or a test that runs in no leg or in several) is classified normally and the finding names the test or value. A split that cannot be checked (generated or file-fed values, a wildcard or unreadable package, subtest filters, build-constrained tests) produces no finding and is listed as held back because the partition could not be verified; it is never reported as verified.
 
 **Fix**: First measure the worker count inside the existing job with OPT88 and use its idle cores safely. Only then add matrix-based sharding. E.g., Playwright: `--shard=${{ matrix.shard }}/${{ strategy.job-total }}`. When the split pieces are few and each leg would repeat a large setup, running the shards as a `parallel:` step group inside the one job is the alternative: setup is paid once and no new check names appear. But in-job shards share one runner's cores, and most test runners already use every core, so the saving is often near zero; separate jobs or a matrix are what add machines (OPT77's fix covers the syntax and runner requirement; OPT75's covers the independence checklist and why the saving is an upper bound until benchmarked).
+
+Go has no native suite-shard flag. For one dominant package, first list its test names with `go test -list`, using the same build tags and flags (`-race`, `-tags`) as the run, then partition that exact list exhaustively and disjointly and give each matrix leg an anchored `-run` expression applied to that package only. Every other package the step tests runs unfiltered in exactly one leg, so every test still runs exactly once. Keep the old required check name on an `always()` aggregate job that fails unless every leg succeeded. A coverage gate additionally needs one atomic profile per shard, artifact upload from every leg, profile merging only after all legs succeed, and the unchanged threshold applied to the merged profile. Public examples split a race suite into four legs in [openclaw/crabbox#2455](https://github.com/openclaw/crabbox/pull/2455), split a normal CLI test run into four partitions in [openclaw/crabbox#2875](https://github.com/openclaw/crabbox/pull/2875), and cut a coverage gate from 20m06s to 10m13s while increasing summed coverage runner time about 46.5% in [openclaw/crabbox#2810](https://github.com/openclaw/crabbox/pull/2810).
 
 **Required-checks caveat**: if the job you're sharding is a **required status check** (a merge gate — which the long pole usually is), the new shard jobs must be added to branch protection as required checks (or the ruleset equivalent), or the sharded-out test work silently stops gating merges — everything stays green while the gate no longer actually runs it. The split isn't complete until the new jobs gate the merge, and re-establishing that gating is usually an admin-only step. If the split routes the old check's work behind a `needs:` edge and an aggregator, see OPT75's [dependency-failure skip caveat](#opt75--long-pole-optimize-or-relocate-the-dominant-step) — a dependent skipped by a failed dependency reports skipped, not failed, so the aggregator must run with `always()` (not `!cancelled()`, which a cancelled run skips) and propagate every `needs.<job>.result`, and keeping the required check name on that aggregator re-gates the merge without an admin.
 
@@ -2251,14 +2734,69 @@ Strip trailing digits and separators from named variants (`slow-0` → `large`),
 
 - Collect per-leg median duration of a matrix base across sampled runs; flag an atomic-unit ratio of at least 1.6×, or a plain imbalance if `max_leg_median / min_leg_median > 3` (**lower to 2x** when the slow leg is the workflow's long pole).
 - **Classify the case**: without a named family, the matrix is *sharded* (case 1) only when the varying axis token is an explicit `shard`/`partition` marker. A prefix-varying / named-package / named-config axis is *heterogeneous* (case 2). Bare-number axes (node versions, etc.) are treated as heterogeneous (they are not interchangeable shards).
+- **Static early warning**: inspect repository sharding scripts for a sorted test list assigned by position (`names[index::count]`, or a sorted JavaScript list filtered by `index % count`). Inserting one test reshuffles most existing assignments even before sampled legs cross the imbalance threshold. A stable name hash, or a list whose sort key/comparator demonstrably reads measured timings or weights, stays quiet: dealing a timing-sorted list is already timing-based. A custom key or comparator alone is not proof: name-derived ordering such as `key=str.lower`, `key=len`, or `a.length - b.length` still warns. The key reads timings when it names a timings, durations, or weights map or field, including as part of a compound name (`weights_map[name]`, `test_durations.get(name, 0)`, `testTimings[a]`, `b.durationMs`), or calls a helper defined in the same script that does. A key or comparator imported from another module, or a module attribute, cannot be read, so the scan cannot classify it and withholds the warning.
+- A matrix using Vitest, Jest or `bun test --shard=i/n` also gets an early warning when
+  it uses the default file assignment or a readable custom shard sorter without
+  a measured sort key. The scanner reads Vitest
+  `test.sequence.sequencer` or Jest `testSequencer`. The same measured-key rule
+  applies. A computed config, an unfollowable sequencer, a Jest preset other
+  than ts-jest, or a shard packer that reads recorded times elsewhere stays
+  unclassified.
+- Warn when each leg of a shard matrix independently fetches a timing record
+  from a mutable branch, the latest workflow run, or a cache restored by key
+  prefix. A pinned reference from one planner, a same-run artifact, and a
+  fetch that only one leg runs (`if: matrix.shard == 1`) are outside this
+  warning. The static
+  finding carries no savings because it has no measured difference in shard work.
 
 **Fix — case 1 (sharded suite), achievable by redistribution**:
 
 - Hash-based partitioning (nextest): increase shard count to dilute hot shards.
 - Explicit test lists: rebalance based on measured per-test runtimes.
 - Timing-based sharding (pytest-split, nextest timing data): enable it.
-- Runner distributes by whole file (Jest `--shard`, Playwright `--shard` without `fullyParallel: true`, file-granular splitters): the imbalance is one oversized file, so find it from measured per-file runtime and split it before adding shards; more shards cannot spread one file. Playwright with `fullyParallel: true` shards individual tests, so this does not apply there.
+- For [Vitest](https://vitest.dev/config/sequence),
+  [Jest](https://jestjs.io/docs/configuration#testsequencer-string), and Bun
+  (`bun test --shard=i/n`), upload per-file durations from every CI shard.
+  Use Vitest's JSON reporter, Jest's `--json`, or Bun's `--update-timings`.
+  Add a Vitest or Jest `shard()` sequencer that sorts longest first, breaks
+  ties by path and assigns each file to the currently lightest shard. Estimate
+  new files by size until CI measures them. Bun cuts shards by recorded time
+  when given [`--timings`](https://bun.com/docs/test/parallel), so a Bun
+  matrix that passes it is not flagged.
+- Update the stored weights after every complete default-branch run. Move
+  each known weight halfway toward the latest measurement, `w = (w + new) / 2`.
+  Use the first valid measurement as the initial weight. PRs only read the
+  record. Resolve one record at run start, for example in a planner job that
+  publishes the timing commit or immutable artifact ID to every shard.
+  When a record refreshes while a run is in flight, the next run can use it.
+  For each shard count check that the union is the full test list and each
+  test appears once. The prior [timing-sharder example](https://github.com/starslingdev/skills/issues/509)
+  uses longest-first packing and refreshes its record hourly. Its author
+  reported ten shards at about 150 s each on a lockfile bump.
+- Set a per-file budget from the observed suite timings and target shard time.
+  Flag a file above budget in the timing update, and split it before adding
+  machines. For pytest, a small collection plugin can deal out the oversized
+  module by test node ID with a deterministic assignment from the same pinned
+  record. Keep fixtures and collect-only parity, and check that every collected
+  node ID runs once. For Playwright, `fullyParallel: true` can shard individual tests.
+- When two sharded suites gate the same check and use one fixed pool, transfer
+  a machine from the suite whose slowest shard finishes earlier to the other
+  suite. Repack each suite using measured file weights and include its measured
+  setup in the projection. Compare each candidate allocation with today's
+  slower finish: `Δwc ≈ max(slowest_A, slowest_B) − balanced`. Keep the total
+  shard count fixed, keep a shard for each suite, and check the required gate's
+  result and runtime. Fewer idle slots can lower merge wait without adding
+  machines. Check actual runner-minutes before claiming a saving, since setup,
+  packing inefficiency and job billing can change. Leave the projection unsized
+  when these suites lack comparable timings or different runner classes make
+  the fixed-pool comparison invalid.
+- [How we made our CI 3x faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster)
+  reports a roughly 35-second per-file budget, with 20 seconds in its agent
+  prompt, a 44-second backend test job median and a 42-second frontend median
+  on four machines, down from about 1:50 on nine. These are the source's
+  measurements and do not set a budget or forecast for another suite.
 - Sizing: the slow shard can drop toward the mean leg duration → `Δwc ≈ slow − mean(legs)`.
+- For a hand-written positional splitter, place every unlisted test by a stable hash of its test name. Keep a checked-in list of measured slow tests and pack those heaviest first onto the currently lightest shard. Take weights from the per-test timings printed by CI shards, not local runs, and exclude per-shard constants such as a one-time build paid by the first caller. Every test must land on exactly one shard: listed tests only through the packing, unlisted tests only through the hash, and a listed name that no longer exists is dropped; add a check that the union of all shards equals the full test listing with no duplicates. The same existing jobs still execute the same tests, so the runner-minute effect is roughly neutral for passing runs; any saving from fewer shard timeouts and reruns is unsized, and the wall-clock saving remains unsized until CI timings measure the imbalance. Public examples show that a net +2 tests moved 1,949 existing assignments under the stride rule and zero under the hash rule in [openclaw/crabbox#2826](https://github.com/openclaw/crabbox/pull/2826), with weights then taken from CI timings in [openclaw/crabbox#2832](https://github.com/openclaw/crabbox/pull/2832).
 
 **Fix — case 2 (heterogeneous legs), NOT rebalanceable**:
 
@@ -2267,7 +2805,7 @@ Strip trailing digits and separators from named variants (`slow-0` → `large`),
 - Sizing is bounded by the **next-slowest leg**, which becomes the new long pole: splitting the slow leg in two gives `Δwc ≈ slow − max(slow/2, second_slowest)`, not `slow − mean`. To go lower, split the next leg too (stack across the cluster).
 - **Required-checks caveat**: splitting a required leg into new matrix entries / parallel jobs adds new check names. If the original leg was a required status check, add the new jobs to branch protection as required checks (or the ruleset equivalent) — otherwise the split-out work silently stops gating merges (everything stays green) until that admin-only gating step is done. If the split routes the old check's work behind a `needs:` edge and an aggregator, see OPT75's [dependency-failure skip caveat](#opt75--long-pole-optimize-or-relocate-the-dominant-step) — a dependent skipped by a failed dependency reports skipped, not failed, so the aggregator must run with `always()` (not `!cancelled()`, which a cancelled run skips) and propagate every `needs.<job>.result`, and keeping the required check name on that aggregator re-gates the merge without an admin.
 
-This applies to any framework with sharding (pytest `--shard`, cargo-nextest `--partition`, Jest/Playwright `--shard`) for case 1, and to any package/backend matrix for case 2.
+This applies to any framework with sharding (pytest `--shard`, cargo-nextest `--partition`, Jest/Playwright/Bun `--shard`) for case 1, and to any package/backend matrix for case 2.
 
 ---
 
@@ -2279,7 +2817,7 @@ impact: MEDIUM
 class: static
 detector: bespoke
 risk: MEDIUM
-affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,pyproject.toml,pytest.ini,setup.cfg,.bazelrc,.config/nextest.toml,jest.config.*,vitest.config.*,package.json"
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,**/*_test.go,pyproject.toml,pytest.ini,setup.cfg,.bazelrc,.config/nextest.toml,jest.config.*,vitest.config.*,package.json"
 fix_strategy: measure-test-concurrency
 title_template: "Test concurrency is set by guess, not measurement"
 -->
@@ -2294,7 +2832,7 @@ title_template: "Test concurrency is set by guess, not measurement"
 
 **Detection heuristic**:
 
-A configured Jest `maxWorkers` below 100% is static evidence to measure, never evidence of a saving. A log-level `test-loop-serial` observation can also point here when timestamped evidence shows that one shell runner executes at least ten distinct test files one after another. In both cases the safe worker count still has to be measured.
+A configured Jest `maxWorkers` below 100% is static evidence to measure, never evidence of a saving. A log-level `test-loop-serial` observation can also point here when timestamped evidence shows that one shell runner executes at least ten distinct test files one after another. For Go, the long-pole `go test` log (run directly, through `gotestsum`, or through a `make` target or repository script whose recipe is a plain `go test` line) identifies a test taking at least 10 seconds from verbose `--- PASS` lines or `go test -json` events, with its package when the log prints it; the source is matched in that package, and a test name defined in more than one place without a measured package is withheld. Without per-test times, a plain `ok <package> Ns` (or gotestsum) line of at least 10 seconds leads to a static read of that package's tests; the wall-clock effect is then unsized, because the package's measured time is only an upper bound. The source must then prove that its table-driven subtests each create their own `t.TempDir` with a store opened on it and an `httptest` server (or their own config and server, blocked only by `t.Setenv`), omit `t.Parallel()`, capture no parent-scope or package-level variable, and read rows from a literal table that names no variable and opens nothing. A parent `defer`, `t.Setenv` or `t.Chdir`, any `t.Chdir`, `os.Setenv`/`os.Chdir`, global `http` mux or default registration, or other process-global mutation withholds it. Unreadable source or an unclassified resource withholds the Go finding. In every case the safe worker count still has to be measured.
 
 1. The slow step runs tests, and concurrency is set explicitly (serial, or a fixed number), or not at all on a runner whose test tool defaults to serial. Look everywhere it can be set: the test command, the workflow, and the test tool's own config files (for example `local_test_jobs` and a `test_env` thread count such as `RUST_TEST_THREADS` in `.bazelrc`, or pytest, jest and nextest config files).
 2. The setting does not match the runner: compare it with the core count of the job's runner label. If the label is custom and its core count is not documented, measure it first with a one-line probe step (`nproc`, or `[Environment]::ProcessorCount` on Windows).
@@ -2323,9 +2861,10 @@ The table carries no seconds and no modeled saving. Time the settings on the rep
 **Fix recipe**:
 
 1. Separate what cannot share: give each worker its own resource (a per-worker database name, an ephemeral port, a per-worker temp directory), and move tests that truly cannot run concurrently onto a serial lane that still runs in the same command (run the parallel set, then the serial set).
-2. Replace real-time waits with deterministic synchronization, so workers are not idle.
-3. Measure: on the same runner class and commit, with test-result caching off so the tests really run, time the current setting and two or three others (for example the core count and twice it), several runs each. Keep the fastest; stop at the first setting that regresses.
-4. Pin the measured value in configuration, per runner class, with a comment naming the measurement; re-measure when the runner changes.
+2. In Go table tests whose cases already own those resources, pass configuration explicitly instead of calling `t.Setenv` only where the code under test takes that value from the config; a case whose code still reads the environment keeps `t.Setenv` and stays serial. On a module whose `go` directive is below 1.22, copy the loop variable before `t.Run`. Then call `t.Parallel()` at the start of each independent subtest. Keep cases that share process-global state serial.
+3. Replace real-time waits with deterministic synchronization, so workers are not idle.
+4. Measure: on the same runner class and commit, with test-result caching off so the tests really run, time the current setting and two or three others (for example the core count and twice it), several runs each. For Go, include a focused `go test -race` run and confirm the same cases and failures. Keep the fastest; stop at the first setting that regresses.
+5. Pin the measured value in configuration, per runner class, with a comment naming the measurement; re-measure when the runner changes.
 
 **Guardrail**: the same tests pass at every setting compared, and the flake rate does not rise. Watch memory: a setting that runs out of memory on some runs is not faster.
 
@@ -2336,7 +2875,67 @@ The table carries no seconds and no modeled saving. Time the settings on the rep
 - openai/codex [#31352](https://github.com/openai/codex/pull/31352) (2026-07-07): "Controlled forced-test-execution measurements in #31339 found that 8 local jobs reduced Bazel elapsed time on every shard by 19–29%, including the slow shard from 835.5s to 609.3s, while 12 jobs regressed." The PR raised the Windows test shards' local test-jobs cap from 4 to 8, the measured best, not the highest value tried.
 - openai/openai-agents-python [#2563](https://github.com/openai/openai-agents-python/pull/2563) (2026-03-01): replaced "real-time waits in several slow tests with deterministic synchronization", moved shard-safe tests onto `pytest-xdist`, and isolated Redis/Dapr-sensitive files onto "a serial lane that still runs automatically". `make tests` "averaged 53.59 seconds before these changes and 14.34 seconds after them", measured "on the same machine" across three warm-cache runs: a local measurement, not a CI run.
 
+**Real-world examples (OpenClaw)**, their numbers and changes, not a forecast for another repository:
+
+- openclaw/crabbox [#1761](https://github.com/openclaw/crabbox/pull/1761) reported two HTTP test groups falling from 88.498 seconds to 42.304 seconds in a focused local race run after independent cases became parallel.
+- openclaw/crabbox [#2455](https://github.com/openclaw/crabbox/pull/2455) opted independent subtests into parallel execution in its slow checkpoint and installer tests.
+
 **Risk**: **MEDIUM**. More workers can expose tests that share state, which shows up as new flakes; the serial lane and the guardrail contain that.
+
+---
+
+### OPT115 — One Test File Sets a Parallel Test Step's Wall Time
+
+<!-- METADATA
+pattern: OPT115
+impact: MEDIUM
+class: data-driven
+detector: parallel-test-file-dominance
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,**/*.test.*,**/*.spec.*"
+fix_strategy: split-dominant-test-file
+title_template: "One Test File Sets a Parallel Test Step's Wall Time"
+-->
+
+A worker takes one test file at a time. If one file finishes long after the
+others, the step makes the other workers wait even though the runner is still
+allocated.
+
+**Detection**: Read Vitest or Jest file timings from the same captured step as
+a literal multi-worker invocation, including one continued over several script
+lines. The step's timing comes from the timeline entry named by the workflow
+step's `name:`, or `Run <command>` when it has none. The longest file must
+account for at least 70% of the measured step wall and take at least twice the
+next timed file's time. Jest leaves files under its slow-test threshold
+untimed; those count as shorter than every timed file. Withhold for unknown
+worker counts, a file row that cannot be read, duplicate rows, and a step that
+cannot be matched to one timeline entry.
+
+**Modeled sizing**: Keep time outside the longest file's active window in the
+estimate. Redistributed tests take at least the larger of total file time
+divided by workers and the longest single case. File-only logs cannot size
+the case floor, so the resulting per-run runner-second saving is a ceiling.
+No extra workers or runners are added. Rebench before claiming a measured
+saving or projecting it across the month.
+
+**Review options**: Split the slow file and move common case bodies into a
+helper, or distribute generated cases into more files than workers. Keep the
+worker count unchanged. Verify each case owns its schema, key prefix, or
+temporary directory. If moving cases out of one file changes module sharing,
+enable per-file isolation and compare timing and results.
+
+```json report-defaults-contract
+{
+  "parallel-file-dominance": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt115_dominant_test_file.py:MIN_STEP_SHARE": 0.7,
+      "detectors/opt115_dominant_test_file.py:MIN_NEXT_FILE_RATIO": 2,
+      "detectors/opt115_dominant_test_file.py:MIN_PARALLEL_WORKERS": 2,
+      "detectors/opt115_dominant_test_file.py:MIN_TIMED_FILES": 2
+    }
+  }
+}
+```
 
 ---
 
@@ -2371,7 +2970,7 @@ title_template: "The slowest platform compiles its own tests"
 **Fix recipe**:
 
 1. Build the test binaries for the slow target on a fast runner, cross-compiling, and upload them as an artifact (a test archive where the runner supports one).
-2. Download and run them on a native runner of the target platform; shard the run across several native runners when the test phase is still long.
+2. Download and run them on one native runner of the target platform. A `--bmf` report may offer sharding the remaining test phase across native runners when it is still the measured bottleneck; that optional route repeats checkout and setup on every shard, so treat it as added runner-minute cost, never as a bill saving.
 3. Where a native runner exists, prefer it to emulation: an emulated architecture is slower at both building and testing.
 4. Keep a fully native build-and-test of that platform somewhere, after merge or on a schedule, for anything the cross-built binary cannot cover.
 
@@ -3019,6 +3618,11 @@ title_template: "Conditional Step With Unconditional Setup"
 
 **Anti-pattern**: A step (typically a tool install, browser install, or large download) exists ONLY to support a downstream step that has an `if:` condition gating it. The downstream step is conditionally skipped (e.g., when a secret is missing, when a feature is disabled, on certain branches), but the upstream setup step runs unconditionally — paying the full setup cost for runs where the consumer never executes.
 
+A second form occurs in an aggregate job: a shell-only step reads
+`needs.<job>.result` values and fails when a producer was unsuccessful, but it
+runs after checkout or a `setup-*` action. A failed dependency therefore pays
+for setup before the result gate ends the job.
+
 **Why this is missed by OPT1 (Unnecessary Tool Install)**: OPT1 catches the case where the tool is NEVER invoked in the job. OPT31 catches the case where the tool IS invoked, but only conditionally — and the install step is missing the same condition.
 
 **Detection heuristic**:
@@ -3032,6 +3636,17 @@ title_template: "Conditional Step With Unconditional Setup"
    - `gh auth setup-git` → only used in conditional `gh` calls
 4. Flag if the setup is unconditional but the consumer's `if:` would skip in some fraction of runs.
 5. The savings = `setup_step_p50_seconds × P(consumer skips)`.
+
+For the aggregate-job form, require a result step that reads only literal
+`needs.*.result` values, can exit non-zero, and has no `continue-on-error`.
+Every simple command in it (split on `;`, `&&`, `||` and `|`) must be a shell
+control, output or test builtin, and it must use bash or sh with no
+`working-directory` at step, job or workflow level. Flag only checkout or
+`setup-*` actions before the first such result gate. Withhold the finding when
+the gate runs a repository script or tool, uses command substitution or an
+input redirect, tests a file, reads a variable that is not in step, job or
+workflow `env` (an earlier step may export it), reads another GitHub context or
+an unreadable expression, or when setup already has a needs-result condition.
 
 **Fix**: Copy the `if:` condition from the consumer step onto the setup step (or wrap both in a guard step that exits early). Example:
 
@@ -3054,9 +3669,93 @@ title_template: "Conditional Step With Unconditional Setup"
   run: cd apps/web && bunx playwright test smoke
 ```
 
+For a needs-result gate, move that unchanged gate to the first step, before
+checkout and toolchain setup. Preserve its complete success predicate and test
+successful, failed, cancelled, skipped and missing dependency results.
+
+**Sizing**: Runner-minute effect is a **saving**: the affected setup steps'
+measured billed compute on runs where the conditional consumer is skipped or a
+dependency result is unsuccessful. Do not state a number until both the setup
+time and that run share are measured. A result gate that ends a failed run
+earlier normally does not reduce successful pull-request merge wait.
+
 **Real-world example (blen-starter-kit)**: `ci.yml` `web-quality` job has `Install Playwright Chromium` (line 92, ~16s) followed by `Web smoke e2e` (line 95) gated on `if: env.CLERK_SECRET_KEY != '' && env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY != ''`. PRs from forks (no Clerk secrets) pay 16s for setup that's never consumed.
 
-**Risk**: LOW. The fix is purely defensive — add the same `if:` to the upstream step. If the conditions diverge later, both steps still execute together (consumer just runs without setup, which would surface as a clear error).
+**Public evidence**: [openclaw/crabbox pull request #2868](https://github.com/openclaw/crabbox/pull/2868):
+the coverage gate fails at its first step and skips checkout and Go setup when
+a producer fails.
+
+**Risk**: LOW. The conditional-consumer fix is defensive when both steps keep
+the same condition. Moving a needs-result gate is safe only under the narrower
+shell-only detection above; changing its predicate can instead hide a producer
+failure, so preserve it byte-for-byte.
+
+---
+
+### OPT109 — Failure Reporter Runs on Healthy Pull Requests
+
+<!-- METADATA
+pattern: OPT109
+impact: MEDIUM
+class: static
+detector: yaml-job-correlated
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml"
+fix_strategy: failure-reporter-on-failure
+title_template: "Failure reporter runs on healthy pull requests"
+-->
+
+**Anti-pattern**: A job depends on every independent check, does nothing except
+post a failure comment, summary or notification, and uses `if: always()`. GitHub
+therefore allocates its runner on healthy pull requests where there is no
+failure to report.
+
+**Detection heuristic**: Find a job with at least two `needs` whose condition is
+`always()`, alone or with `!cancelled()`; any other term (a result comparison,
+an event guard) may already skip healthy runs and stays quiet. Every
+independent job must be upstream of it, directly or through another need such
+as a shared `setup` job; a later aggregate gate may depend on the reporter.
+Beyond checkout, setup and dependency installs, every step must only report:
+each shell command is a summary, log, `gh pr|issue comment`, webhook or
+report-named script call, or a recognized comment, notification or report
+action. The report must be failure-only: the job's id or name says so, or every
+reporting step is gated on a failed or cancelled need. Fail closed on any other
+command, a non-zero `exit` (that job is a gate), and a step that edits, hides
+or clears an earlier report.
+
+**Fix recipe (safest first)**:
+
+1. Confirm the reporter does nothing on a healthy run that you still need, such
+   as clearing or updating an earlier failure comment after a green rerun. Keep
+   that path before gating the job.
+2. Change the reporter condition to `if: failure() || cancelled()` (or
+   `if: failure()` when it used `always() && !cancelled()`, to keep excluding
+   cancelled runs) so the job is skipped when all of its dependencies succeed.
+3. In every final required aggregate gate that `needs` the reporter: keep (or
+   add) `if: always()`, because without a status-check function a skipped need
+   skips the gate and a skipped job reports success to a required check. Accept
+   `needs.<reporter>.result` of `success` or `skipped`, and require every
+   workload check to be `success`, for example by failing when
+   `contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')`,
+   which a skipped reporter passes. Change any comparison that demands
+   `success` from the reporter, or rejects `skipped` for every need.
+4. Test the truth table: all checks pass (reporter skipped, gate passes); one
+   check fails (reporter runs, gate fails); one check is cancelled (gate
+   fails); and the reporter itself fails (gate fails).
+
+**Sizing**: Runner-minute effect is a **saving**: the failure reporter's billed
+compute on healthy runs. It stays unsized until the reporter job's measured
+compute and the healthy-run share are available. When a final gate needs the
+reporter, the skip also removes the reporter's queue and run time from the
+healthy path to that gate; otherwise there is no merge-wait effect.
+
+**Public evidence**: [OpenClaw pull request #191007](https://github.com/openclaw/openclaw/pull/191007)
+is the public example of this shape and of the fix: a failure-or-cancellation
+condition on the reporter, with the final required gate treating its skip as
+success.
+
+**Risk**: MEDIUM. A blanket change can make the final required gate fail on the
+reporter's expected skip, let a skipped gate pass a required check, or conceal a
+cancelled workload job. Exercise the full result truth table before rollout.
 
 ---
 
@@ -3090,13 +3789,50 @@ title_template: "Missing `paths`/`paths-ignore` on Expensive Workflows"
 # Flag workflows with >3 jobs and no path filtering
 ```
 
+**Deploy/release overlap extension**: a workflow can already have `paths:` and
+still be too broad. When the default branch is known, inspect a `push` deploy or
+release workflow's ordered positive and negative patterns against test files in
+the repository. Report it when the final matching pattern still includes a file
+under `test`, `tests`, `__tests__`, `spec` or `specs` whose own name marks it
+as a test (`*.test.*`, `*.spec.*`, `*_test.*`, `test_*.py`, `*_spec.rb`,
+`conftest.py`, `*Test.java`). Patterns are matched with GitHub semantics (`*`
+stays inside one path segment). Withhold this extension when the default
+branch, path list, a glob construct or the repository test shape cannot be
+read; when the test-named directory holds a package manifest; or when any
+non-test file the filter selects imports from it, because then the deploy
+builds from that directory. A deploy on another branch is not this finding.
+
 **Fix**: Add `paths-ignore` for documentation, markdown files, and other non-code changes. Or use `paths` to restrict to relevant source directories.
 
-**Fail closed:** when a scoped workflow or job is a required check, a job-level `if:` alone is not safe: a failed detector skips the suite, and a skipped required check reads green. Add an always-running verdict job (`if: always()`) that `needs:` the detector, every intermediate job whose failure can suppress a suite, and the suites, and make that verdict the required check. Listing jobs in `needs:` is not an assertion: the verdict must fail unless the detector succeeded AND each suite either succeeded or was skipped because the detector validly reported unchanged (its output exactly `'false'`). Reject failures and cancellations, including an unchanged output written before failure. A strict "every suite succeeded" assertion is right only when a suite is never skipped on purpose; with intentional skips it turns every unchanged PR red. ci-secure's required-checks-skippable fact lists the assertion forms it can verify.
+For the deploy/release overlap extension, keep the existing positive list and
+add a narrow negated test-directory pattern **after** the broader positive glob,
+for example:
+
+```yaml
+paths:
+  - 'worker/**'
+  - '!worker/test/**'
+```
+
+GitHub evaluates path patterns in order, so placing the negative first lets the
+later positive re-include the test path. One event cannot use both `paths` and
+`paths-ignore`. Preserve every runtime, configuration, workflow and deployment-
+helper path, then test test-only, runtime-only and mixed changes.
+
+**Fail closed:** when a scoped workflow or job is a required check, a job-level `if:` alone is not safe: a failed detector skips the suite, and a skipped required check reads green. Add an always-running verdict job (`if: always()`) that `needs:` the detector, every intermediate job whose failure can suppress a suite, and the suites, and make that verdict the required check. Listing jobs in `needs:` is not an assertion: the verdict's step must inspect every dependency result and fail unless the detector succeeded AND each suite either succeeded or was skipped because the detector validly reported unchanged (its output exactly `'false'`). Reject `failure` and `cancelled` dependency results, and a `skipped` suite unless the detector validly reported unchanged, including an unchanged output written before failure. Keep `if: always()` rather than OPT46's `!cancelled()` here, because the verdict is the required check: a job skipped by its `if:` reports success, and a skipped required check does not block merging, so a head run cancelled without a replacement would pass with nothing validated. A strict "every suite succeeded" assertion is right only when a suite is never skipped on purpose; with intentional skips it turns every unchanged PR red. ci-secure's required-checks-skippable fact lists the assertion forms it can verify.
 
 **Required-status-check caveat (the "Pending" landmine)**: if any check this workflow produces is a required status check, do NOT skip it with `paths`/`paths-ignore` (or `branches:` filters / `[skip ci]`) — a workflow skipped by filtering leaves its required check "Pending" and the PR can never merge; official guidance says not to use path or branch filtering on required workflows. GitHub documents a job-level `if:` restating the filter (a skipped job reports Success and satisfies the gate), but on its own it shares the skipped-reads-green hole above; the safe shape is that `if:` plus the fail-closed verdict job as the required check. The no-op twin-workflow (same workflow AND job name, inverse filter) is a community-known workaround, NOT in any current GitHub docs edition. Treat required-status UNKNOWN as required: when branch protection/rulesets are unreadable (the common case on repos you don't admin), assume every check this workflow produces may be required.
 
 **Real-world example (better-auth)**: e2e.yml runs all 8 jobs on docs-only PRs.
+
+**Deploy-path sizing**: runner-minute effect is a **saving**: the deploy jobs'
+billed compute on test-only default-branch merges. Keep it unsized until those
+merges' frequency and the affected jobs' measured compute are available; PR
+changed-file sampling is not evidence for default-branch push frequency.
+
+**Public deploy-path evidence**: [OpenClaw Crabbox pull request #2839](https://github.com/openclaw/crabbox/pull/2839)
+uses the negated `'!worker/test/**'` pattern after the positive glob in the
+same `paths:` list of a default-branch deploy workflow.
 
 ---
 
@@ -3218,7 +3954,7 @@ fix_strategy: cron-schedule-too-frequent
 title_template: "Cron Schedule Too Frequent"
 -->
 
-**TL;DR**: A scheduled (cron) workflow runs more often than it needs to, piling up runs.
+**TL;DR**: A scheduled (cron) workflow runs more often than it needs to, or reruns scanner categories whose explicitly defined inputs have not changed.
 
 **Anti-pattern**: Cron-triggered workflows running more frequently than necessary for their purpose. Common examples: cleanup/triage jobs running every 5 minutes when every 15-60 minutes would suffice, or scheduled builds running hourly when daily is adequate.
 
@@ -3239,16 +3975,28 @@ done
 
 **Fix**: Increase the cron interval to match the actual operational need. For issue cleanup/triage bots: `*/15` or `*/30` is typically sufficient. For scheduled builds: daily or every 6 hours. Document the rationale for the chosen frequency.
 
+For a multi-category scanner, keep a separate last-successful commit for each category. Before the next scheduled scan, compare that category's current input paths with its own baseline and skip it only when the complete comparison contains no relevant change. If the baseline, compare result, exclusion syntax, or changed-file list is unavailable or incomplete, run the scan. Keep pull-request and manual scans unchanged. This fail-open recipe preserves coverage while avoiding work whose inputs are proven unchanged.
+
 **Real-world example (mastra)**: PR #14432 changed spam issue cleanup from every 5 minutes (`*/5 * * * *`) to every 15 minutes — the job rarely finds new spam within a 5-minute window.
 
+**Public evidence**: openclaw/openclaw#191805 (API requests per tick went from 21 to 3).
+
 **Tier-2 render note**: When run history shows consecutive `event=schedule`
-runs on the same `head_sha`, OPT36 can promote as measured schedule burn. The
+runs on the same `head_sha`, or a complete compare between consecutive scheduled
+runs touches only the scanner's explicit inline `paths-ignore` (every job a CodeQL
+category with resolvable interpreted `languages` and the same inline exclusions, a
+forward `ahead`/`identical` compare, a successful previous scan, renames counted at
+both paths, and workflow/CodeQL-config/local-action paths always relevant), OPT36 can promote
+as measured schedule burn. The
 finding must size only the schedule-event subset, carry `sizing_basis=measured`,
 price from successful schedule-event job timings only, stamp
 `tier2_run_subset_events: ["schedule"]`, and carry a `non_pr_event`
-certificate. Static cron-frequency hits without same-`head_sha` run evidence
-remain modeled residual findings in "Also noticed"; a matching static row on a
-measured workflow is superseded by the measured finding.
+certificate. The measured finding states a signed runner-minute saving and scales
+one sampled schedule-run population to the schedule's 30-day volume. A changed
+relevant path, an unreadable/truncated compare, or exclusions the audit cannot
+classify retains the scan. Static cron-frequency hits without measured redundant
+run evidence remain modeled residual findings in "Also noticed"; a matching
+static row on a measured workflow is superseded by the measured finding.
 
 ---
 
@@ -3416,46 +4164,104 @@ fix_strategy: multi-language-matrix-without-path-filter
 title_template: "Multi-Language Matrix Without Path Filter"
 -->
 
-**Anti-pattern**: A security/static-analysis workflow uses a matrix to run language-specific scanners (CodeQL, Snyk, Semgrep, dependency-scan) but never gates the matrix legs on whether files of THAT language changed. CodeQL Python runs on JS-only PRs, CodeQL JavaScript runs on Python-only PRs — both consume runner time + analysis time for zero signal.
+**Anti-pattern**: A pull-request workflow runs language-specific work when the change touches none of that language's inputs. This includes a security scanner's language matrix and separate Go, Rust, or Python contract/proof jobs. The unused lane still installs its toolchain and runs its checks, consuming runner time for no signal.
 
 **Detection heuristic**:
 
 - Workflow declares a matrix with `language: [javascript, python, ...]` (or similar)
 - Uses `github/codeql-action/init` (or `snyk/actions`, `returntocorp/semgrep-action`, etc.) with `languages: ${{ matrix.language }}`
-- The workflow has NO preceding `dorny/paths-filter` job or per-leg `if:` checking changed file extensions
+- Or an explicit Go, Rust, or Python lane, or a language-neutral contract/proof/conformance lane, installs that toolchain with `setup-go`, `setup-python`, a Rust toolchain action, or `rustup toolchain install`; a generic primary job using Python only to run repository tooling is not enough. The workflow must also run another language's lane (another job installs a different toolchain, such as `setup-node` or `setup-java`) or declare a complete input map; a single-language project's test job runs for every code change, and its non-code pull requests belong to OPT32
+- The workflow has NO preceding `dorny/paths-filter` job or per-leg `if:` checking changed file extensions. For a per-language lane, a gate is an `if:` reading an upstream job output that comes from `dorny/paths-filter`, `tj-actions/changed-files`, a shell step listing changed files (`git diff --name-only`, `gh pr diff --name-only`) into that output, or a `github-script` comparison; an unrelated upstream output is not a gate, nor is an output that gates only another event (`github.event_name != 'schedule' || needs.scope.outputs.rust == 'true'`). An output the scanner cannot read (from a reusable workflow, a local or unrecognized action, or a script whose output keys are not in the workflow) withholds the finding, and a toolchain step that runs only behind a same-job selector's output (`if: steps.filter.outputs.go == 'true'`) is not counted as an install
 - **Activation fidelity**: only flag when the workflow actually runs on every PR — suppress when the `pull_request:` trigger is `types:`-gated to a non-lifecycle activity (e.g. `types: [labeled]`), since the legs then don't run on a normal PR. (Shared `_pr_trigger_runs_every_pr` in `scan.py`; see OPT33.)
+- **Measured admission**: for a per-language job, require an explicit complete input map (for example, a reused scheduled-change action's `paths:` contract), then compare the exact base and head revisions recorded on each sampled run. Credit only the affected job's measured billed-equivalent minutes when every changed path is inside the workflow's declared input universe and outside that language's inputs. A missing map, stale run identity, unknown input, incomplete comparison, failed lookup, or unreadable job time receives no saving credit.
 
-**Fix**: Add a pre-job that uses `dorny/paths-filter@v3` to detect which languages changed, then gate each matrix leg with `if: needs.changes.outputs.<lang> == 'true'`. Example:
+**Fix**: Derive each lane's complete input set from the repository, then select jobs from the exact pull-request comparison. Run every language job when the lookup is missing, incomplete, capped, malformed, or contains an input whose owner is unknown. A lane may be skipped only when the selector finished and proved that lane untouched. Example (fail-open selector, gated lanes, one aggregate required check):
 
 ```yaml
 jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      js: ${{ steps.filter.outputs.js }}
-      python: ${{ steps.filter.outputs.python }}
+      # An empty output (selector failed or never set it) means "run".
+      go: ${{ steps.select.outputs.go || 'true' }}
+      rust: ${{ steps.select.outputs.rust || 'true' }}
+    steps:
+      - id: select
+        continue-on-error: true
+        uses: actions/github-script@<sha>
+        with:
+          script: |
+            const owners = {
+              go: [/\.go$/, /^go\.(mod|sum|work)$/],
+              rust: [/\.rs$/, /^Cargo\.(toml|lock)$/, /^rust-toolchain/],
+            };
+            const shared = [/^testdata\//, /^\.github\/workflows\/ci\.yml$/];
+            const inert = [/^docs\//, /\.md$/];  // proven to feed no lane
+            const hit = (patterns, path) => patterns.some((re) => re.test(path));
+            const run = { go: true, rust: true };   // default: run everything
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo, pull_number: context.payload.pull_request.number,
+              per_page: 100,
+            });
+            const paths = files.flatMap((f) => [f.filename, f.previous_filename])
+              .filter(Boolean);
+            const known = paths.every((p) => hit(shared, p) || hit(inert, p)
+              || Object.values(owners).some((patterns) => hit(patterns, p)));
+            // listFiles stops at 3000 files: treat a capped or empty list as unknown.
+            if (files.length > 0 && files.length < 3000 && known
+                && !paths.some((p) => hit(shared, p))) {
+              run.go = paths.some((p) => hit(owners.go, p));
+              run.rust = paths.some((p) => hit(owners.rust, p));
+            }
+            core.setOutput('go', String(run.go));
+            core.setOutput('rust', String(run.rust));
+
+  go-contract:
+    needs: changes
+    # Skip only when the selector succeeded AND proved Go untouched.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.go != 'false') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@<sha>
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            js: ['**/*.js', '**/*.ts', '**/*.tsx', 'package.json', 'package-lock.json']
-            python: ['**/*.py', 'pyproject.toml', 'requirements*.txt']
+      - uses: actions/setup-go@<sha>
+      - run: go test ./...
 
-  codeql:
+  rust-contract:
     needs: changes
-    strategy:
-      matrix:
-        language: [javascript, python]
-    if: |
-      (matrix.language == 'javascript' && needs.changes.outputs.js == 'true') ||
-      (matrix.language == 'python'     && needs.changes.outputs.python == 'true')
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust != 'false') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<sha>
+      - uses: dtolnay/rust-toolchain@<sha>
+      - run: cargo test --locked
+
+  ci-ok:  # the required status check
+    needs: [changes, go-contract, rust-contract]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SELECTOR: ${{ needs.changes.result }}
+          GO: ${{ needs.go-contract.result }}/${{ needs.changes.outputs.go }}
+          RUST: ${{ needs.rust-contract.result }}/${{ needs.changes.outputs.rust }}
+        run: |
+          # A lane passes when it ran and succeeded, or when it was skipped
+          # because the selector succeeded and proved it untouched. Any other
+          # skip (a cancelled run, a cancelled selector) fails this check.
+          for lane in "$GO" "$RUST"; do
+            case "$lane" in
+              success/*) ;;
+              skipped/false) [ "$SELECTOR" = success ] || { echo "unproven skip"; exit 1; } ;;
+              *) echo "lane: $lane"; exit 1 ;;
+            esac
+          done
 ```
 
-Caveat: GitHub renders skipped matrix legs as "skipped" (not "passed"). If you have a required-status-check rule on `codeql (javascript)`, change it to `codeql` without the matrix-leg suffix, or make the leg's terminal step a no-op success rather than `if:`-skipping the whole leg. Document the chosen approach in the workflow.
+`dorny/paths-filter` can replace the script when its filters list every input of each lane; give its step `continue-on-error: true` and its job outputs the same `|| 'true'` default. For a scanner matrix, a job-level `if:` cannot read `matrix`: emit the language list from the selector (the full list on any failure) and use `matrix: { language: ${{ fromJSON(needs.changes.outputs.languages) }} }`.
 
-**Real-world example (blen-starter-kit deep-scan)**: `security.yml` runs CodeQL Python and JavaScript on every PR regardless of which app changed. JS-only PRs paid Python init+analyze (~30-60s) for nothing, and vice versa.
+Required checks: a job skipped by its own `if:` reports **Success** to branch protection under its own name, so a gated lane that stays a required check still lets an unrelated pull request merge. That is also why a plain `if: needs.changes.outputs.go == 'true'` is unsafe: when the selector fails, the lane is skipped and its required check reports Success with nothing validated, so the lane condition above runs on any selector result other than a proven `false`. A matrix leg left out of the matrix reports no check at all, so a required `codeql (python)` would stay expected forever; require the `ci-ok` aggregate instead of the per-leg names. `ci-ok` runs under `always()` and accepts a skipped lane only when the selector succeeded and set that lane's output to `false`, so a failed or cancelled lane, a cancelled selector, or a run cancelled before its lanes start fails the required check instead of reporting Success with nothing validated. Do not move this gating into a workflow-level `paths:` filter: a workflow that never starts leaves its required checks pending.
+
+**Public evidence**: [OpenClaw PR #193865](https://github.com/openclaw/openclaw/pull/193865) decides which per-language pull-request jobs to run from the changed paths, and runs every job when the changed-path lookup is unknown or fails.
 
 **Risk**: MEDIUM. If a polyglot file (a Python/JS bridge, or a config that affects both) changes, both legs should still run. The `paths-filter` rules need to be inclusive enough to catch shared config files.
 
@@ -3585,6 +4391,57 @@ and prove both accepted and rejected cases before removing its inner guard.
 
 ---
 
+### OPT111 — Automated Code Review Runs on Every Pull Request Push
+
+<!-- METADATA
+pattern: OPT111
+impact: MEDIUM
+class: static
+detector: yaml-job-correlated
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml"
+fix_strategy: review-once-after-quiet-window
+title_template: "Automated code review runs on every pull request push"
+-->
+
+**Anti-pattern**: An automated code-review action runs for every pull-request
+`synchronize` event. Several fix-up pushes close together can therefore repeat
+the entire review before the author has finished changing the pull request.
+
+**Detection heuristic**: Find a recognizable review action or review-posting
+command in a job whose `pull_request` trigger includes `synchronize`. Require
+the job to run on that activity and require no preceding quiet-window or
+debounce step. Fail closed on an unreadable activity guard or step group.
+Ordinary test, lint and security jobs on `synchronize` are not findings.
+
+**Fix recipe (safest first)**:
+
+1. Review once when the pull request opens or becomes ready for review, and
+   provide an authorized explicit re-review command for later changes.
+2. If automatic re-review is required, debounce head changes outside the
+   hosted runner and review only the latest settled head. Do not spend runner
+   time sleeping merely to create the quiet window.
+3. Preserve the current review policy, authorization and required status.
+   Exercise open, draft-to-ready, synchronize and explicit re-review paths,
+   including a head change while a review is pending.
+
+**Sizing**: Runner-minute effect is a **saving**: the automated review job's
+measured billed compute on automatic re-reviews superseded by a nearby push.
+This is a static finding, so it reports `runner-minute saving: unsized` with
+the reason: the scan reads workflow files only and samples none of the review
+job's runs, so neither the count of superseded automatic reviews nor their
+billed minutes is measured. Review admission can also reduce external model
+usage, but that cost is outside runner-minute sizing and is not estimated here.
+
+**Public evidence**: OpenClaw moved its automated reviewer to review-once with
+an explicit re-review trigger.
+
+**Risk**: MEDIUM. Reducing automatic review frequency can leave a changed head
+unreviewed if ready-state and explicit re-review admission are incomplete.
+Preserve exact-head checks and test every supported review trigger before
+rollout.
+
+---
+
 ### OPT90 — Every Pull Request Pays for Coverage That Could Run After Merge
 
 <!-- METADATA
@@ -3692,6 +4549,72 @@ the reason.
 156783](https://github.com/openclaw/openclaw/pull/156783) batches full
 default-branch validation while preserving pull-request coverage.
 
+
+---
+
+### OPT117 — Job holds a runner while polling another run
+
+<!-- METADATA
+pattern: OPT117
+impact: MEDIUM
+class: data-driven
+detector: actions-run-polling-step
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml"
+fix_strategy: replace-run-polling-with-completion-handoff
+title_template: "Job holds a runner while polling another run"
+-->
+
+**Detection**: A readable step waits on an Actions run or check status. Look for
+a shell loop with a status read, sleep and exit, a standalone `gh run watch`,
+or a status loop with sleep in `actions/github-script`. A single status read
+stays quiet. Where job and step timings match, the polling step must account
+for over half the job duration in a majority of matching occurrences. Call out
+sampled timeouts separately. The report defaults are `DOMINANT_WAIT_SHARE`
+(50%) and `MIN_MEASURED_RUNS` (3 paired timings before sizing). Inspect at most
+four uncached failed attempts per matching workflow for timeout evidence.
+
+**Sizing**: With at least three matched runs and a 30-day workflow count, model
+the change in rounded billed minutes when the wait is removed from successful
+runs. Extrapolate over the sampled completed workflow runs. Jobs without cached
+timings and unsuccessful jobs contribute no credited reduction. The model assumes the same follow-up work runs once after
+an event, with no new runner job. The saving stays below measured completed-job
+compute. Failed, cancelled and timed-out jobs contribute no modeled saving.
+Only a polling step that does nothing but wait is sized. A step that also runs
+other commands, before, after or inside the loop, keeps its finding with the
+runner-minute saving unsized.
+
+**Fix recipe (safest first)**:
+
+1. Check the awaited run identity, required check name, and current failure and
+   cancellation rules. Keep verifying the exact commit that will merge.
+2. Start the same follow-up work from a trusted `workflow_run` or `check_run`
+   completion. Pin it to the intended repository, workflow, event and head SHA.
+   Keep the same verification, failure semantics, and trust boundary. Avoid
+   adding a second runner job or changing which commit can merge. A run started
+   by `workflow_run` or `check_run` reports its checks on the default branch, not
+   on the pull request head. If the waiting job is a required check, have the
+   handoff report a commit status for the same head SHA before removing it.
+3. If an event handoff is impractical, skip launching the waiting job unless
+   follow-up work is needed. Stop waiting at a failed or cancelled upstream run
+   rather than riding the timeout. If a poll is unavoidable, use the smallest
+   runner that still meets the requirements.
+
+**Validation**: Compare representative successful, failed and cancelled runs
+before and after the change. Confirm the required check appears and validates
+the same SHA. Compare runner-minutes separately from merge wait.
+
+```json report-defaults-contract
+{
+  "run-polling-waiter": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt117_run_polling_waiter.py:DOMINANT_WAIT_SHARE": 0.5,
+      "detectors/opt117_run_polling_waiter.py:MIN_MEASURED_RUNS": 3,
+      "detectors/opt117_run_polling_waiter.py:MAX_FAILURE_JOB_PROBES": 4
+    }
+  }
+}
+```
 
 ---
 
@@ -3820,8 +4743,13 @@ or prove which hinted resource causes the wait.
 at least 300 seconds. An entry job under a workflow-level global group is timed
 from the run's creation (first attempt only): GitHub creates that run's jobs only
 when the group frees. Evaluate only a self-hosted label set or a population
-with a resource hint below. On hosted runners an account's concurrent-job limit
-raises queue and in-flight work together, so that queue stays with OPT43.
+with a resource hint below. An unlabeled custom runner group counts only when
+one runner name serves two or more sampled jobs (every GitHub-hosted job, larger
+sizes included, gets a fresh machine) and that name is not a job label or the
+group's name; GitHub's hosted name or image labels, or missing, unique or mixed
+runner metadata, withhold the finding. On
+hosted runners an account's concurrent-job limit raises queue and in-flight
+work together, so that queue stays with OPT43.
 In-flight counts come from one bounded read of every run, any status, created
 in the population's window (three hours before its first sample to its last):
 at most 3 run-list pages, then job lists only for runs whose workflow could use
@@ -3843,7 +4771,8 @@ not reference the ref, head ref, PR number, commit SHA or run id. A job-level
 group replaces the workflow-level one; `${{ github.workflow }}` alone is global
 within its workflow. A label on exactly one repo-level runner when the
 repository's complete runner list is readable (organization runners are not
-visible, else unknown). Android-emulator runner actions, `xcrun simctl` or
+visible, else unknown). A consistent custom runner group with a persistent
+runner reused across sampled jobs, as above. Android-emulator runner actions, `xcrun simctl` or
 `adb`. Matching ports or database names in job-local service containers do not
 establish a shared resource. Correlation is evidence to investigate, not proof
 of causation.
@@ -3864,8 +4793,11 @@ other jobs, no wall-clock credit. Only an established merge-gating job is
 credited. Cap each sampled reduction against all same-run job completion times,
 including queue; an independent later-finishing job removes the credit.
 Incomplete completion data receives no credit. The existing workflow and
-cross-workflow floors then apply. No runner-minute saving: waiting is not
-execution.
+cross-workflow floors then apply. Waiting itself is not execution, so narrowing
+the group or adding capacity claims no runner-minute saving. Moving the step to
+its own job is different: it repeats job checkout and setup, so under `--bmf`
+that option carries a signed added runner-minute cost, or a true unsized reason
+when the added setup was not measured.
 
 **Relations**: Replaces the same workflow's same-job OPT43 finding; a finding
 naming other jobs, or another workflow's, is kept. The merge also accepts
@@ -3929,19 +4861,21 @@ title_template: "Missing Concurrency Groups"
 
 ```yaml
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/')) && github.run_id || format('{0}/{1}', github.event.pull_request.head.repo.full_name || github.repository, github.head_ref || github.ref_name) }}
   cancel-in-progress: >-
     ${{ github.event_name == 'pull_request'
     && github.head_ref != github.event.repository.default_branch }}
 ```
 
-`cancel-in-progress` accepts an expression, so the predicate is re-evaluated per event: `push`, `merge_group`, `schedule`, and tag builds all evaluate to `false` and run to completion; only superseded PR runs are cancelled.
+`cancel-in-progress` accepts an expression, so the predicate is re-evaluated per event: `push`, `merge_group`, `schedule`, and tag builds all evaluate to `false`, so none of them is cancelled; only superseded PR runs are cancelled.
 
-**The group key and the cancel predicate pull against each other — this is the whole design tension, state it before you touch either.** The group key uses `github.head_ref || github.ref_name` — both are the **short** branch name (`head_ref` is set only on `pull_request`; `ref_name` is the short form on `push`, where `github.ref` would be the fully-formed `refs/heads/…`). Unifying them is deliberate: it puts a branch's `push` and `pull_request` runs in the **same** group, which is what buys the push+PR double-trigger dedup (OPT47). Writing `github.head_ref || github.ref` instead would produce different strings for the same branch, the runs would never share a group, and that saving would be zero.
+**Why default-branch and tag runs are keyed on `github.run_id`.** By default (`queue: single`), GitHub keeps at most one running and one pending run in a concurrency group. If a third run joins while one is running and another is pending, the new run replaces the older pending run even when `cancel-in-progress` is false. A group shared by every push to the default branch would therefore drop the middle of three quick merges, and a scheduled run on the default branch could replace a waiting push run. Giving each default-branch and tag run its own `run_id` group means every one of them runs; this is the same combined key as OPT46.
 
-But that same unification is what makes the cancel predicate dangerous. GitHub decides cancellation from the **incoming** run's `cancel-in-progress`, and it cancels every in-progress run in the group *regardless of their settings*. A fork contributor who commits on **their fork's `main`** and opens a PR (the most common fork workflow — likewise a gitflow `main → develop` back-merge PR) produces a PR run with `head_ref == "main"`, i.e. group `CI-main` — the **same group** as the upstream repo's own `push: [main]` run (`ref_name == "main"`). Its predicate would be `true`, so it would cancel the in-flight push-to-`main` run: exactly the harm this recipe exists to prevent, through a different door. The `&& github.head_ref != github.event.repository.default_branch` term closes it **for the default branch**. `github.event.repository.default_branch` is present on **both** the `push` and the `pull_request` payloads, so it needs no per-repo substitution. Residual: the same name-collision exists for any *other* long-lived branch that both receives pushes and can appear as a PR head name (`release/1.x`, `develop`) — if pushes to such a branch must never be cancelled, add an explicit `&& github.head_ref != '<branch>'` term per branch (a general protected-branch set-membership test is not expressible in a substitution-free one-liner).
+**The group key and the cancel predicate pull against each other — this is the whole design tension, state it before you touch either.** On every other branch the key pairs the repository identity (`pull_request.head.repo.full_name` on a PR, `github.repository` on a push) with the short branch name (`head_ref` on a PR, `ref_name` on a push). For an in-repository branch those values match across the `push` and `pull_request` events, which preserves the push+PR double-trigger dedup (OPT47). For a fork, the head repository differs: two contributors can both use GitHub's common `patch-1` branch name without sharing a concurrency group and cancelling one another. `github.head_ref` alone is therefore unsafe on repositories that accept fork contributions. Writing `github.head_ref || github.ref` would instead produce different branch strings for the same in-repository branch, so those runs would never share a group and that saving would be zero.
 
-**Routing (mechanical — check the trigger set the finding's evidence line reports)**: if the workflow has **no `pull_request` trigger** (the detector also fires on `push` alone), `${{ github.event_name == 'pull_request' }}` is never true, the block cancels nothing, and the runner-minute saving is **zero**. In that case use OPT46's **widened** predicate instead of this one.
+GitHub decides cancellation from the **incoming** run's `cancel-in-progress`, and it cancels every in-progress run in the group *regardless of their settings*. The repository-qualified key prevents a fork PR from colliding with an upstream push merely because their branches share a name. The `&& github.head_ref != github.event.repository.default_branch` term still protects in-repository back-merge PRs whose head is the default branch. `github.event.repository.default_branch` is present on **both** the `push` and the `pull_request` payloads, so it needs no per-repo substitution. If pushes to another long-lived branch (`release/1.x`, `develop`) must never be cancelled, add an explicit `&& github.head_ref != '<branch>'` term per branch (a general protected-branch set-membership test is not expressible in a substitution-free one-liner).
+
+**Routing (mechanical — check the trigger set the finding's evidence line reports)**: if the workflow has **no `pull_request` trigger** (the detector also fires on `push` alone), `${{ github.event_name == 'pull_request' }}` is never true, the block cancels nothing, and the runner-minute saving is **zero**. In that case copy OPT46's **widened** block: it combines the same group key, including `github.run_id` for default-branch and tag runs, with a predicate that cancels superseded feature-branch pushes.
 
 **Folded-scalar discipline**: keep the `>-` continuation line at the **same indent** as `${{` (as above) so YAML folds it into one space-joined line; a more-indented line keeps its newline, and an expression carrying a literal newline is not a documented expression — see OPT46's note below for why a mis-folded predicate degrades to a truthy *string* and cancels on **every** event. Equivalently, write the predicate on one line.
 
@@ -3963,10 +4897,14 @@ title_template: "Superseded Runs Not Cancelled (Missing Concurrency or `cancel-i
 
 **Anti-pattern**: A workflow that triggers on `push` (or `pull_request`) for branches where developers commonly push multiple times in quick succession, but the workflow either (a) has **no top-level `concurrency:` block at all**, or (b) has a concurrency group with `cancel-in-progress: false`. In either case, every superseded push run continues to occupy a runner — wasting the entire wall-clock duration of the run for the obsolete commit.
 
-This pattern has two flavors that share the same fix mechanism:
+This pattern has three flavors around the same supersession mechanism:
 
 - **Flavor A — no concurrency block**: workflow triggers on `push` (often with `branches-ignore: [main]` or similar) but has no `concurrency:` block. Common because authors use `concurrency:` for `pull_request` workflows but forget that `push` workflows on branches need it just as much.
 - **Flavor B — `cancel-in-progress: false`**: concurrency group is set but explicitly does not cancel. Stale runs aren't cancelled when a new push arrives.
+- **Flavor C — aggregate runs after cancellation**: cancellation is already on,
+  but an aggregate job uses `if: always()` only to evaluate dependency results.
+  The superseded run still allocates a runner for that aggregate after its useful
+  jobs have been cancelled.
 
 **Detection heuristic**:
 
@@ -3984,6 +4922,15 @@ This pattern has two flavors that share the same fix mechanism:
    grep -rn 'cancel-in-progress: *false' .github/workflows/
    ```
 
+   When cancellation is enabled, also find `if: always()` jobs that `needs:`
+   other checks and whose executable steps do nothing except inspect
+   `needs.<job>.result`, `needs.*.result` or `toJSON(needs)`. Fail closed on an
+   opaque helper, ordinary action, or any build, test, cleanup or deployment
+   command: it is not proven to be an aggregate. Report it only when a complete
+   required-check read shows the aggregate is not a required status check; stay
+   quiet when it is required, when its check name is templated or carries a
+   matrix suffix, or when the read is partial or unreadable.
+
 2. **Quantify wasted compute** — a structural match alone is not enough, and neither is "a branch had ≥2 runs" (sequential commits on a long-lived / default branch each test a distinct commit and were never superseded — cancelling them saves nothing). Measure the runs that ACTUALLY RACED:
    - List runs (all statuses) via `gh api repos/{owner}/{repo}/actions/workflows/{wf}/runs?created=<30d-window>`; group by `head_branch`; within each branch, count a run as **superseded** iff a later-created run **started before it finished** (timestamp overlap of `run_started_at`…`updated_at`). Sequential, non-overlapping runs count 0.
 
@@ -3994,48 +4941,70 @@ This pattern has two flavors that share the same fix mechanism:
 
 **Fix**: Add a top-level concurrency block, and make the *cancellation* conditional — **never** a bare `cancel-in-progress: true`. This pattern fires on workflows that trigger on `push`, and a bare `true` cancels the in-flight run on `main` or on a release tag the moment the next commit lands — a deploy, a publish, or a migration killed halfway. `cancel-in-progress` accepts an expression ([workflow syntax: `concurrency`](https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions#concurrency)), so scope it to the events where a superseded run is genuinely worthless.
 
-**Default (PR-scoped)** — correct whenever the racing runs are PR runs:
+**Flavor C fix — cancellation-aware aggregate (non-required checks only)**:
+when the aggregate is not a required status check, use
+`if: ${{ !cancelled() }}` on it and leave its step-level result check
+unchanged: the job still runs when a dependency ends `failure`, `cancelled` or
+`skipped`, so the check still rejects every result it rejects today. Test both
+halves independently: an
+ordinary failed dependency still makes the aggregate fail, while cancellation
+of the whole superseded run leaves the aggregate without a runner. A required
+aggregate, or one whose required status cannot be read, keeps `if: always()`.
+A job skipped by its `if:` reports success, and a skipped required check does
+not block merging, so on a required aggregate `!cancelled()` would let a head
+run cancelled without a replacement (a manual cancel, or a concurrency group
+shared with another event) pass with nothing validated. The runner time of a
+seconds-long aggregate on cancelled runs is the price of a cancelled head run
+never passing. Runner-minute effect is a **saving**: that aggregate job's
+compute on cancelled runs. Leave it unsized until matched cancelled runs show
+that the runner was allocated and measure its compute; do not infer a number
+from the YAML.
+
+**Default (PR-scoped)** — correct whenever the racing runs are PR runs.
+The PR-scoped predicate enables cancellation only on incoming pull requests.
 
 ```yaml
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/')) && github.run_id || format('{0}/{1}', github.event.pull_request.head.repo.full_name || github.repository, github.head_ref || github.ref_name) }}
   cancel-in-progress: >-
     ${{ github.event_name == 'pull_request'
     && github.head_ref != github.event.repository.default_branch }}
 ```
 
-`push`, `merge_group`, `schedule`, and tag builds evaluate to `false` and run to completion. `merge_group` needs no separate carve-out here — cancelling a queued merge-group run can eject the PR from the merge queue, and this predicate already excludes it.
+`push`, `merge_group`, `schedule`, and tag builds set `cancel-in-progress` to `false`. `merge_group` needs no separate carve-out here — cancelling a queued merge-group run can eject the PR from the merge queue, and this predicate already excludes it.
 
-**A non-cancelled group does not preserve every pending run.** GitHub keeps at
-most one running and one pending run in a concurrency group. If a third run
+**A non-cancelled group does not preserve every pending run.** By default
+(`queue: single`), GitHub keeps at most one running and one pending run in a
+concurrency group. If a third run
 joins while one is running and another is pending, the new run replaces the
-older pending run even when `cancel-in-progress` is false. When every non-PR
-commit must receive its own validation, keep the default cancellation predicate
-but give non-PR events a per-run group:
+older pending run even when `cancel-in-progress` is false. Both blocks use the
+same combined group: default-branch and tag runs select their unique `github.run_id`
+so they cannot replace one another; feature-branch push and PR runs share a
+repository-qualified branch key for cancellation and OPT47 dedup.
+
+If a dedicated default-branch workflow needs serial validation, use a shared
+group with `queue: max` and `cancel-in-progress: false`. GitHub allows up to
+100 pending runs and processes them in the order they start waiting. Keep this
+queue separate from feature-branch cancellation: `queue: max` cannot be
+combined with a `cancel-in-progress` value of `true`.
+
+Do not add `github.event_name` to this group when the same workflow handles
+both events: adding `github.event_name` to a `push` + `pull_request` workflow
+splits one branch into separate event groups,
+so the OPT47 push+PR duplicate runs can no longer supersede or cancel one
+another. Both blocks deliberately omit it. If every event truly must be
+independent, adding the event name is an explicit trade: it preserves those
+event-specific runs but gives up OPT47 dedup.
+
+**The tension you must not "simplify" away.** The branch key pairs the repository identity (`pull_request.head.repo.full_name` on a PR, `github.repository` on a push) with the short branch name (`head_ref` on a PR, `ref_name` on a push). An in-repository branch still lands its `push` and `pull_request` runs in the same group, preserving OPT47 dedup. Forks stay separate, so two contributors' same-named `patch-1` branches cannot cancel each other. `github.head_ref` alone is unsafe on a repository that accepts fork contributions. Writing `github.head_ref || github.ref` instead yields two different branch strings for one in-repository branch, so those runs never share a group and that saving is zero.
+
+Cancellation is decided by the **incoming** run's `cancel-in-progress`, and it kills every in-progress run in the group *regardless of their settings*. Repository qualification removes the fork-name collision. The `&& github.head_ref != github.event.repository.default_branch` term still protects an in-repository back-merge PR whose head branch is the default branch. `github.event.repository.default_branch` is present on **both** the `push` and the `pull_request` payloads (and on `pull_request` it is the base/upstream repo's default branch), so it needs no per-repo substitution. If pushes to another long-lived branch (`release/1.x`, `develop`, `production`) must never be cancelled, add an explicit `&& github.head_ref != '<branch>'` term per branch, exactly as the widened form's release-branch note below prescribes for `github.ref`.
+
+**Widened (Flavor A — waste is on feature-branch pushes)** — a `push`-triggered workflow (e.g. `branches-ignore: [main]`) gets *zero* benefit from the PR-scoped predicate, because it never sees a `pull_request` event. The widened predicate also enables cancellation on feature-branch pushes.
 
 ```yaml
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: >-
-    ${{ github.event_name == 'pull_request'
-    && github.head_ref != github.event.repository.default_branch }}
-```
-
-This preserves PR supersession by pull-request number while making each `push`,
-`merge_group`, `schedule`, tag, and manual run independent. Do not use this key
-for the widened feature-branch-push recipe below: unique push groups cannot
-cancel superseded feature-branch runs, so that recipe and an every-commit
-validation requirement are mutually exclusive for the same event.
-
-**The tension you must not "simplify" away.** The group key uses `github.head_ref || github.ref_name` — both are the **short** branch name (`head_ref` is set only on `pull_request`; `ref_name` is the short form on `push`, where `github.ref` would be the fully-formed `refs/heads/…`). That is deliberate: it lands a branch's `push` and `pull_request` runs in the **same** group, which is the whole point of the push+PR double-trigger dedup (OPT47). Writing `github.head_ref || github.ref` instead yields two different strings for one branch, the runs never share a group, and that saving is zero.
-
-**And that unification is exactly what makes the cancel predicate dangerous.** Cancellation is decided by the **incoming** run's `cancel-in-progress`, and it kills every in-progress run in the group *regardless of their settings*. A fork contributor commits on **their fork's `main`** and opens a PR (the most common fork workflow; a gitflow `main → develop` back-merge PR does the same): that PR run has `head_ref == "main"` → group `CI-main` — the **same group** the upstream repo's own `push: [main]` run sits in (`ref_name == "main"`). Without a guard its predicate is `true`, so it **cancels the in-flight push-to-`main` run** — the very harm this recipe exists to prevent, through a different door. The `&& github.head_ref != github.event.repository.default_branch` term closes it **for the default branch**: a PR whose head branch *is* the default branch never cancels. `github.event.repository.default_branch` is present on **both** the `push` and the `pull_request` payloads (and on `pull_request` it is the **base**/upstream repo's default branch, which is the one that matters), so it needs no per-repo substitution. Residual: the same name-collision applies to any *other* long-lived branch that both receives pushes and can appear as a PR head name (`release/1.x`, `develop`, `production`) — if pushes to such a branch must never be cancelled, add an explicit `&& github.head_ref != '<branch>'` term per branch, exactly as the widened form's release-branch note below prescribes for `github.ref`.
-
-**Widened (Flavor A — waste is on feature-branch pushes)** — a `push`-triggered workflow (e.g. `branches-ignore: [main]`) gets *zero* benefit from the PR-scoped predicate, because it never sees a `pull_request` event. Cancel on every ref *except* the protected ones:
-
-```yaml
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/')) && github.run_id || format('{0}/{1}', github.event.pull_request.head.repo.full_name || github.repository, github.head_ref || github.ref_name) }}
   cancel-in-progress: >-
     ${{ github.event_name != 'merge_group'
     && github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
@@ -4049,7 +5018,7 @@ Two terms that look redundant and are not:
 - `github.event_name != 'merge_group'` — a merge-group run's `github.ref` is a `gh-readonly-queue/...` ref, so the branch and tag terms alone would **not** exclude it, and cancelling it can eject the PR from the queue.
 - `github.head_ref != github.event.repository.default_branch` — if this workflow ever also sees `pull_request` events, a PR's `github.ref` is `refs/pull/N/merge`, which passes the branch test and the tag test. That is the same fork-PR-from-`main` hole described above; this term is its guard here.
 
-If the repo also protects long-lived **release** branches that must never be cancelled, add an explicit term (e.g. `&& !startsWith(github.ref, 'refs/heads/release/')`). `github.ref_protected` looks like a shortcut for that, but it is unreliable in **both** directions and this catalog does not recommend it: an *unprotected* default branch reads `false` (→ it gets cancelled — the bug), and repo **rulesets** increasingly target `~ALL` branches, which makes `ref_protected` `true` on ordinary feature branches (→ the predicate never fires and the saving is **zero**).
+If the repo also protects long-lived **release** branches that must never be cancelled, add an explicit term (e.g. `&& !startsWith(github.ref, 'refs/heads/release/')`). That term stops cancellation only: those pushes still share one group, where a newer pending run replaces an older one, so also add the branch to the group's `github.run_id` selector by appending `|| startsWith(github.ref, 'refs/heads/release/')` right after its `startsWith(github.ref, 'refs/tags/')` test. `github.ref_protected` looks like a shortcut for that, but it is unreliable in **both** directions and this catalog does not recommend it: an *unprotected* default branch reads `false` (→ it gets cancelled — the bug), and repo **rulesets** increasingly target `~ALL` branches, which makes `ref_protected` `true` on ordinary feature branches (→ the predicate never fires and the saving is **zero**).
 
 Keep the continuation lines at the **same indent** as `${{` (as above). YAML folds a `>-` block into one space-joined line only for lines at the base indent; a *more-indented* line keeps its newline, and an expression carrying literal newlines relies on undocumented lexer behavior — if it were ever read as a plain string, a non-empty string is truthy and the workflow would cancel on **every** event, which is exactly the failure this recipe exists to prevent. (`>-` also chomps the trailing newline; `|` / `>` would leave one, and `"false\n"` is truthy.) Equivalently, write the whole predicate on one line.
 
@@ -4058,11 +5027,13 @@ Keep the continuation lines at the **same indent** as `${{` (as above). YAML fol
 **Real-world example (2026-05)**: a `Pre-merge` workflow triggered on `push` with `branches-ignore: [main]` and had no top-level concurrency block. 62% of branches had ≥2 runs in a 30-day window. Adding the **widened** block above (this is a Flavor A / push-triggered case) saved an estimated 70-125 min/mo of runner compute.
 
 **Public evidence**: [OpenClaw Crabbox pull request #2286](https://github.com/openclaw/crabbox/pull/2286)
-groups by event and pull-request number, with the run ID as the fallback for
-non-PR events, so default-branch and manual validations cannot replace one
-another in the pending slot.
+cancelled pull-request runs on a newer push while keeping main runs per commit.
+[OpenClaw Crabbox pull request #2868](https://github.com/openclaw/crabbox/pull/2868)
+replaced `if: always()` on result-aggregating jobs with `if: !cancelled()`; on a
+superseded run, all old work was cancelled and the aggregate jobs acquired no
+runner.
 
-**Tier-2 render note**: When the detector can prove overlap from real run timestamps, OPT46 is eligible for the first-class runner-minute section only if the finding is stamped `sizing_basis=measured` and carries a `tier2_neutrality` certificate. Modeled or uncertified instances stay in the residual "Also noticed" appendix.
+**Tier-2 render note**: When the detector can prove overlap from real run timestamps, OPT46 is eligible for the first-class runner-minute section only if the finding is stamped `sizing_basis=measured` and carries a `tier2_neutrality` certificate. Modeled or uncertified instances, including the static Flavor C candidate before matched cancelled-run measurement, stay in the residual "Also noticed" appendix.
 
 ---
 
@@ -4232,6 +5203,69 @@ counterfactual is not modeled.
 
 ---
 
+### OPT121 — Test process stays open after its final summary
+
+<!-- METADATA
+pattern: OPT121
+impact: MEDIUM
+class: data-driven
+detector: test-exit-tail
+risk: MEDIUM
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,**/conftest.py,**/*.test.*"
+fix_strategy: confirm-and-remove-unused-test-exporter
+title_template: "Test process stays open after its final summary"
+-->
+
+**Detection:** Compare the final native pytest, Vitest or Jest summary
+timestamp with the Jobs API completion timestamp for the same drilled test
+step. Report the gap when it is at least five seconds and ten percent of the
+step. Hold back when the summary or any log line's timestamp is unreadable,
+the output was replayed from cache, or the step shows unrelated work after the
+summary. Runner and package-manager footers such as Jest's `Ran all test
+suites.` are not work. An exporter connection failure, retry or timeout in the
+tail points to a possible cause. Without that warning a single summary leaves
+the cause unclassified, and several separate summaries in one step withhold the
+finding. Static exporter configuration supports a cause and never sizes the
+gap. A tail without a warning is withheld when the workflow or job already sets
+a test-time disable: `OTEL_SDK_DISABLED=true`, `OTEL_TRACES_EXPORTER=none`,
+`DD_TRACE_ENABLED=false` or an empty `SENTRY_DSN`.
+
+**Sizing:** Quote both timestamps and the measured gap in this capture.
+Leave merge-wait and runner-minute savings uncredited until a benchmark
+isolates the cost. The gap is per captured step. It does not measure the sum
+of wait across its processes, workers or shards.
+
+**Options, from lowest to higher risk:**
+
+1. Check the test setup for OpenTelemetry, Datadog or Sentry and read the
+   exporter warnings. Check whether the collector is available in CI.
+2. If tests do not use the exporter, disable it in the test environment or
+   configure a no-op exporter. Check the SDK's own settings, such as
+   `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none`.
+3. Keep an in-memory exporter for tests that check tracing behavior.
+   Compare the same revision and runner before and after, with identical
+   collected and passed test counts and assertions. Verify that the measured
+   post-summary gap shrinks.
+
+**Evidence:** [How we made our CI 3x faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster)
+reports that a tracing library held each test process open about ten seconds
+at exit while looking for a collector. The fix disabled its telemetry writer
+in tests.
+
+```json report-defaults-contract
+{
+  "test-exit-tail-minimum": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt121_test_exit_tail.py:MIN_TAIL_S": 5.0,
+      "detectors/opt121_test_exit_tail.py:MIN_TAIL_SHARE": 0.10
+    }
+  }
+}
+```
+
+---
+
 ### OPT100 — Infrastructure Faults Fail the Whole Run
 
 <!-- METADATA
@@ -4391,7 +5425,7 @@ title_template: "The Same Job Is Measurably Faster on Another Runner"
 
 > **Disclosure (rendered on every OPT81 card, prompt and this entry).** The publisher of this skill sells CI runners. This finding compares your own runs on runner classes you already use (A1), or names a class of lever and asks you to benchmark before believing any number (A2); it never prices a runner.
 
-**TL;DR**: Your own run history already shows one job running on two kinds of runner, and it is clearly faster on one of them (A1). Or, when nothing cheaper is left for a slow compute job on a standard runner, the report names a different or larger runner class as the last lever it can name and asks you to benchmark it (A2).
+**TL;DR**: Your own run history already shows one job running on two kinds of runner, and it is clearly faster on one of them (A1), or shows two explicit sizes of one class completing the same work within 5% so an ordinary route can be downsized. Or, when nothing cheaper is left for a slow compute job on a standard runner, the report names a different or larger runner class as the last lever it can name and asks you to benchmark it (A2).
 
 **Anti-pattern**: A job that sets the merge wait runs on a runner class slower than one the repository already uses for the same job, or a compute-bound long pole has no cheaper lever left and nobody has measured it on a different or larger runner class.
 
@@ -4407,6 +5441,8 @@ title_template: "The Same Job Is Measurably Faster on Another Runner"
 6. `p50(slow) − p50(fast) ≥ max(30s, 25% of p50(slow))` (`_OPT81_MIN_GAP_S`, `_OPT81_MIN_GAP_FRAC`).
 
 Credit: the measured gap counts as wall-clock **only** when the job is its workflow's long pole, the two labels are not a runner matrix (a matrix runs both legs in every run; the slower leg sets the wait, and the finding states the gap without crediting it), and the job ran on the slower label **strictly more often** than on the faster one, counted on the same successful runs compared (an exact tie is not dominant), and the slower label is the one the long pole's median is measured on (the label the job runs on most across every run and outcome, unclassifiable labels included). When another label sets that median (a self-hosted label, or failed runs on the faster label), moving the slower label's runs does not move the wait: the gap is stated and the credit is held, counted as `slow_label_is_not_the_poles_population`. It is pre-capped at the workflow's critical-path headroom and then passes through the same cross-workflow cascade as every other credited saving. **Runner-minutes are never credited**: the finding says "unknown: a different runner class bills differently and this audit carries no rate table". The evidence shows both distributions and their sample counts, and `tests/verify_report.py` re-derives every number from the stamped per-run rows (label, duration, step-list hash): both medians, both counts, the class decision, the step-list equality, the gap and the floor.
+
+**A1 downsize extension — measured, same class, image and platform.** When two labels name two explicit core counts of one runner class and one image, on the same operating system and architecture, five successful interleaved samples per size execute the identical step list, and their medians are within 5% in either direction, OPT81 reports that the smaller runner is about as fast. The finding reads "same speed on a smaller runner size: about the same runner-minutes, billed at the smaller size's lower rate". It credits no merge-wait reduction and no wall-clock or runner-minute saving. Its runner-minute and cost effect reads "runner-cost saving: unsized (ci-speedup does not price runners; the smaller size bills at a lower per-minute rate)", and the report's group heading carries the same unsized reason. The evidence names both sample counts and both medians. A route whose job or workflow name says it is pinned, frozen, a compatibility leg, legacy, or a release, publish or deploy path is not a downsize candidate (`downsize_pinned_or_compatibility_route`). A size matrix, where both sizes run in every run, is not one either (`downsize_runner_matrix`): dropping a leg removes a configured run. The safest recipe changes only ordinary routes and retains those routes; the rollout verifies identical work, memory headroom, reliability and latency. Evidence: openclaw/openclaw#195768, paired samples of one job on two runner sizes, the smaller within a few percent of wall-clock.
 
 **A2 — advisory, the lever of last resort.** No number anywhere: no wall-clock, no runner-minutes, no estimate. It fires only when all of the following hold:
 
@@ -4433,7 +5469,7 @@ Benchmark required either way: run the job on the candidate runner beside its cu
 
 **Withheld, not silent**: every gate is tallied per audit, on the findings document (`opt81_withheld_by_gate`). A candidate the audit measured and could not decide — an unclassifiable label, too few samples on two labels, three or more qualifying labels, two labels that ran in different periods, differing step lists, or a pole whose step timings could not be read — is listed under `opt81_withheld_candidates` and stated in plain English on the report's `runner class: held back` row.
 
-**Pricing**: this entry never prices a runner and states no price. It is not a revival of the retired OPT66 (the removed published-rate ceiling); OPT81 compares measured durations only.
+**Pricing**: this entry never prices a runner and states no price, no per-minute rate figure and no rate ratio, the downsize extension included. It is not a revival of the retired OPT66 (the removed published-rate ceiling); OPT81 compares measured durations only.
 
 ---
 
@@ -5206,38 +6242,50 @@ title_template: "Runtime TypeScript Transpilation on the Long Pole"
 -->
 
 **TL;DR**: A long-pole tool or test step starts through `tsx`, `ts-node`, or a
-`node --loader` / `node --import` TypeScript hook, and a structured summary
-derived from a retained CPU profile attributes a material share of the job to
-the loader. Precompile the
-exact tool surface once, or preload a cached transform, then make any fallback
-to runtime transpilation fail loudly.
+`node --loader` / `--import` / `--require` TypeScript hook, transpiling the same
+files on every process start. Measure the loader's share of the step, then
+precompile the exact tool surface once, or preload a cached transform, and make
+any fallback to runtime transpilation fail loudly.
 
-**Detection heuristic** (every gate required):
+**Detection heuristic** (default path, every gate required):
 
-1. The captured representative job is a measured long pole.
-2. Its log contains a command boundary that directly invokes `tsx` or `ts-node`,
-   or invokes `node` with a `tsx`, `ts-node`, or `jiti` loader hook. A prose
-   mention does not count.
-3. The same step emits `CI_SPEEDUP_RUNTIME_TS_PROFILE_V1` with the loader,
-   self-time in milliseconds, retained `.cpuprofile` filename and SHA-256. The
-   workflow produces this line from its CPU-profile parser; Node's
-   `--cpu-prof` flag does not emit such a summary by itself. A loader-looking
-   command or a free-form `jiti self time` line is not evidence of expensive
-   transpilation: the transform cache may already be warm, and unaffiliated log
-   text must not receive measured credit.
-4. The profiled self-time is at least 30 seconds and at least 20% of the job's
-   measured wall, and does not exceed that wall. Smaller or impossible
-   observations stay silent.
+1. The step is on a measured long pole: its measured p50 is at least 20 seconds
+   and at least 15% of the pole job's p50 (the OPT83 step floors).
+2. The step's workflow `run:` command, resolved through `package.json` scripts
+   the same way OPT84 reads them (`pnpm test` -> `tsx --test src/*.test.ts`),
+   starts a runtime TypeScript loader: the `tsx`, `ts-node` or `ts-node-esm`
+   binary (directly or through `npx`, `pnpm exec`, `yarn`, `bunx`); `node` with
+   `--loader`, `--experimental-loader`, `--import`, `-r` or `--require` naming
+   `tsx` or `ts-node` (`tsx/esm`, `ts-node/register`, `ts-node/esm` ...); or a
+   `NODE_OPTIONS` carrying such a flag, inline (`cross-env` and `env` read
+   through) or in the step, job or workflow `env`. A package script whose name
+   only starts with a loader name (`yarn tsx-lint`), an `echo`, a comment, and
+   a precompiled `node dist/...` do not count. A command the read cannot follow
+   (an expression, a directory change, an unreadable script) stays quiet.
+
+Without a profile the loader's share of the step is unknown, so the finding is
+unsized on both axes and its fix starts with measuring it.
+
+**Upgrade path** (profiled): when the same step also emits
+`CI_SPEEDUP_RUNTIME_TS_PROFILE_V1` with the loader, self-time in milliseconds,
+retained `.cpuprofile` filename and SHA-256 (produced by the workflow's own
+CPU-profile parser; Node's `--cpu-prof` flag does not emit such a summary by
+itself), and that self-time is at least 30 seconds and at least 20% of the job's
+measured wall without exceeding it, the finding is sized from the profile.
+A free-form `jiti self time` line or a summary in another step is not evidence.
 
 **Fix recipe**, safest first:
 
-1. Identify the exact TypeScript entry surfaces the measured command loads.
+1. Measure first: profile one run of the step (`node --cpu-prof`, or one
+   instrumented run) to learn the loader's self time. Skip the rest if it is
+   small.
+2. Identify the exact TypeScript entry surfaces the measured command loads.
    Precompile those surfaces once, or preload their cached transform through the
    existing module graph. Keep the same module format, inputs, and outputs.
-2. Add a guard around the exercised path that records every runtime-loader
+3. Add a guard around the exercised path that records every runtime-loader
    fallback and fails if the count is non-zero. The guard is part of the fix:
    without it, a new entry surface can silently restore the long pole.
-3. Compare generated bytes where applicable, run the same tests, and profile the
+4. Compare generated bytes where applicable, run the same tests, and profile the
    same command again on the same runner class and cache state.
 
 **Guardrail**: do not skip an entry surface, commit stale generated output, or
@@ -5246,16 +6294,19 @@ module resolution, source-map behavior, test coverage, failures, and exit
 status. A warm transform cache is acceptable only when its key includes every
 source and toolchain input that changes the emitted code.
 
-**Sizing**: the structured profile summary's loader self-time is a ceiling on both per-run wall
-clock and runner-minute saving. It is multiplied by the measured 30-day run
-volume, then clamped to the affected job's measured completed-run compute. The
-realized saving is the matched before/after difference after the guarded
-replacement; the report never credits more than the profiled self-time.
+**Sizing**: on the default path both axes read
+"unsized (loader share not measured; the step's measured p50 of N s is an upper
+bound)"; the step's duration is never credited as a saving. On the profiled
+path the loader self-time is a ceiling on both per-run wall clock and
+runner-minute saving: "runner-minute saving: at most N/month (profiled loader
+ceiling from 1 representative run x R workflow runs in 30 days)", clamped to the
+affected job's measured completed-run compute. The realized saving is the
+matched before/after difference after the guarded replacement.
 
 **Real-world example (OpenClaw)**, their numbers, not a forecast for another
 repository: openclaw/openclaw [#109757](https://github.com/openclaw/openclaw/pull/109757)
-reported a prompt-snapshot step falling from 354 seconds to 54 seconds after
-preloading the exact plugin surfaces and adding a zero-runtime-loader guard.
+reported 354 seconds falling to 54 seconds for the runtime-transpilation fix in
+that pull request.
 
 **Risk**: **MEDIUM**. The mechanical change is reversible, but a missing entry
 surface can leave CI green while testing a different path. The fallback guard
@@ -5291,6 +6342,14 @@ title_template: "Missing Dependency Caching"
    - Go: `go build`, `go test` → check for `actions/setup-go` with `cache: true` or `actions/cache` targeting `GOMODCACHE`
    - Java: `mvn`, `gradle` → check for `actions/cache` targeting `~/.m2` or `~/.gradle`
    - JS: `npm ci`, `pnpm install`, `yarn install` → check for `actions/setup-node` with `cache:` or `actions/cache`
+   - Bun: `bun install`, `bun i`, `bun ci` → check whether a cache action covers
+     Bun's install cache: the literal directory set by `BUN_INSTALL_CACHE_DIR` or
+     `[install.cache] dir` in `bunfig.toml`, else `$BUN_INSTALL/install/cache`,
+     else `$XDG_CACHE_HOME/.bun/install/cache`, else `~/.bun/install/cache`.
+     A cached `node_modules` for the install directory also counts as persisted.
+     Hold the finding when the directory cannot be resolved or a local action
+     may persist it. `actions/setup-node` caching does not cover this directory,
+     and `oven-sh/setup-bun` caches only the Bun executable.
    - C++: `cmake`, `make`, `ninja` → check for `actions/cache` targeting build dir, or `ccache`/`sccache`
 2. Flag if the ecosystem's build/install commands are present but no corresponding cache action exists.
 3. Count total jobs affected — in sharded/matrix workflows, the waste multiplies.
@@ -5319,6 +6378,24 @@ cache budget. In multi-job workflows, use one key family per compilation mode so
 incompatible artifacts cannot overwrite or restore each other. Give only one job
 permission to save each mode's cache, such as with a `save-if` condition; the
 other jobs restore it without racing to publish separate entries.
+
+For Bun, persist the install cache with `actions/cache`, key it by OS and
+`hashFiles('bun.lock')`, and use a stable Bun/OS restore prefix. Restore from
+pull requests and save from the default branch so later PRs can find the entry
+(see OPT96). Compare cold and warm installs on the same runner class and
+measure actual hit rate from sampled runs before crediting runner-minute
+savings. A sample without a warm install is unsized.
+
+If the repository already uses `[install] linker = "isolated"`, benchmark
+`globalStore = true` as a follow-up only. It puts shared package installations
+under the same cache directory. With that directory persisted, time installs
+after deleting `node_modules`, with and without the setting, on the same
+commit and runner class. The single comparison linked in #512 does not identify
+the repo, machine, or cache state.
+[Bun global cache](https://bun.com/docs/pm/global-cache) ·
+[bunfig.toml](https://bun.com/docs/runtime/bunfig) ·
+[Isolated installs](https://bun.com/docs/pm/isolated-installs) ·
+[Bun in CI](https://bun.com/docs/guides/runtime/cicd)
 
 ---
 
@@ -5461,7 +6538,10 @@ fix_strategy: profile-the-compile
 title_template: "The compile is the long pole and nobody profiled it"
 -->
 
-**Not auto-detected yet.** Like OPT86, no pass emits OPT91, so the audit never reports it on its own and never claims to have checked it. No audit phase applies it; a reader applies it by hand, reading the slow build step and the compiler's own timing reports against the heuristic below.
+The compiler-profile flavor remains manual: no pass infers a compiler hotspot
+without timing evidence. A narrow Xcode CI flavor is auto-detected from workflow
+YAML when a compiling `xcodebuild` invocation leaves its index store on, or a
+simulator build/test uses a generic destination without one host architecture.
 
 **TL;DR**: The slowest job's time goes to compiling, the cache is already doing its job, and nobody has asked the compiler where the time goes. Profile the compile with the compiler's own timing reports, then fix the hotspot it names: a build-profile setting that costs far more build time than it returns at runtime, or one piece of code that is expensive to compile.
 
@@ -5475,6 +6555,32 @@ title_template: "The compile is the long pole and nobody profiled it"
 2. The cache is not the explanation: dependencies are restored, or the job builds clean by design (a release build), and the slow part is compiling the project's own code or the final optimized link.
 3. Nobody has read the compiler's timing report for this job (a report CI already produces but nobody examines counts as unread; check the workflow for it and whether its artifact survives), or the report names one dominant item: for Rust, `cargo build --timings` (per crate) and `-Z time-passes` (per compiler pass, nightly); for TypeScript, `tsc --extendedDiagnostics` or `--generateTrace`; for C and C++, Clang's `-ftime-trace`.
 
+**Static Xcode CI check**:
+
+1. Inspect workflow `run:` steps that invoke `xcodebuild` for `build`, `test`,
+   `build-for-testing`, `archive` or `analyze`. A version probe, a listing or
+   `-showBuildSettings` call, `test-without-building`, and an option value that
+   spells an action (`-derivedDataPath build`) do not compile and stay quiet.
+2. Flag the index store when the build uses an unoptimized configuration (no
+   `-configuration` on a non-archive action, or a Debug one), which is where
+   Xcode's `Default` setting writes it, unless the command, the effective
+   workflow/job/step environment, or a repository `.xcconfig` or
+   `project.pbxproj` sets `COMPILER_INDEX_STORE_ENABLE=NO`. An archive, a
+   Release build and a templated configuration stay quiet. A job whose steps
+   read the index store (Periphery, an IndexStoreDB tool, a copied
+   `Index.noindex` DataStore) stays quiet.
+3. On simulator build/test work, also flag a `generic/platform=… Simulator`
+   destination unless one architecture is selected: `ARCHS` set to `arm64`,
+   `x86_64`, the host's `uname -m` or a runner-architecture expression,
+   `-arch`, `EXCLUDED_ARCHS`, or a repository setting. A multiple-architecture
+   `ARCHS` value does not clear the finding. Keep a generic device destination
+   for an archive/release build; it is not this simulator-test waste.
+4. Withhold the finding when the workflow text cannot classify an input: a
+   setting taken from a shell variable, a `-xcconfig` file or
+   `XCODE_XCCONFIG_FILE`, an unreadable repository settings file, or an
+   unreadable parallel step group. An invocation hidden in a helper or source
+   program is not classified from workflow YAML.
+
 **Fix recipe**:
 
 1. Profile the slow target on the same runner class with the same cache state as the slow job (dependencies restored, or a clean build when the job builds clean by design), and keep the report. A clean build profiled separately is a comparison, not the measurement.
@@ -5482,9 +6588,21 @@ title_template: "The compile is the long pole and nobody profiled it"
 3. If one crate, module or construct dominates, change that code (for example a macro that generates heavy wrappers for every implementation, or deeply nested generics), keeping its public shape where possible.
 4. Re-profile, and record the before and after with the commands used, so a later regression can be measured the same way.
 
+For the static Xcode flavor, start with the two independent settings: add
+`COMPILER_INDEX_STORE_ENABLE=NO` to CI build/test invocations whose index is not
+consumed, then restrict `ARCHS` to the runner host for generic simulator builds.
+Preserve the project, scheme, configuration, signing flags, test selection and
+outputs. Do not replace a generic archive/release destination. Measure each
+setting against the same runner class and cache state so either can be rolled
+back independently if output parity changes.
+
 **Guardrail**: a release-profile setting changes the product, not just the build. Measure the runtime and size of what ships before changing it, and keep the shipped artifact on the settings that were measured. A profile setting used only to speed up CI must not silently become the release setting.
 
-**Sizing: uncredited**. No `_SIZING` model. The ceiling is the measured compile share of the step; the saving is what the next profile and the next sampled runs show.
+**Sizing: uncredited**. No `_SIZING` model. The ceiling is the measured compile share of the step; the saving is what the next profile and the next sampled runs show. For the static Xcode flavor, the runner-minute effect is a **saving** of part of the build's compile time, never the whole step; the finding reads `runner-minute saving: unsized (no matched before/after builds isolate these settings, and this static check does not read the workflow's run volume)`. The public result below is evidence that the lever can matter, not a forecast for another repository.
+
+**Public Xcode evidence**: [OpenClaw pull request #187136](https://github.com/openclaw/openclaw/pull/187136)
+made this change to its Xcode CI build and reports the median build time down
+45.8%. That is their result, not a forecast for your repository.
 
 **Real-world example (OpenAI)**, their numbers, not a forecast for your repo:
 
@@ -5575,6 +6693,291 @@ the before/after benchmark exists.
 **Conservative rollout**: land one profile override at a time, confirm the cache
 key changes, and sample subsequent coverage runs for time and coverage drift.
 
+
+---
+
+### OPT116 — The Test Database Is Rebuilt From an Empty Schema on Every Run
+
+<!-- METADATA
+pattern: OPT116
+impact: HIGH
+class: data-driven
+detector: measured-test-schema-build
+risk: MEDIUM
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,**/migrations/**,**/*.sql"
+fix_strategy: reuse-test-schema-with-migration-coverage
+title_template: "The Test Database Is Rebuilt From an Empty Schema on Every Run"
+-->
+
+**Detection:** A measured test-database build accounts for at least 20 seconds
+and at least 15% of the drilled job. A dedicated schema step is matched to its
+workflow command, including resolvable package scripts, and counts only when
+the job builds its own database (a database service container, or a command
+that creates or resets it) and runs a test suite afterwards. A step with a
+`name:` is joined to its timed step through the workflow. A package script
+whose owning package.json defines `pre` or `post` hooks for it, or whose owner
+cannot be resolved, withholds the step time. Inside a Django or
+pytest-django test step, the interval starts with the first creation line and
+ends with the last completed migration; a suite's end or a second creation of
+the same database starts a separate build, and only build intervals are
+summed. Count application lines and distinct
+worker databases. Report elapsed wall time for the interval so concurrent
+worker activity is counted once. Missing timestamps or an unreadable
+schema-build wrapper withhold the recommendation.
+
+**Options, from lowest to highest risk:**
+
+1. Load a framework schema or squash long-settled migrations. Rails can use
+   `db:schema:load` and Django can use `squashmigrations`. Alembic can stamp
+   the matching revision after loading its complete generated schema.
+2. Reuse the database on persistent runners with a key covering all inputs.
+   pytest-django supports `--reuse-db` and Django supports `--keepdb`.
+3. Build once and clone per worker. PostgreSQL can clone from a template
+   database without replaying its migrations for each worker.
+4. When every schema and fixture input can be enumerated, restore a saved
+   database dump or service image keyed on those inputs. Rebuild on a miss.
+   Withhold this option for runtime-generated schema or migrations that invoke
+   unenumerated data scripts.
+
+**Keep migrations covered.** Apply changed migrations against the saved state
+or rebuild from empty when a PR changes migrations or schema. Keep one full
+from-empty run on the default branch. Preserve per-test transaction rollback,
+truncation, or flush.
+
+**Sizing:** The measured segment is a ceiling. Benchmark restore or template
+cloning on the same runner class before counting time or compute saved.
+
+**Sources:** [PostgreSQL template databases](https://www.postgresql.org/docs/current/manage-ag-templatedbs.html),
+[pytest-django database reuse](https://pytest-django.readthedocs.io/en/latest/database.html#reuse-db-don-t-remove-the-test-database-between-test-runs),
+[Django keepdb](https://docs.djangoproject.com/en/stable/ref/django-admin/#cmdoption-test-keepdb),
+[Django migration squashing](https://docs.djangoproject.com/en/stable/topics/migrations/#migration-squashing),
+and the [Rails schema-dumping guide](https://guides.rubyonrails.org/active_record_migrations.html#schema-dumping-and-you).
+
+---
+
+### OPT118 — Test files repeatedly create a jsdom environment
+
+<!-- METADATA
+pattern: OPT118
+impact: MEDIUM
+class: data-driven
+detector: vitest-environment-phase
+risk: MEDIUM
+affected_files: "vitest.config.*,vite.config.*,jest.config.*,package.json,**/*.test.*,**/*.spec.*,**/*.cpuprofile"
+fix_strategy: compare-alternate-dom-test-environments
+title_template: "Test files repeatedly create a jsdom environment"
+-->
+
+**Detection:** In a drilled Vitest step, the native `Duration` line must time
+`environment` at 20 seconds or more and above the `tests` phase. The resolved
+config or the reported files' environment comments must confirm jsdom. Keep
+computed and unreadable configurations and unrecognized summaries withheld.
+Jest prints no equivalent phase time, so a drilled Jest step with a literal
+jsdom configuration is an unsized observation.
+
+**Sizing:** The reported environment phase is an uncredited ceiling on the
+measured work. It may sum overlapping workers and some setup remains under
+either environment. Benchmark the same files on the same commit and runner
+class before attributing merge-wait or runner-minute savings.
+
+**Options, from lowest to higher risk:**
+
+1. Keep jsdom as the default. Put a reviewed batch of files in a second
+   Vitest project using `happy-dom`. For Jest, use a second Jest config with
+   an appropriate happy-dom environment adapter.
+2. Run the same files and assertions in both environments over real PR
+   traffic. Keep files on jsdom if an API or result differs. Check layout and
+   measurement, form validation, navigation, MutationObserver timing and
+   canvas where used.
+3. Put files that use no DOM in the `node` environment. Preserve file and test
+   counts and every assertion. Leave any file that needs weaker assertions
+   on jsdom.
+
+**Evidence:** Vitest and Bun document happy-dom as a supported environment.
+This recommendation relies on the audited step's own measurements.
+
+#### Computed-style selector matching in the tests phase
+
+jsdom has a second cost that lands in the `tests` phase, not `environment`:
+`getComputedStyle`. Testing Library role queries (`getByRole` checks
+accessibility and visibility), `toBeVisible` and component positioning code
+call it constantly, and jsdom answers each call by matching stylesheet rules
+it cannot index, mostly ancestor-scoped ones.
+
+**Detection (data-driven only):** The drilled step must be a jsdom Vitest step
+whose `tests` phase is the largest of every reported phase, including any
+printed after `environment` such as `prepare` (an environment-dominated run is
+the finding above, and a job with such a step keeps that finding), or a Jest
+step with a literal jsdom configuration.
+
+- **Profiled.** A Chrome DevTools `.cpuprofile` in the checkout (from
+  `node --cpu-prof`, Vitest worker `execArgv: ['--cpu-prof']`, or an inspector
+  session) that contains jsdom frames and ran one of the step's own reported
+  test files (a frame URL ending in that file's repository path) is read.
+  Samples under jsdom's `getComputedStyle` or `matchesDontThrow`, or inside
+  `nwsapi`, are computed style. When that share across the matching profiles
+  is at least 25% and at least 5 seconds, the finding names the profiles and
+  the share, and says the profiles are files in the checkout, not captured by
+  the analyzed runs, so their age is unknown. Convert a captured flamegraph to
+  `.cpuprofile` to use it. A smaller measured share reports nothing, even when
+  the lead conditions below hold. A profile with no jsdom frame, no readable
+  samples, wrongly typed fields or a cyclic call tree is ignored.
+- **Unsized lead.** With no usable profile, a Vitest step whose `tests` phase
+  is at least 30 seconds and at least half the summed phases, in a package with
+  a `@testing-library/*` dependency, whose test files call `*ByRole` queries at
+  least 100 times, and whose literal `setupFiles` (a string or an array of
+  strings) import a global stylesheet (`.css`, `.scss`, `.sass`, `.less`) is
+  reported as an unsized lead. Calls and imports inside comments do not count.
+  An explicit `--config` path is read where it points. A computed
+  `setupFiles` value, no setup file, or a Jest step stays quiet.
+
+**Sizing:** The profiled share is an uncredited ceiling on the profiled CPU
+this work could touch. The lead is unsized on both axes. Neither credits a
+wall-clock or runner-minute saving before a matched before/after run.
+
+**Fix recipe, from lowest to higher risk:**
+
+1. Profile first. Confirm computed style and selector matching are the cost
+   on one test shard before changing anything.
+2. Lowest risk: pass `{ hidden: true }` to `getByRole` where visibility is not
+   under test, and stop importing full global stylesheets into the test
+   environment when tests do not assert styles.
+3. Measure only: a scoped `getComputedStyle` shim in test setup that computes
+   only the requested property sizes the cost. Do not ship a shim that reaches
+   into jsdom internals.
+4. Higher risk: a patched jsdom (`patch-package` or `pnpm patch`) that skips
+   rules which cannot match and indexes rules by target, with a parity test
+   comparing patched and unpatched output for every selector shape the app
+   uses. Or run a newer jsdom or happy-dom side by side and list every failing
+   test; pointer and hover media queries are a known difference.
+5. A faster environment can expose tests that passed only because the old run
+   was slow, such as asserting state before a prior request lands. Fix or
+   remove each one explicitly. Never add retries or widen timeouts.
+
+**Evidence:** A public writeup, [How we made our CI 3x
+faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster) (December
+2026), measured computed styles at about half of frontend test time. A
+property-only shim cut test time 22% in their measurement. A selector-skipping
+jsdom patch took their ~4,600-test suite on one 17-core machine from 3:17 to
+2:37. A newer jsdom was about 20% faster there but failed 68 tests by reporting
+a pointer device. These are their numbers, not a forecast for another
+repository, and no default saving is derived from them.
+
+```json report-defaults-contract
+{
+  "jsdom-minimum-environment-time": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt118_dom_environment.py:MIN_ENVIRONMENT_S": 20.0
+    }
+  },
+  "jsdom-computed-style-minimums": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt118_dom_environment.py:MIN_PROFILE_SHARE": 0.25,
+      "detectors/opt118_dom_environment.py:MIN_PROFILE_STYLE_S": 5.0,
+      "detectors/opt118_dom_environment.py:MIN_LEAD_TESTS_S": 30.0,
+      "detectors/opt118_dom_environment.py:MIN_LEAD_ROLE_QUERIES": 100
+    }
+  }
+}
+```
+
+---
+
+### OPT119 — Test suite rebuilds the web app for every test
+
+<!-- METADATA
+pattern: OPT119
+impact: MEDIUM
+class: data-driven
+detector: pytest-fixture-app-build
+risk: MEDIUM
+affected_files: "**/conftest.py,**/test_*.py,**/*_test.py"
+fix_strategy: build-stateless-app-parts-once-per-worker
+title_template: "Test suite rebuilds the web app for every test"
+-->
+
+**Anti-pattern:** A function-scoped pytest fixture (the default scope) builds
+a fresh web app for each test: it calls an app factory (`create_app()`,
+`build_app()`, `make_app()`, `create_application()`, `app_factory()`),
+constructs `FastAPI(`, `Flask(` or `Starlette(`, or calls `include_router` /
+`register_blueprint` in a loop. The framework then rebuilds every route, its
+request and response models and any registered schemas once per test. The
+work is CPU-bound and runs inside the test phase, after collection, so the
+pytest startup split (OPT78) does not see it.
+
+**Detection:** Static lead, reported on a drilled pytest step. The repository's
+`conftest.py` and `test_*.py` / `*_test.py` files are parsed (never imported or
+run). A fixture fires only when its scope is the literal `function` default
+and the call runs in the fixture body itself; an autouse fixture is named as
+applying to every test. Only fixtures the pytest step can load count: files
+inside the step's resolved working directory, or a `conftest.py` in one of its
+ancestors. A step whose working directory cannot be resolved is withheld. A
+pytest step is recognized by its command or its session banner, so a quiet
+(`-q`) run counts. A default argument or decorator call (run once, when the
+module loads) and a nested function (deferred) are not per-test work. A `session`, `package`,
+`module` or `class` scope, a computed scope, a function that is not a fixture,
+a per-test fixture that reuses an app built elsewhere, and a single
+`include_router` call outside a loop stay quiet. A factory cached inside the
+application (for example with `functools.lru_cache`) cannot be seen from the
+fixture, so the finding is a lead to confirm, not a measurement.
+
+**Sizing:** Withheld unless the drilled step's own output supports it. A
+pytest `--durations` table sizes the lead only when setup is longer than the
+call for more than half of the tests the session ran, for at least five tests,
+the dominated setup rows sum to at least 20 seconds, and a reported fixture
+reaches one of those tests (it is in the test module or an ancestor
+`conftest.py`). The summed setup is shown as an **uncredited ceiling**: setup
+times every fixture, not only the app build, and sums across parallel workers.
+Each pytest run in a step is read against its own summary, never pooled.
+When a step's complete table (`--durations=0`) shows call time at or above
+setup time, the run's own data contradicts the lead and that step reports
+nothing; later steps are still read. A top-N table (`--durations=10`) lists only
+the slowest rows, so a call-heavy one leaves the lead unsized. With no table, the lead is
+reported with its saving unsized.
+
+**Fix recipe (safest first):**
+
+1. Profile one shard (`py-spy record -- pytest ...` or
+   `python -m cProfile -m pytest ...`) and confirm app construction is a large
+   share of CPU.
+2. Build the expensive, stateless parts (the route table, OpenAPI / Pydantic
+   models, tool or plugin registries) once per worker process: a
+   session-scoped fixture or a module-level memoized builder. Pass them into
+   each per-test app so per-test state (database session, dependency
+   overrides, settings) stays fresh.
+3. Keep test isolation. Per-test dependency overrides and mutable app state
+   must still be reset. Run the suite in random order (`pytest-randomly`)
+   before and after the change and compare collected and passed counts.
+4. Report the measured CPU share and the before/after job time. Leave the
+   saving uncredited until it is measured on CI.
+
+**Evidence:** A public writeup,
+[How we made our CI 3x faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster)
+(December 2026), measured one CPU-bound pytest job: rebuilding 266 routes and
+their models per app instance cost about a third of a second and 18% of the
+suite's CPU, registering about 100 tool schemas per app cost another 10%, and
+building routes and schemas once per process took the backend test job from
+150 seconds to about 100 seconds. Those numbers describe that suite only; they
+are never used as a default saving here.
+
+**Risk:** MEDIUM. Sharing app parts between tests can leak state from one test
+into the next (a dependency override, a mutated registry, cached settings).
+Share only parts that are immutable after construction, and keep the
+random-order comparison as the guardrail.
+
+```json report-defaults-contract
+{
+  "app-rebuild-minimum-setup-time": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "detectors/opt119_app_rebuild_per_test.py:MIN_SETUP_S": 20.0,
+      "detectors/opt119_app_rebuild_per_test.py:MIN_DOMINATED_TESTS": 5
+    }
+  }
+}
+```
 
 ---
 
@@ -5864,6 +7267,7 @@ title_template: "Scope the long-pole build/test to changed targets"
 The deterministic router stops there — it routes on **dominant category alone**, it does **not** inspect the repo's build config. Confirming a scoping mechanism exists is a per-candidate **reasoning step**, not part of detection:
 
 3. *(reasoning step, not auto-detected)* Before recommending the scope, verify the repo's tooling supports change-scoped execution (`turbo.json` / `nx.json` / `WORKSPACE` / `settings.gradle` present, or a `--changed`/`--onlyChanged`-capable test runner). If no such mechanism exists, this candidate is not actionable as written.
+4. *(reasoning step for import-graph selectors)* Measure the selection over recent merged PRs in the local checkout. For each merged PR in the sample, run the repo's own selector against that PR's merge base and record the test files it picks. State the denominator, the number of PRs where it picked fewer test files than the full suite, and the most-often-selected test files with their selection counts. That count is an upper bound on the selectable share in the safety bar below, which also requires the smaller run to keep the full-run result. If few PRs got a smaller selection, check whether the most-often-selected tests import a broad entry point such as the root router or app bootstrap. When the selector cannot be run on the checkout (dependencies not installed, a merge base missing from the clone's history, no merged PRs in the sample), write `selectable share: unmeasured (<reason>)`, do not estimate it from file counts, import structure or the cited public posts, and name no wide importers.
 
 **Why this is the most dangerous lever in the catalog.** Scoping trades correctness headroom for speed. Concretely it can:
 
@@ -5872,11 +7276,23 @@ The deterministic router stops there — it routes on **dominant category alone*
 - **Turn a build/import error into a false pass.** In any exit-code-driven gate, if the scoper resolves "nothing affected" it exits 0 — so a broken import or a build error in an "unaffected" area reads as a green check.
 - **Diverge from the shipped artifact.** Testing unbuilt source while production ships `dist/` (subpath exports, build-time defines, custom transforms, `tsconfig` path remapping) means the gate validates something the user never runs.
 
-**Fix recipe**: Adopt change-scoped execution for the dominant step, with the mandatory guardrail below. E.g. `turbo run build test --filter='...[origin/${{ github.base_ref }}]'`, `nx affected -t build test --base=origin/${{ github.base_ref }}`, or `vitest --changed origin/${{ github.base_ref }}`. The base must be the **merge base**, not `HEAD~1` — and it must EXIST in the clone: the default `actions/checkout` is a shallow, single-branch clone where `origin/${{ github.base_ref }}` does not resolve. Add `fetch-depth: 0` (or a targeted `git fetch origin ${{ github.base_ref }}` step) to the scoped job's checkout (an explicit exception to OPT28's shallow-checkout guidance). turbo/nx fail loudly on an unresolvable base, but `vitest --changed` against a missing ref can resolve to "no changed files" and exit 0 green — exactly the false pass Mandatory Guardrail #1 exists to prevent.
+**Fix recipe**: Adopt change-scoped execution for the dominant step, with the mandatory guardrail below. Compute the PR's merge base with `git merge-base HEAD "origin/$PR_BASE_REF"`, where `PR_BASE_REF` is the PR's target branch passed through the job environment. Use the resulting commit as `base`, rather than `HEAD~1` or the target branch tip. The default `actions/checkout` is shallow and single-branch, so fetch enough history and the target ref to resolve a common ancestor. Use `fetch-depth: 0` (an explicit exception to OPT28), or fetch and deepen the specific histories until the merge base resolves.
 
-**Fail closed:** when scoping is done by a detector job whose output gates other jobs via `needs:`, an always-running verdict job must check the detector and every intermediate job whose failure can suppress a required suite. Listing them in `needs:` is not an assertion. Accept a skipped suite only after successful detection with a valid explicit unchanged output; reject failures and cancellations, including an unchanged output written before failure. A strict suite-success assertion is right only when a suite is never skipped on purpose; with intentional skips it turns every unchanged PR red. In-job affected-only runners (`turbo --filter`, `nx affected`, `vitest --changed`) need no verdict job, but the job must fail when the changed-set computation fails — never fall back to "nothing changed".
+Use that same base for `turbo run build test --filter="...[$base]"`, `nx affected -t build test --base="$base"`, `vitest --changed "$base"`, or `bun test --changed="$base"`. Check that the merge-base command succeeds and returns a commit before launching any selector. If fetch or resolution fails, fail the job or run the full suite; never select nothing because the base could not be resolved.
 
-**Run everything when the ground shifts:** any change to the lockfile(s), to the scoping tool's config (`nx.json`, `turbo.json`, `pnpm-workspace.yaml`, root `package.json`), or to `.github/workflows/**` must bypass scoping and run the full set.
+**Fail closed:** when scoping is done by a detector job whose output gates other jobs via `needs:`, an always-running verdict job must check the detector and every intermediate job whose failure can suppress a required suite. Listing them in `needs:` is not an assertion. Accept a skipped suite only after successful detection with a valid explicit unchanged output; reject failures and cancellations, including an unchanged output written before failure. A strict suite-success assertion is right only when a suite is never skipped on purpose; with intentional skips it turns every unchanged PR red. In-job affected-only runners (`turbo --filter`, `nx affected`, `vitest --changed`, `bun test --changed`) need no verdict job, but a failed changed-set computation must fail the job or run everything, never count as "nothing changed".
+
+**Run everything when the ground shifts:** bypass scoping and run the full set on changes to any of these inputs:
+
+- Dependency lockfiles, including package-level lockfiles.
+- Scoping tool configuration such as `nx.json`, `turbo.json`, `pnpm-workspace.yaml`, or the root `package.json`.
+- Test-runner config and setup files, including indirect config files the runner loads.
+- TypeScript project files (`tsconfig*.json`).
+- Workflow files under `.github/workflows/**`.
+- Generated code or the inputs that regenerate it, such as an API schema.
+- Runtime-read inputs no test imports, such as environment files, filesystem fixtures, or data loaded from disk.
+
+For Vitest, include these repository-specific paths and globs in [`forceRerunTriggers`](https://vitest.dev/config/forcereruntriggers). Setting the option replaces Vitest's defaults (the `package.json` and Vitest/Vite config triggers), so keep them by spreading `configDefaults.forceRerunTriggers` from `vitest/config`, along with any triggers already configured. For other runners, use a path check before the selected run to decide whether to run everything. Treat an unreadable diff or an unclassifiable shared input as requiring the full run.
 
 **A full run after merge:** run the unscoped full suite on every push to the default branch, or at least on a schedule. Follow [OPT90's post-merge guardrail](#opt90--every-pull-request-pays-for-coverage-that-could-run-after-merge): every merged commit must be covered, failures must reach an owner, and a release must not ship a commit the full suite has not passed.
 
@@ -5886,12 +7302,31 @@ The deterministic router stops there — it routes on **dominant category alone*
 2. Confirm that the affected jobs run.
 3. Then make a change that is deliberately hidden from the scoper's dependency graph, and confirm the run fails or runs everything rather than going green with nothing tested.
 
+**Runtime map for wide importers:** Consider a second selector only if reasoning step 4 measured
+a handful of tests selected on most PRs because they import a wide entry point. For those tests only,
+use a map of the source files each actually executed, recorded with coverage on a
+full run. Every other test keeps the import-graph selector. Refresh the map on
+every full run on the default branch and record the code revision it describes.
+Run the mapped tests whenever the map is missing, older than the code it describes,
+or cannot account for a changed file or a newly added test.
+
+Apply the full-run bypasses and parallel rollout below. Run the full suite in the
+merge queue or on every default-branch push. Deliberately hide a real change from
+the scoped selector and confirm the scoped gate goes red before relying on it.
+Compare pass/fail and coverage with the full run. Keep the existing selector or
+full suite if the coverage map cannot preserve that result.
+
+The [public sources in issue #510](https://github.com/starslingdev/skills/issues/510)
+describe a wide-importer case and a runtime map, without stating how the map was
+built or giving it a separate saving. The reported aggregate CI result covers
+five changes. Measure any saving for this recipe on the audited repository.
+
 **Mandatory guardrail (this pattern is invalid without it)**:
 
 1. **Full fallback on resolution error.** If the scoper errors, can't resolve the graph, or returns an empty set on a non-trivial diff, run the **full** build/suite. Never let "couldn't figure out what changed" become "ran nothing → green".
 2. **Distinguish a build error from a test failure.** A non-zero exit from graph resolution / compilation must fail the gate, separately from "the scoped tests ran and failed". Don't collapse both into one exit code the scoper can zero out.
 3. **Output-diff before adoption.** Before cutting over, run scoped and full in parallel and diff the artifact/coverage set; adopt only when they match on the dimensions that matter (built outputs, covered files).
-4. **Bypass scoping for shared inputs.** Lockfile, scoping-config and workflow changes must run the full set, even when the scoper reports no affected targets.
+4. **Bypass scoping for shared inputs.** Every trigger in "Run everything when the ground shifts" must run the full set, even when the scoper reports no affected targets.
 5. **Keep an unscoped safety net after merge.** The full suite must run on every push to the default branch or at least on a schedule, with OPT90's post-merge guardrail enforced. Test the skip logic above before relying on it.
 
 **Conservative rollout (REQUIRED)**: Run the scoped job **in parallel with** the existing full job for **N runs** (≥1–2 weeks of PR traffic), comparing pass/fail and coverage on every PR. Cut over only after the scoped job has matched the full job across the diff distribution — including at least one PR that touches a shared/base package. Keep the unscoped full job on every push to the default branch or at least on a schedule even after cutover, under the post-merge guardrail above.
@@ -5899,6 +7334,8 @@ The deterministic router stops there — it routes on **dominant category alone*
 **Measurable safety bar (REQUIRED)**: Evaluate at least the last N merged PRs and report the selectable share: how often the scoped set was smaller while still matching the full run. Deliberately plant a defect in a supposedly unaffected dependency and replay known red commits; the scoped gate must still turn red. Audit changed tests, data-file edges and test neighbours that may sit outside the declared dependency graph. If the scoped run cannot preserve these failures and the full result set, it is not a speedup.
 
 **Sizing**: population-weighted Δ wall-clock = (dominant-step p50 − the scoped-run floor) × the share of PRs whose diff is narrow enough to scope, capped at the cross-workflow critical-path floor (the next-slowest check still gates the PR). Never size this off the single best-case PR.
+
+**Evidence**: Two public posts linked in [issue #510's evidence](https://github.com/starslingdev/skills/issues/510) describe these selectors. The Vitest post describes using the merge base with full runs for non-imported inputs, in the merge queue, and on the default branch. The Bun post reports passing the PR's Git merge base to `bun test --changed=<base>`. Neither post measures a separate saving from that selector.
 
 **Risk**: **HIGH** — correctness exposure. NEVER list as a quick win.
 
@@ -6159,7 +7596,11 @@ title_template: "Per-file test isolation rebuilds the shared module graph for ev
 
 **TL;DR**: Your slowest test job spends more time re-importing the app for each test file than running the tests — because the runner isolates every file and each one rebuilds the same expensive module graph from scratch.
 
-**Scope: vitest only.** The mechanism is vitest's `isolate` option, which defaults to `true` and gives every test file a fresh module registry. Other runners are deliberately out of scope here rather than guessed at: jest's per-file module registry is not configurable the same way (`--runInBand` and `maxWorkers` change *where* files run, not whether the registry is rebuilt), and the pytest equivalents (`pytest-forked`, `pytest-xdist --dist` modes) have different semantics again. Startup paid per test case (a subprocess per case) or per test binary, on any runner, is a different mechanism and is [OPT85](#opt85--tests-run-in-many-processes-instead-of-one). A narrower, correct pattern beats a broad, wrong one; widen this entry only with verified config facts for the runner being added. The vm pools (`vmThreads`, `vmForks`) cannot turn isolation off at all, so a suite on one of them never gets this lever.
+**Scope: Vitest and pytest.** Vitest's default per-file isolation gives each file
+a fresh module registry. Pytest startup and collection use different semantics and
+are described separately below. Jest runs each file in its own module registry
+regardless of worker count. Per-case or per-binary process startup is [OPT85](#opt85--tests-run-in-many-processes-instead-of-one). Vitest VM pools
+cannot turn isolation off and never receive that lever.
 
 **Anti-pattern**: A vitest suite on the measured critical path whose `import` phase exceeds its `tests` phase. Every test file re-resolves, re-transforms and re-executes the same shared graph — an ORM entity registry, a GraphQL schema build, decorator registration, a DI container — and with hundreds of files in a shard that setup is paid hundreds of times. The tests themselves are not the cost; re-reaching the starting line is.
 
@@ -6207,6 +7648,50 @@ Three deliberate limits follow from reading a config as text rather than executi
 
 ---
 
+#### Pytest startup and collection
+
+Read the per-line timestamps from the slowest session in the captured log.
+Startup runs from the session banner to `collected N items` or xdist's
+`N workers [M items]`. Tests run from there to the session summary. Startup
+must exceed 30 seconds and exceed the test segment. The observed startup
+time is a saving ceiling until a benchmark validates the actual change.
+Missing boundaries, quiet output or a truncated session withhold sizing.
+When the dominant measured step is outside test work, the result is a
+secondary observation with no pole credit.
+
+Read source-attributed xdist and plugin options from `pyproject.toml`,
+`pytest.ini`, `setup.cfg` and `tox.ini`. Report module-level app-factory or
+`create_all` calls in root `conftest.py` as leads to inspect. pytest imports
+the root `conftest.py` and installed plugins while configuring, before the
+session banner, so that work is outside the measured startup segment. These
+facts do not control the log timing gate.
+
+1. Profile imports first with [`python -X importtime`](https://docs.python.org/3/using/cmdline.html#cmdoption-X).
+2. Defer expensive initialization until a test actually uses it.
+3. Disable unneeded plugins with [`-p no:<name>`](https://docs.pytest.org/en/stable/how-to/plugins.html#deactivating-unregistering-a-plugin-by-name)
+   and turn off unused telemetry or tracing exporters.
+4. Consider a warm parent and [`gc.freeze()`](https://docs.python.org/3/library/gc.html#gc.freeze)
+   only after measuring. Forking after threads start can deadlock. Re-create
+   DB and HTTP clients and verify thread, handle and random-state isolation.
+   Run tests in random order over representative PR traffic before rollout.
+5. Narrow discovery through `testpaths` and `norecursedirs`, or use
+   `--import-mode=importlib` when the package layout supports it.
+
+[xdist workers collect independently](https://pytest-xdist.readthedocs.io/en/latest/how-it-works.html).
+Keep setup that tests depend on and compare the collected and executed test
+counts before and after every change.
+
+```json report-defaults-contract
+{
+  "test-startup-floor": {
+    "decision": "per-pattern-minimums",
+    "sources": {
+      "pytest_startup.py:OPT78_STARTUP_FLOOR_S": 30.0
+    }
+  }
+}
+```
+
 ---
 
 ### OPT83 — Independent Steps on the Long Pole Run One After Another
@@ -6222,7 +7707,7 @@ fix_strategy: run-independent-pole-steps-in-parallel
 title_template: "Independent steps on the long pole run one after another"
 -->
 
-**TL;DR**: The slowest job gating the merge runs several independent compute steps (say lint, typecheck and unit tests) one after another on one runner. Grouping them to run side by side could cut that job's wall time, by at most the sum of the steps minus the longest. That is an upper bound, not a saving: it is never credited until a benchmark confirms it.
+**TL;DR**: The slowest job gating the merge runs several independent compute steps (say lint, typecheck and unit tests) one after another on one runner. When they can safely share the runner, grouping them side by side has an uncredited upper bound. When two Go test steps each need the runner's cores, move one into a sibling job, preserve the required check through a strict aggregator, and report both the measured merge-wait saving and the added runner-minute cost.
 
 **Anti-pattern**: A drilled long-pole job whose measured step decomposition shows two or more heavy compute steps, adjacent in the workflow file, none of which depends on another's output.
 
@@ -6274,6 +7759,34 @@ steps:
         run: npm test
 ```
 
+**Separate-job extension for Go tests that cannot share one runner**: move one candidate unchanged into a sibling job that runs beside the remaining work. Duplicate the measured setup it needs. Add one final aggregator with `if: always()` and `needs:` on every sibling; it succeeds only when every upstream `result` is `success`, and it keeps the required check name branch protection already expects. A local container or background service is not this recipe because it is not reachable from the sibling runner; that shape remains held back. The split is also held back, with its reason, when a later step or a job output may read what the moved step writes (a coverage gate or report upload would lose its input), when a step before the candidates is not setup, checkout or install (the sibling's duplicated work is then unmeasured), and when the job is a matrix (setup repeats in every cell).
+
+The extension sizes merge wait, re-derived from measured step p50s, as up to the serial candidate sum minus the slower of (a) the remaining candidates in the original job and (b) the moved candidate plus measured setup; the aggregator job's own pickup comes off it. Its runner-minute effect is an **added cost** stated as a floor, at least +(duplicated setup) runner-min per run, since the aggregator job and per-job minute rounding add more, and it states that the workflow uses one additional concurrent runner. Public evidence: openclaw/crabbox#2645 split a Windows gate; openclaw/crabbox#1722 moved an all-module pass beside the race job; openclaw/crabbox#1639 moved coverage out of the serial Go job.
+
+**Database startup extension**: when a measured dependency install immediately
+precedes a measured database startup on a drilled job, look for an independent
+official database image in a literal Docker command or readable Compose file,
+or a recognized database setup action. Withhold when Compose builds an image,
+the database mounts files from the install, or the audited configuration
+cannot establish independence. The overlap ceiling is the lesser of the install p50 and the startup p50, including a separate
+measured Compose wait on the same service when present, and an overlap under
+10s is not reported. It leaves runner-minute savings unsized until benchmarked.
+
+For Compose, start the existing service before install with
+`docker compose up -d <db>` and run `docker compose up --wait <db>` after
+install, before tests. `--wait` waits for health only when the service defines
+a `healthcheck`; without one it returns once the container runs, so add a
+`healthcheck` that probes the database (for example `pg_isready`) or keep a
+bounded readiness probe. For a detached container, retain a bounded health check
+after install. Job-level `services:` with equivalent settings can also start
+the database before the first step. Confirm install hooks do not use the
+database and that startup does not read files created by install. Keep the
+same tests and make the health check fail the job when the database is
+unhealthy. Compare both the wait step and job duration on the same commits.
+
+**Public evidence:** [How we made our CI 3x faster](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster)
+describes starting the database while dependencies install.
+
 Parallel steps (changelog 2026-06-25) run the group's children concurrently with an implicit wait at the group's end. Sources: [GitHub changelog](https://github.blog/changelog/2026-06-25-actions-steps-can-now-be-run-in-parallel/) and [workflow syntax: `jobs.<job_id>.steps.parallel`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsparallel). **Runner caveat**: GitHub-hosted runners support it; on self-hosted runners, run actions/runner 2.336.0 or newer: its release notes list background steps in 2.335.0 and, in 2.336.0, a fix that stops a cancelled background step from affecting the job result. GitHub publishes no minimum runner version for the feature itself. The feature is documented for github.com and GitHub Enterprise Cloud, not GitHub Enterprise Server. At most 10 background steps run at once (more queue for a free slot); a background step's outputs are visible only after a `wait` or `wait-all` that covers it (this audit assumes the same of its `GITHUB_ENV` and `GITHUB_PATH` writes); the syntax is not usable inside composite actions.
 
 **Mandatory guardrail (this pattern is invalid without it)**: the independence checklist above, a CPU and memory headroom check on the runner, and each step keeping its own log so a failure still names its step.
@@ -6282,7 +7795,7 @@ Parallel steps (changelog 2026-06-25) run the group's children concurrently with
 
 **Conservative rollout (REQUIRED)**: one PR; compare the job's wall time over the next sampled runs; keep the serial form on the merge queue until the gain is measured.
 
-**Sizing — deliberately uncredited**: no `_SIZING` model, no wall-clock or runner-minute saving. The only number is the upper bound (sum of the candidates' p50s minus the largest), which assumes each step keeps its solo speed on one runner; CPU, memory and disk contention can erase it. It is never summed into any total, the headline, Tier 2 or Also noticed. **Benchmark first**: rewrite only those steps as one `parallel:` group on a branch, compare the job's wall time over the next sampled runs, and keep it only if the measured gain holds.
+**Sizing**: the same-runner recipe remains deliberately uncredited: no `_SIZING` model, no wall-clock or runner-minute saving. Its only number is the upper bound (sum of the candidates' p50s minus the largest), which assumes each step keeps its solo speed on one runner; CPU, memory and disk contention can erase it. The separate-job extension re-derives an up-to wall-clock saving from the pole's measured step decomposition and states the duplicated setup as a signed runner-minute added cost per run, as a floor; it never turns that added cost into a saving. **Benchmark first** on the same commits and keep either rewrite only if the measured gain holds.
 
 **Risk**: **MEDIUM** — a missed dependency can turn a green job into an order-dependent one.
 
@@ -6296,22 +7809,30 @@ impact: MEDIUM
 class: structural
 detector: critical-path
 risk: MEDIUM
-affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,package.json"
+affected_files: ".github/workflows/*.yml,.github/workflows/*.yaml,package.json,pyproject.toml,setup.cfg,.flake8,tox.ini,mypy.ini,requirements*.txt,requirements/*.in"
 fix_strategy: slow-tool-on-pole-has-native-drop-in
 title_template: "A slow step on the long pole runs a tool that has a native drop-in"
 -->
 
-**TL;DR**: A heavy step on the slowest job gating the merge runs a JavaScript dev tool (Prettier, ESLint or `tsc --noEmit`) that has a native, much faster drop-in (oxfmt, oxlint, TypeScript 7), or a dependency install (npm, pnpm or Yarn) that is a heavy share of the pole and could run as `bun install`. The audit names the step, its measured time, the tool, the drop-in and the target's own docs (its migration guide where one exists). The step's measured time is a ceiling, not a saving: nothing is credited until a benchmark confirms it.
+**TL;DR**: OPT84 identifies long-pole steps where a native tool is worth
+benchmarking. The JavaScript and Python rows cover lint, formatting, type checks, dependency
+installation, and Vitest or Jest steps that could be compared with `bun test`.
+The card names the existing tool, the candidate, and the compatibility checks.
+The step's measured time is a ceiling. Credit requires a benchmark.
 
-**Anti-pattern**: A drilled long-pole job spends at least 20 seconds in a lint, format or type-check step whose command, directly or through a `package.json` script, runs a tool with a native replacement in the swap table below; or at least 20 seconds and 15% of the pole in an npm, pnpm or Yarn dependency install.
+**Anti-pattern**: A drilled long-pole job spends at least 20 seconds in a lint,
+format or type-check step eligible for the swap table, or at least 20 seconds
+and 15% of the pole in a dependency install or test runner in the table.
 
 **Detection heuristic** (routed from the measured critical path, once per drilled pole; no gh call of its own). A step is a candidate when:
 
-1. it measures at least 20s (OPT83's absolute floor; there is deliberately no share-of-job floor, because the swap's ceiling is the step's own time whatever share of the pole it is, and the card states that share);
-2. its measured category is `scan` or `build`, or `install` when the step is also at least 15% of the pole's measured time (`_OPT84_INSTALL_MIN_SHARE`, OPT83's share floor; an install step is read for the install row only);
+1. it measures at least 20s (OPT83's absolute floor);
+2. its measured category is `scan` or `build`, or it is an `install` or
+   `test` step that is also at least 15% of the pole's measured time. Read an
+   install or test step for its own row only;
 3. it is a `run:` step.
 
-The install row is the one row with a share floor: every job installs, so a quick install on a long pole is not the lever. An install inside a `scan` or `build` step (`pnpm install && pnpm build`) reports the row only when that step clears the same 15%, and when the step runs anything besides the install the card says that the ceiling and the floor are the whole step's time. On an `install` step, an exit the read cannot follow (a setup script, `make`, an action) is the `tool_not_in_table` verdict, not a held-back listing, unless the step's own `run:` names an npm, pnpm or Yarn install. A package-manager read that cannot be used drops only the install row: a lint row on the same step still reports.
+An install inside a `scan` or `build` step (`pnpm install && pnpm build`) reports the row only when that step clears the same 15%, and when the step runs anything besides the install the card says that the ceiling and the floor are the whole step's time. On an `install` step, an exit the read cannot follow (a setup script, `make`, an action) is the `tool_not_in_table` verdict, not a held-back listing, unless the step's own `run:` names an npm, pnpm or Yarn install. A package-manager read that cannot be used drops only the install row: a lint row on the same step still reports.
 
 Its command is split on `&&`, `||`, `;`, `|` and newlines. A package-manager script call (`pnpm lint`, `npm run format:check`, `yarn typecheck`, `bun run ...`) is followed through the `package.json` scripts of the step's working directory, up to five levels deep, and runner calls (`npx`, `pnpm exec`, `bunx`, `yarn dlx`) are unwrapped. A `pnpm <name>`, `yarn <name>` or `bun <name>` that no script defines in the nearest `package.json` at or above the step's directory runs the binary of that name, as those package managers do, and is read as that command: `pnpm eslint .` is ESLint, and `pnpm vite build` is a CLI the table has no row for. A path or script file in that place (`bun build.ts`, `pnpm ./x.js`), a colon name (`yarn lint:ci`, which Yarn Berry runs from whichever workspace defines it) and pnpm's workspace-wide `recursive` are held back. The resulting commands are matched against the v1 rows of the swap table:
 
@@ -6319,14 +7840,38 @@ Its command is split on `&&`, `||`, `;`, `|` and newlines. A package-manager scr
 |---|---|---|
 | `prettier --check`, `-c`, `--list-different` or `-l`; `pretty-quick --check` | Prettier → oxfmt | drop-in, or run both when a `package.json` from the step's directory up to the root declares a Prettier plugin (`prettier-plugin-*`) or a Prettier config this audit reads lists `plugins` (oxfmt may not carry them), or when a Prettier config file this audit does not open (`.prettierrc.js`, `prettier.config.*`) applies, since its plugins and options are unknown. A `package.json` or Prettier config on that walk that cannot be read holds the step back (see below) |
 | `eslint` | ESLint → oxlint | run both (the dual-run recipe) when any applicable config has: custom local rules; the `tailwindcss` plugin; a framework plugin; any other plugin oxlint does not carry natively (`convex`, for example); a `react-hooks/exhaustive-deps` rule; type-aware parsing that is on or cannot be resolved; plugins and local rules the read could not see; or a shareable config or config import the read did not follow. Command-line flags that bring in rules or parsers the config does not show (`--rulesdir`, `--plugin`, `--rule`, `--parser`, `--ext`) also mean run both. Drop-in only when the config was read in full and none of these is present. Either way the risk is HIGH whenever the card reports this row. Deferred to OPT82 when OPT82 already reports that step: the ESLint row's fit reads "see OPT82 first" and it adds no high risk; a step whose only table tool is that ESLint run gets no card (a verdict, below) |
-| `tsc` with `--noEmit` (also `-p ... --noEmit`; the flag is matched in any letter case, as `tsc` accepts it) | `tsc --noEmit` → TypeScript 7 | drop-in for a type-check-only step; a `tsc` that emits is not in v1 |
+| `tsc` with `--noEmit`, bare `tsc` / `tsc -p ...` with `compilerOptions.noEmit: true`, or `tsc -b` / `tsc --build` with all resolved projects set to `noEmit` | type-check-only `tsc` → TypeScript 7 | drop-in for a type-check-only step. The config read follows `extends`: relative files, and packages installed under `node_modules` in the checkout. Build mode must resolve every requested and referenced project; emitting or unreadable builds stay outside the recommendation |
+| `vue-tsc --noEmit` | TypeScript 7 benchmark with Vue-compatible tooling | run both. The native compiler alone does not check `.vue` files. Retain `vue-tsc` until the candidate toolchain can run the same Vue check with equivalent diagnostics |
 | `npm ci`, `npm install` / `npm i`, `pnpm install` / `pnpm i`, `yarn`, `yarn install`, with flags only (a bare `yarn` is read only when the step's own `run:` writes it; one a script runs is not seen) | npm / pnpm / Yarn install → `bun install` | always run both (the side-by-side recipe below), with the caveats the repo root shows as the reasons: its lockfile's migration, dependency install scripts, the runtime staying Node, a `pnpm-workspace.yaml`'s packages and catalogs, a Windows runner. A global install (`-g`) or one naming packages (`npm install foo`) is not the repo's dependency install |
+| `vitest run` / `vitest --run`, or `jest`, on a `test` step: not watch mode (`--watch`, `--watchAll`, Vitest's `-w`, unless set `=false`), not `vitest bench` / `dev` / `list` / `related` / `watch`, and not a print, cache or setup command (`--listTests`, `--showConfig`, `--clearCache`, `--init`, `--version`, `--help`). A bare `vitest` is not read | Vitest / Jest → `bun test` | always run both: Bun changes the runtime under test, and the file and test counts must match before the old runner goes |
+| `oxlint`, on a `scan` or `build` step. A `bun lint` on the same step is the target already in use, and so is one inside the package's own `lint` script or run with `--no-script` (Bun's docs: both are Bun's linter); any other `bun lint` runs the `lint` script and is read through to it | oxlint → `bun lint` | always run both: strip the inline suppressions, run both linters on the same commit and diff the two problem sets (file, line, rule), not only their counts, with `--deny-warnings` / `--max-warnings` kept the same on both sides |
 
 The install row reads the package-manager files of the install's own directory and of every directory above it up to the repo root (the scan's `package_manager` read of the root and `package_manager_dirs` for each other directory with a `package.json`: lockfiles, `packageManager` field, `pnpm-workspace.yaml`, `.npmrc`, pnpm hook files and Yarn's `.yarnrc.yml` / Plug'n'Play loader). The nearest directory with a lockfile names the lockfile, and the nearest `.yarnrc.yml` that sets `nodeLinker` decides it, as Yarn's own nearer-wins config does. It is already done (`target_already_in_use`) when a `bun.lock` or `bun.lockb` is the nearest lockfile, the nearest `packageManager` names `bun@`, or the step itself runs `bun install`. It is blocked (`install_swap_blocked`, a verdict) when Yarn Plug'n'Play is on (a committed `.pnp.cjs`; or `nodeLinker` set to `pnp`, or unset, Yarn's `pnp` default, where Yarn 2+ is in use: a `.yarnrc.yml` or a `packageManager` of `yarn@2` or later): bun's documented linkers are hoisted and isolated, both into `node_modules`, and its Yarn migration does not carry `nodeLinker`. It is also blocked by a pnpm install hook (`.pnpmfile.cjs` / `.pnpmfile.mjs`, or a `pnpmfile` setting in `.npmrc` or `pnpm-workspace.yaml`), which rewrites packages at install time and is not among the settings bun's pnpm migration carries.
 
-The Babel, Webpack and `bun check` rows are recipe only in v1: listed in the swap table, never detected. Several leaves of the same tool in one step (the same `eslint` run reached in several workspace packages, for example) are one tool row on the card, not one row per leaf.
+The test-runner row reads `vitest run`, `vitest --run` and Jest invocations
+that execute tests. The same step already running `bun test` is
+`target_already_in_use`. The fit is always to run both.
 
-These verdicts are counted only, never listed: the pole is not backed by a workflow file (no workflow or job to tie it to; `pole_not_file_backed`); no candidate step (checked first, on the pole's measured steps, before any workflow or YAML gate; a pole whose check maps to more than one workflow carries no measured steps today, so in practice the candidate check cannot clear it and it is held back below); none of the step's tools is in the table; the target is already in use (the same step already runs `oxfmt` or `oxlint`, `eslint-plugin-oxlint` or a declared `oxlint` / `oxfmt` sits on the step's manifest walk, or `typescript` 7 or later is declared; for the install row, bun is already the repo's package manager, above); the install swap is blocked by Yarn Plug'n'Play or a pnpm install hook (`install_swap_blocked`); a `tsc` that emits; a step whose only table tool is an ESLint run OPT82 already reports (other tools on that step still qualify, and the card then shows the ESLint row as "see OPT82 first").
+The oxlint row reads `oxlint` leaves. An oxlint run beside ESLint on the same step still makes the ESLint
+row's target already in use, so that step reports the oxlint row alone, and
+its fit reasons name the step's other commands: ESLint, which keeps such a
+step on the pole, still runs after the swap, so the ceiling is the whole
+step's time and oxlint's share of it is unknown until measured. The
+benchmark pair times the step's oxlint command against `bun lint --no-script`
+with the same flags and arguments, which Bun's oxlint guide keeps unchanged.
+
+The Babel, Webpack, `bun check` and `bun fmt` rows are recipe only in v1: listed in the swap table, never detected. Several leaves of the same tool in one step (the same `eslint` run reached in several workspace packages, for example) are one tool row on the card, not one row per leaf.
+
+The Data sources row **tool swap: held back** names up to five dropped candidate steps with their reasons, then "and K more". The findings JSON retains every verdict. Verdicts include: none of the step's tools is in the table; the target is already in use (the same step already runs `oxfmt` or `oxlint`, or `bun lint` for the oxlint row, `eslint-plugin-oxlint` or a declared `oxlint` / `oxfmt` sits on the step's manifest walk, or `typescript` 7 or later is declared; for the install row, bun is already the repo's package manager, above); the install swap is blocked by Yarn Plug'n'Play or a pnpm install hook; a `tsc` that emits or uses an unsupported command; a step whose only table tool is an ESLint run OPT82 already reports (other tools on that step still qualify, and the card shows the ESLint row as "see OPT82 first"). A verdict reached before a step is selected, such as a pole not tied to a workflow file or a pole with no candidate step, is counted without a named step.
+
+Type-check scripts reached through a readable Turbo or Nx task resolve projects from
+the script's own package directory. A literal `nx run project:target` can resolve
+through a unique project configuration with an explicit `nx:run-script` target.
+Under `nx run-many`, a package's script counts only when Nx would run that script:
+no `nx.json` plugins, no `targetDefaults` command or options for the task, and no
+`project.json` or package.json `nx` target of that name other than a plain
+`nx:run-script` for it.
+Opaque tasks and unreadable project configs stay held back.
 
 What "not in the table" covers depends on the repo. In a repo with no JavaScript manifest at all, a generic runner (`make`, `just`, `pre-commit`, `concurrently`, `ng`, `gulp`, `docker` and the like) and any `uses:` action are this verdict, while a direct leaf such as `npx prettier --check .` still fires. In a repo with a JavaScript manifest, a generic runner may run any of the table's tools behind its own configuration, so it is held back (below), and so is an action this audit does not know; only an action on the known allow-list (checkout, `setup-*`, cache, CodeQL, Docker and similar, none of which lints, formats or type-checks) is the verdict. A manifest that exists but cannot be read is held back, never this verdict. A nameless step GitHub names `Run <command>` whose command runs only non-JavaScript tools (`cargo clippy`, `go test`, `uv sync`; a wrapper such as `sudo`, `uv run` or `bundle exec` is read through to what it runs) is this verdict in any repo, even when the step itself cannot be matched in its job (an expression in the command, or two steps sharing that name), but never when the workflow file or the job cannot be matched; when the step is not matched only the first line of its `run:` is visible, so a later line that runs a table tool goes unseen.
 
@@ -6342,7 +7887,8 @@ What "not in the table" covers depends on the repo. In a repo with no JavaScript
 | ESLint found, but the applicable config is unreadable, truncated, missing, or ambiguous between nested flat configs (read the way OPT82 reads it, including `ESLINT_USE_FLAT_CONFIG=false`) | the fit (plain, dual-run or deferred) cannot be decided |
 | ESLint found, but the repository scan behind the report carries no ESLint config read (`type_aware_lint_scan_missing`), or the scan's ESLint config reader failed (`type_aware_config_reader_failed`) | whether type-aware rules are on, and so the fit, is unknown |
 | Prettier found, but a `package.json` or a Prettier config on the step's walk cannot be read | whether a plugin makes the fit "run both" is unknown |
-| `tsc --noEmit` found, but no `package.json` declares `typescript`, the declared version is unreadable, a `>=` range (which TypeScript 7 already satisfies), or not a plain semver range, or the manifest walk was truncated, never reached the step's directory, or hit an unreadable manifest | whether the repo is already on 7 is unknown |
+| bare `tsc` or `tsc -p ...` whose project or inherited config cannot be resolved from the local checkout | whether the step only checks types is unknown |
+| type-check-only `tsc` found, but no `package.json` declares `typescript`, the declared version is unreadable, a `>=` range (which TypeScript 7 already satisfies), or not a plain semver range, or the manifest walk was truncated, never reached the step's directory, or hit an unreadable manifest | whether the repo is already on 7 is unknown |
 | the step's working directory is outside the checkout | the manifest to read is unknown |
 | an install row found, but the scan carries no package-manager read of the install's directory or one above it (one whose `package.json` the walk found, or ground it never looked at), or a `package.json`, `.yarnrc.yml`, `.npmrc` or `pnpm-workspace.yaml` there could not be read (or `nodeLinker` is set through `${...}` interpolation) | whether bun is already in use, or a caveat blocks the swap, is unknown |
 
@@ -6358,6 +7904,9 @@ What "not in the table" covers depends on the repo. In a repo with no JavaScript
 | **Webpack** (recipe only, not detected in v1) | **Turbopack** | **~2–5×** build | Yes (Next.js 16+) | [Turbopack](https://nextjs.org/docs/app/api-reference/turbopack) | Default in Next.js 16+. Check for `webpack:` overrides in `next.config.js` that force fallback to webpack — those often need to be ported or removed before Turbopack is actually active. |
 | **`tsc --noEmit`** (TypeScript 5.x/6.x) | **TypeScript 7** (`typescript@^7`, the native port; the command is still `tsc`) | Vendor-stated "typically 8x to 12x on full builds" (TypeScript 7.0 announcement); measure per repo | Yes for type-check-only steps | [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) | Same checker, native and multithreaded: an upgrade of the real type-check, not a swap to a tool that skips it, and NOT the esbuild/swc anti-row below, which strips types. TypeScript 7.0 is stable (7.0.2 is `latest` on npm); the older `tsgo` / `@typescript/native-preview` preview is superseded, so do not recommend it. Caveats: 7.0 ships without a programmatic compiler API (expected in 7.1), so tools that call it (typescript-eslint type-aware rules, webpack/ts-loader style loaders) need the side-by-side `@typescript/typescript6` alias (`tsc6`); 7.0 changes defaults (`strict: true`, `types: []`, no `baseUrl`), so expect new errors on upgrade. On small CI runners, `--checkers` / `--singleThreaded` bound memory. Keep the old compiler for anything needing the API. |
 | **npm / pnpm / Yarn install** | **`bun install`** | Vendor-stated **5–19×** in CI without a cache and **8–21×** with a warm one, on one Next.js app with about 220 packages ([bun install benchmarks](https://bun.com/package-manager)); measure per repo | Installer swap, run side by side | [bun install](https://bun.com/docs/pm/cli/install); [Lockfile](https://bun.com/docs/pm/lockfile) (migration) | Works in an existing Node.js project; the runtime stays Node. The first `bun install` migrates one lockfile (the first it can of `npm-shrinkwrap.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`; never an npm 6 `lockfileVersion` 1 one) to the text `bun.lock` and keeps the original. Dependency lifecycle scripts run only for packages on bun's default trusted list or in `trustedDependencies` (setting the field replaces the default list), so a native addon built in `postinstall` (node-gyp) can be skipped; `bun pm untrusted` lists the blocked ones. Workspaces (`workspaces` globs, `workspace:`) and catalogs (`catalog:`) are supported; a `pnpm-workspace.yaml`'s packages and catalogs move to the root `package.json`. Windows 10 version 1809 or later. bun's documented linkers (hoisted, isolated) both install into `node_modules`, and its Yarn migration does not carry `nodeLinker`. Set up with `oven-sh/setup-bun` and pin its `bun-version` (1.2 or later writes the text `bun.lock`). |
+| **Vitest / Jest** | **`bun test`** | No suite-wide range established | Always run both (HIGH risk) | [Bun test runner](https://bun.com/docs/test); [Jest migration](https://bun.com/docs/guides/test/migrate-from-jest) | Bun changes the runtime under test. Compare both runners on the same commits and match file counts, test counts, skips and failures before removing the old runner. Keep incompatible files on the old runner in their own step until they match. |
+| **oxlint** | **`bun lint`** | No published range established | Run both (problem-set diff) | [Bun linter](https://bun.com/docs/lint); [Migrate from oxlint](https://bun.com/guides/lint/migrate-from-oxlint) | Reads `.oxlintrc.json`, its `jsPlugins` and `oxlint-disable` / `eslint-disable` comments; flags and arguments stay the same. Bun's guide lists its intentional differences: the rules are those of one oxlint release whatever version was installed, there are no `jsdoc/*` or `vue/*` rules (naming one exits 2), an unknown rule no longer stops the run, output is sorted, and control-flow rules follow ESLint. `bun lint` runs a `lint` script when `package.json` has one; `bun lint --no-script` is always the linter. `bun lint --no-script --doctor` lists the configured rules Bun does not run. Keep oxlint where an editor's oxc language server uses it. |
+| **oxfmt** (recipe only, not detected) | **`bun fmt`** | No published range established | Recipe only | [Bun formatter](https://bun.com/docs/format); [Migrate from oxfmt](https://bun.com/guides/format/migrate-from-oxfmt) | Reads `.oxfmtrc.json` and prints what one oxfmt release prints, so a repo on an older oxfmt sees a few files change once. `bun fmt` runs a `fmt` script when `package.json` has one. Without an `.oxfmtrc.json`, add `{}` before uninstalling oxfmt, or Bun formats like Prettier. Ship the bulk reformat as its own commit. |
 | **`tsc --noEmit`** | **`bun check`** (recipe only, not detected in v1) | Vendor-stated 1.4–7.8× faster than v1.4.3, and up to 15× for `bun check -b` versus the previous Bun; both compare against older Bun, not `tsc`; measure per repo | Alternative, not a drop-in | [Bun v1.4.4 release notes](https://bun.com/blog/bun-v1.4.4#new-in-bun-check) | alternative, not a drop-in: requires Bun in the job; type-check behavior must be verified against `tsc` on the repo before switching. |
 | **`tsc --noEmit`** | esbuild/swc typecheck | **DO NOT recommend** | **Anti-pattern** | none (never a target) | esbuild and swc do not typecheck. They strip types. A real type-check needs the TypeScript compiler itself (`tsc`, or its TypeScript 7 native port above). Recommending this swap is a coverage regression masquerading as a speedup — the "speed without coverage is a regression" principle explicitly forbids it. Skip it. |
 
@@ -6374,8 +7923,65 @@ What "not in the table" covers depends on the repo. In a repo with no JavaScript
 - **Windows**: bun needs Windows 10 version 1809 or later; confirm the install and the tests on the Windows leg.
 - **Blocked (never reported)**: Yarn Plug'n'Play, and a pnpm install hook, above.
 
+**Test-runner recipe (side by side)**: Keep Vitest or Jest imports where Bun
+supports them. Check module mocks and hoisting, fake timers, snapshots,
+environment and DOM setup, `setupFiles`, workspace projects, and coverage
+output. Keep unsupported files on the existing runner. If files share module
+state, reset it after every file and randomize file order (OPT78). Report the
+step's measured p50 as a ceiling and keep the saving uncredited. The examples
+below give one combined result for eight changes and a one-file example;
+neither is a suite-wide speedup for swapping runners.
+
+**oxlint → `bun lint` recipe (side by side)**: the card adds one line for it.
+Validate on a scratch copy of the tree: strip every inline suppression
+(`oxlint-disable`, `eslint-disable`), run oxlint and `bun lint --no-script`
+with the same flags, and diff the two problem sets by file, line and rule.
+Matching counts are not enough, because a lost problem and a new one cancel
+out. Settle every problem only one linter reports before oxlint goes: a rule
+`bun lint` does not run stays on oxlint in its own step, and a problem only
+`bun lint` finds is fixed or turned off by name, in review. Keep the warning
+gate the same on both sides (`--deny-warnings`, or `--max-warnings N`), so a
+warning fails both runs alike. `bun lint --no-script --doctor` lists which configured
+rules run natively, which run in JavaScript and which do not run. Risk is
+MEDIUM: the problem-set diff shows any lost rule before oxlint is removed.
+
+**`bun fmt` (recipe only)**: `bun fmt` reads an existing `.prettierrc` or
+`.oxfmtrc.json`. Expect a small bulk reformat on the switch, a handful of
+files in a large tree, and ship it as its own commit, separate from the
+command change, as the fix recipe above asks of every formatter swap. Check it
+with `bun fmt --no-script --check` on a clean tree before and after.
+
+**Pre-release Bun pin rail**: the oxlint and test rows' cards carry it. If the
+Bun feature a swap needs exists only in a pre-release build:
+
+- pin that exact pre-release version (in `oven-sh/setup-bun`'s `bun-version`
+  or the lockfile), never a moving canary tag;
+- use it only for the steps that need it (tests, lint); installs and builds
+  stay on the stable release;
+- record, in the same pull request, the files to delete or revert when a
+  stable release carries the feature (the pin and the setup it added), so
+  removing the pin is a known, small change.
+
+**Side-by-side failure classes (test-runner swaps)**: the test row's card
+carries them. A faster runner, or a random file order, can fail tests that
+passed only because the old runner was slow: a test that asserted a state
+before an earlier test's request had arrived, or that relied on module state
+another file left behind. Classify each failure that differs between the two
+runners:
+
+- **(a) runner incompatibility**: an API, mock, environment or setup the new
+  runner handles differently. Keep that file on the old runner, in its own
+  step, until it matches.
+- **(b) a real leak or order dependency** that speed or random order exposes.
+  Fix it in the test: await the request, reset the state after every file,
+  remove the shared state. Never fix it with retries, longer timeouts or
+  skips, and never move a (b) failure back to the old runner to hide it.
+
 **Real-world example** (its numbers, not a forecast for any other repo):
 
+- Three posts by @pontusab on X, linked from [starslingdev/skills#508](https://github.com/starslingdev/skills/issues/508): "Our full CI pipeline is now sub 1 min." lists "Vitest -> bun test" as the first of eight changes, with one combined result for all eight and no per-change number. The author's published prompt for the change keeps the `vitest` imports, resets state after every file, runs in random order, and runs old and new side by side first. A follow-up post shows "12× faster test runs with Bun canary" for `vitest run → bun test` on a single one-file example test, not a real suite.
+
+- Glass, ["How we made our CI 3x faster"](https://glass.ramp.com/news/how-we-made-our-ci-3x-faster) (2026-12-07), linked from [starslingdev/skills#574](https://github.com/starslingdev/skills/issues/574): one repository moved its format, lint, type-check and test jobs onto Bun (oxfmt → `bun fmt`, oxlint → `bun lint`, `tsc` → `bun check`, Vitest → `bun test`). Its reported times are evidence only, never a default saving: format 1.75 s → 0.17 s, lint 1.25 s → 0.45 s and type check 4.8 s → 1.1 s on the whole repository on one machine, and one CI test job 1:50 → 0:42. The lint swap was validated by stripping the suppressions and running both linters (the same 83 problems, and 4 more from Bun); the format swap changed 13 of 1,716 files; tests and lint ran on an exact pre-release Bun with installs and builds on stable; and the few tests that passed only on the slower runner were fixed where they tested something and deleted otherwise.
 - Linear, ["AI coding has made CI a bottleneck, so we reworked ours to keep up"](https://linear.app/now/ci-bottleneck-reworked) (2026-09-21): tsgo cut the weekly median type-check 73%; AST-only lint rules cut API lint 68% and full-repo lint 55%, and Oxlint came after.
 
 **Mandatory guardrail (this pattern is invalid without it)**: a benchmark of both tools on the same commit and runner class, and a diff of their output, before the old tool is removed; the dual-run shape whenever an ESLint gate in the detection table fires.
@@ -6386,9 +7992,47 @@ What "not in the table" covers depends on the repo. In a repo with no JavaScript
 
 The install row's range is bun's own published benchmark of one app, rendered as vendor-stated, never this repo's number.
 
-**Sizing: deliberately uncredited**. No `_SIZING` model, no wall-clock or runner-minute saving. The only number is the ceiling: the candidate step's measured p50, the most the swap can remove, not a forecast. The table's ranges are the catalog's published numbers, never this repo's. Nothing is summed into any total, the headline, Tier 2 or Also noticed. When several table tools share one step, there is one card and one ceiling, and how the time splits between them is unknown until measured. **Benchmark first.**
+**Sizing: deliberately uncredited**. The candidate step's measured p50 is a ceiling on time removed. With measured 30-day workflow volume, the card also gives the monthly runner-minute saving ceiling: that step median times the workflow run count, assuming the step runs once on every run. No benchmarked saving is claimed. With unavailable or zero monthly volume, the card gives the reason the saving is unsized. The table's ranges are the catalog's published numbers, never this repo's. Nothing is summed into any total, the headline, Tier 2 or Also noticed. When several table tools share one step, there is one card and one ceiling, and how the time splits between them is unknown until measured. **Benchmark first.**
 
 **Risk**: **MEDIUM** for the Prettier and TypeScript 7 rows (a formatter diff or a stricter type-check default is visible and reversible) and for the install row (the side-by-side test run and the blocked-scripts list show a skipped install script or a resolution change before the old lockfile goes); **HIGH** whenever the card reports an ESLint row outright, drop-in or run-both alike, because a rule the target silently lacks is a coverage loss nobody sees. An ESLint run deferred to OPT82 does not raise it.
+
+#### Python tool recipes
+
+Read the measured YAML command through literal `python -m` or
+`python3 -m`, or through `uv run`, `poetry run`, `pipx run`,
+`pdm run` and `hatch run`. A step already using uv's installer, Ruff or
+ty has no swap for that target. The Python recipes do not follow tox,
+nox, pre-commit, Invoke, make or shell-script configuration. An unreadable
+config or requirements file withholds the affected row.
+
+| Current check | Candidate | Fit to validate |
+| --- | --- | --- |
+| `pip install`, including requirements files | `uv pip install` | Drop-in only for exact pins or hash-locked requirements. With open ranges run both and compare the frozen environments with `pip freeze`. |
+| Poetry, Pipenv or PDM install | `uv sync` | Lockfile migration recipe only. Compare the locked environments and treat the migration as its own project change. |
+| Flake8, pycodestyle, Pyflakes, check-only isort, pyupgrade or check-only autoflake | `ruff check` | Verify checked files and rule coverage. Run both when Flake8 plugins have gaps or their inventory is unknown. |
+| `black --check` | `ruff format --check` | Compare output and file selection. Review [Black compatibility deviations](https://docs.astral.sh/ruff/formatter/black/), including comment layout, and run both when Black options lack a confirmed mapping. |
+| pylint | `ruff check` alongside pylint | Always run both. Keep configured pylint rules absent from Ruff and compare diagnostics. |
+| mypy, pyright or basedpyright | `ty check` alongside the current checker | Always run both. ty is in preview and its diagnostics differ. |
+
+Read the relevant Python config and requirements from the step's checkout.
+The existing 20-second and install-share thresholds still apply. The observed
+step p50 remains an uncredited ceiling.
+
+The Flake8 plugin inventory comes from requirements files, `pyproject.toml`
+(project, Poetry, PDM, uv and Hatch dependencies), `Pipfile`, `setup.cfg`,
+`tox.ini`, the Flake8 pre-commit hook's `additional_dependencies`, and literal
+`pip install` or `uv pip install` commands in the same job, read past
+environment assignments and `sudo`, `env` or runner prefixes. Any other
+install in the job leaves the inventory unknown, so the row runs both. Black
+options, short or long, that lack a confirmed mapping run both. Each card
+times the measured command against its candidate: `uvx ruff`, `uv sync`, or
+`uv pip install` and `uvx ty` pointed at the interpreter the measured command
+used.
+
+See [uv pip compatibility](https://docs.astral.sh/uv/pip/compatibility/),
+[Ruff's Flake8 plugin coverage](https://docs.astral.sh/ruff/faq/#how-does-ruffs-linter-compare-to-flake8),
+[Ruff's comparison with pylint](https://docs.astral.sh/ruff/faq/#how-does-ruff-compare-to-pylint),
+and [ty](https://docs.astral.sh/ty/).
 
 ---
 
@@ -6405,7 +8049,7 @@ fix_strategy: run-tests-in-fewer-processes
 title_template: "Repeated work starts a new process or worker pool for every item"
 -->
 
-**Auto-detected from a drilled log.** The OPT85 startup leaves require at least ten timestamped, strictly serial iterations from a declared tool signature. They measure process boundary → first work and boundary → completion for every iteration. For non-test loops, the structured boundary must also name one repeated tool, its `build` or `scan` category, and a unique item; pool boundaries name one pool and a unique case. This category is checked against the pole's measured dominant step, so startup in a shorter test step cannot explain a build-dominant job. Unparseable timestamps, mixed tools, overlapping iterations, retries and periodic progress lines fail closed.
+**Auto-detected from a drilled log.** The OPT85 startup leaves require at least ten timestamped, strictly serial iterations. Test subprocesses use the runner's ordinary start/work/completion output. Tool loops use repeated shell-trace commands (`+ ...` or `> ...`) with one argv prefix and a distinct final argument; startup is measured from each trace line to that process's first output line, and an invocation that prints nothing withholds the finding. Their category comes from the measured dominant step. Worker-pool loops use the runner's own start/ready/close lifecycle lines. Explicit crash isolation, fork-per-test, per-case process isolation, `isolate: true`, `--isolate` or `--forked` withholds the finding. Unparseable timestamps, mixed commands, overlapping iterations, retries, periodic progress lines and per-image scanner loops fail closed.
 
 **TL;DR**: A slow job spends most of each serial iteration starting the same tool process or worker pool. Keep a bounded pool alive across cases, or process a memory-capped batch of items per tool start. Tests still keep every case, while packaging and analysis loops still keep every input.
 
@@ -6422,7 +8066,7 @@ title_template: "Repeated work starts a new process or worker pool for every ite
 
 1. The drilled long pole's dominant step category is `build`, `scan` or `test`. This is a gate only: it holds before and after a regression alike, so it cannot identify one by itself.
 2. Process per case: a declared pytest invocation, Cargo test-binary banner, or structured verification-script boundary starts each iteration; its first-work and completion lines are timestamped.
-3. Tool/pool loop: structured `started`, `ready` and `finished`/`stopped` lines carry the same tool or pool identity and a unique item or case identity. A tool loop also declares `build` or `scan`; that exact category must dominate the pole. A mixed-tool or mixed-category loop is withheld rather than treated as reusable startup.
+3. Tool/pool loop: timestamped shell traces repeat the same argv prefix with a unique last argument, or ordinary pool lifecycle lines bind one pool to a unique case. The pole's measured dominant step supplies the tool-loop category. Mixed tools and explicitly isolated cases are withheld rather than treated as reusable startup.
 4. For either measured shape, at least ten unique iterations must be strictly serial. Median startup must be at least half the median iteration, and count × median startup must reach 20 seconds.
 5. Binary per file: the crate has several `tests/*.rs` files, and the captured log shows one `Running tests/<name>.rs` line per file. Corroborate with timing: the link time per binary (`cargo test --no-run` timed, or `cargo build --timings`) and the gaps between binaries in the log.
 
@@ -6434,6 +8078,7 @@ The shape alone is not a finding. The measured share of the step it accounts for
 - **Binary per file**: move the integration tests into one test target, for example `tests/all/main.rs` declaring each former file as a module (`mod foo;`). Every test keeps its body and gains a module path. The crate is linked once, and the harness runs all tests in parallel.
 - **Tool process per item**: safest first, put a measured memory ceiling on each batch, keep the existing per-item output and failures, and send several items to one tool process. Compare produced bytes or reports before increasing the cap.
 - **Worker pool per case**: reset case-scoped state after every case, retain a fixed-size pool across cases, and close it in the suite's final teardown. Keep a canary that detects state leaking from one case into the next.
+- **Isolation exception**: when crash isolation, fork-per-test or another per-case process boundary is part of the suite's correctness contract, keep it. Do not trade that contract for worker reuse; optimize work inside each isolated case instead.
 - Either way, turn on slow-test reporting (`pytest --durations=N` in the configuration, or the runner's timing report) so the next regression of this shape is visible in the log.
 
 **Mandatory guardrail (this pattern is invalid without it)**: the collected test list before and after must match (diff the collect-only listing; a Rust conversion adds a module path to every test name, so map each old name to its new one and check that none is lost or duplicated); each case must still execute the same code path; state a case can leak must be reset explicitly. Put a deliberately broken iteration at several positions and require every position to fail, then add a state-leak canary. The converted suite must also pass in random order where the runner can shuffle (for example with pytest-randomly). Stable Rust's test harness cannot shuffle, so run the converted binary both with `--test-threads=1` and with the default parallelism and require both green.
@@ -6444,16 +8089,14 @@ The shape alone is not a finding. The measured share of the step it accounts for
 
 **Conservative rollout (REQUIRED)**: convert one suite at a time; run the old and new paths side by side over real PR traffic and compare case lists and results; keep the subprocess path for the boundary cases permanently.
 
-**Sizing**: the modeled saving is `N × median startup − one startup`; the first process remains. Running independent iterations concurrently is an alternative on those same measured seconds, never an added saving. **Benchmark first.**
+**Sizing**: the modeled saving is a ceiling, never a promise. Without a known batch cap it is at most `(N − 1) × median startup`; the first process remains. With cap `C`, it is `(N − ceil(N/C)) × median startup`, so every batch's startup remains. Multiply that measured ceiling by the workflow's 30-day run count when it is available; otherwise state that the monthly saving is unsized because the count is unavailable. Running independent iterations concurrently is an alternative on those same measured seconds, never an added saving. **Benchmark first.**
 
-**Runner-minute effect**: **saving** — batching or retaining the bounded pool removes measured startup work from the same runner. The exact monthly saving remains unsized when the drilled log has no monthly execution count.
+**Runner-minute effect**: **saving** — batching or retaining the bounded pool removes measured startup work from the same runner. Report it as **at most** the measured monthly ceiling and never credit the process starts that remain.
 
-**Real-world example (OpenAI)**, their numbers, not a forecast for your repo:
+**Public evidence**, exactly as reported by the source issues, not a forecast for your repo:
 
-- openai/openai-python [#3830](https://github.com/openai/openai-python/pull/3830) (2026-09-09): a 1,760-case dependency-policy matrix had each case launch "a Python checker and up to four Python Git stubs". A harness comparison "measured median 180ms per subprocess case versus 0.9ms in-process". The fix compiles the checker "once per pytest worker" and runs each case "with fresh globals", keeping "real subprocess execution for CLI parity cases". The Python 3.14 test job went from 2m24s before the regression, to 7m00s with it, to 2m41s after the fix.
-- openai/codex [#2633](https://github.com/openai/codex/pull/2633) (2025-08-24): moving every file in the crate's `tests/` into "a single suite in order to have a single binary" took `cargo test -p codex-core` from "8:49.80 total" to "21.407 total". Both runs were measured "hot", on a second run "to exclude compile times"; it is a developer-machine `time` measurement, not a CI run.
-- openclaw/openclaw [#200290](https://github.com/openclaw/openclaw/pull/200290) (2026-11-17): batched 55 plugin builds into 14 bounded child-process starts (up to four plugins each). The PR reports median elapsed time dropping from 64.51s to 40.62s and requires byte-identical artifacts; those are that PR's samples, not a forecast for another repository.
-- openclaw/openclaw [#196117](https://github.com/openclaw/openclaw/pull/196117) (2026-11-14): retained a bounded worker pool across cases, added case-scoped database cleanup, and closed the workers in final teardown. Its local comparison reports 174.152s to 97.131s over 96 cases; it is one local pair, not a runner-billing measurement.
+- openclaw/openclaw [#200290](https://github.com/openclaw/openclaw/pull/200290): median elapsed time changed from 64.5 seconds to 40.6 seconds.
+- openclaw/openclaw [#196117](https://github.com/openclaw/openclaw/pull/196117).
 
 **Risk**: **MEDIUM**. Reversible, but in-process execution can let one case's leftovers decide another's result. Never list as a quick win.
 

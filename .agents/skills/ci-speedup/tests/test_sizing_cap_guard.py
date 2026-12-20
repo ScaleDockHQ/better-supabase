@@ -186,7 +186,8 @@ _SCENARIOS = {
 # `_size_finding` starts reading something the class key does not.
 _SPECIAL_SETS = ("_SERIAL_GATE_PATTERNS", "_PRESTART_AXIS_PATTERNS",
                  "_EPHEMERAL_CACHE_SUSPECT", "_RUNNER_MIN_UPPER_BOUND",
-                 "_WALL_CLOCK_ONLY_NO_RUNNER_MIN")
+                 "_WALL_CLOCK_ONLY_NO_RUNNER_MIN",
+                 "_JOB_EXPANDING_EFFECT_PATTERNS")
 
 
 def _sizing_class(pattern: str) -> tuple:
@@ -324,6 +325,35 @@ def test_opt24_inline_sizing_respects_physical_bound():
         v = _physical_bound_violation(f, crit)
         assert v is None, v
         assert (f.get("wall_clock_p50_s") or 0) > 0  # non-vacuous: it credited a saving
+
+
+def test_opt112_inline_sizing_respects_physical_bound():
+    """OPT112 credits the measured same-key slowdown and stays within the pole."""
+    runs = [{"age_days": 1.0, "duration_s": 300.0, "url": ""},
+            {"age_days": 2.0, "duration_s": 310.0, "url": ""}]
+    old = [{"age_days": 6.0, "duration_s": 400.0, "url": ""},
+           {"age_days": 7.0, "duration_s": 410.0, "url": ""}]
+    entries = [{
+        "workflow_file": "ci.yml",
+        "job": "go tests",
+        "duration_s": 400.0,
+        "go_cache_trim": {
+            "cache_key": "setup-go-Linux-x64-key",
+            "fresh_runs": runs, "old_runs": old,
+            "fresh_median_s": 305.0, "old_median_s": 405.0, "slowdown_s": 100.0,
+        },
+    }]
+    findings = cr._detect_go_cache_trim(entries, {"ci.yml": 20}, 0)
+    assert findings, "fixture should produce an OPT112 finding"
+    crit = {"long_pole_job": "go tests", "long_pole_p50": 400.0,
+            "floor_p50": 90.0, "job_p50": {"go tests": 400.0}}
+    assert _physical_bound_violation(findings[0], crit) is None
+    assert findings[0]["wall_clock_p50_s"] == 100.0
+    assert findings[0]["runner_min_saving"] == round(100.0 * 20 / 60.0, 1)
+    assert "runner-minute saving: at most" in findings[0]["size_note"]
+    # A slowdown longer than the job itself cannot be trim loss.
+    entries[0]["duration_s"] = 90.0
+    assert cr._detect_go_cache_trim(entries, {"ci.yml": 20}, 0) == []
 
 
 def test_opt25_inline_sizing_respects_physical_bound():
@@ -475,6 +505,8 @@ def test_opt21_edge_sizing_ignores_an_unmeasured_unrelated_job():
 # class-wide guard can't go blind to a detector added later.
 _RUNTIME_MEASURED_COVERED = {
     "OPT19", "OPT21", "OPT24", "OPT25", "OPT49", "OPT50", "OPT51", "OPT100",
+    "OPT105",
+    "OPT112",
 }
 # OPT46/OPT47/OPT64/OPT107 are run-elimination bill levers, OPT65 is exact billing
 # rounding waste below the cluster floor, OPT77 credits removed setup
@@ -499,6 +531,15 @@ _MEASURED_EXEMPT = {
     # OPT108: bill-only, no wall-clock saving; its runner-minute cap is
     # re-derived by verify_report's check_opt108_comment_saving_rederived.
     "OPT108",
+    # OPT118: no wall-clock or runner-minute saving; the measured jsdom phase is
+    # shown only as an uncredited ceiling (test_dom_environment pins both as None).
+    "OPT118",
+    # OPT119: no wall-clock or runner-minute saving; a --durations setup sum is
+    # shown only as an uncredited ceiling (test_app_rebuild_per_test pins both as None).
+    "OPT119",
+    # OPT117: no wall-clock saving (wc_p50 is None and wall_clock_unsized_reason is
+    # set); its modeled runner-minute saving is bounded by cap_to_measured_compute.
+    "OPT117",
 }  # queue/advisory/bill-only
 
 
@@ -526,7 +567,8 @@ def test_runtime_measured_detectors_route_through_a_cap():
     # OPT19's cap is wired in collect() and separately guarded (invariant 5);
     # here we assert the per-detector inline sizers reference the shared cap.
     for detector in ("_detect_opt25_shard_imbalance", "_detect_opt49_step_outliers",
-                     "_detect_opt50_long_post_steps", "_detect_opt51_install_ratio"):
+                     "_detect_opt50_long_post_steps", "_detect_opt51_install_ratio",
+                     "_detect_opt105_hook_duplication"):
         body = _function_body(src, detector)
         # Match a real CALL, not a comment/docstring mention (a prose `_cap_wall_clock(`
         # in the detector's docstring must not satisfy the wiring backstop).
@@ -535,6 +577,17 @@ def test_runtime_measured_detectors_route_through_a_cap():
         assert called, (
             f"{detector} sets a wall-clock saving but does not route it through "
             "`_cap_wall_clock` — an inline over-credit can ship un-bounded")
+
+
+def test_opt105_repeated_hook_work_respects_physical_bound():
+    """The hook-work detector's measured step sum cannot exceed its own CI job."""
+    crit = {"long_pole_job": "checks", "long_pole_p50": 300.0,
+            "floor_p50": 100.0, "job_p50": {"checks": 300.0}}
+    capped, _note = cr._cap_wall_clock(900.0, "checks", crit)
+    finding = {"pattern": "OPT105", "wall_clock_p50_s": capped,
+               "affected_jobs": ["checks"]}
+    assert _physical_bound_violation(finding, crit) is None
+    assert capped == 200.0
 
 
 def _function_body(src: str, name: str) -> str:
