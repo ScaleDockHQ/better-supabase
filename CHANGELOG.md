@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.119.0 (2026-12-20)
+
+- Use `createNextActions` from `better-supabase/next` for `action` and `blockAction` without bundling the proxy handler, route handlers, record helpers or Server Component reads.
+- `gen` writes smaller lazy RPC metadata for large schemas and points custom output names at the correct TypeScript declaration. Repeated `$rpc` calls no longer scan the function list, and a failed metadata import can retry on the next call.
+- Resolve the internal `#optional-peer` loader to a static fallback under the `react-native` condition so Hermes bytecode compilation succeeds when an Expo app imports entries that reach optional peer loaders.
+- TypeScript needs fewer type instantiations when you pass a generated `Database` with CHECK unions to `createClient`. Generated columns stay read-only even when a CHECK or JSON override narrows their type.
+
 ## 0.118.0 (2026-12-19)
 
 - Consolidate extension contracts, tighten security and precision defaults, and add operational controls:
