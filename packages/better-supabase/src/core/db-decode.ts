@@ -1,13 +1,14 @@
 import type { Selection } from "../ir/types.ts";
-import type { RelationMeta, SchemaMeta, TableMeta } from "../schema/types.ts";
+import type { SchemaMeta } from "../schema/types.ts";
+import type { DbError } from "./errors.ts";
 
 import { builderFor } from "../ir/build.ts";
-import { decodeRows, needsDecoding } from "../ir/codec.ts";
+import { decodeRows } from "../ir/codec.ts";
 import { addLazyTable } from "../schema/define.ts";
 import { getReachedTables } from "./define-lazy.ts";
 import { DbException, dbError } from "./errors.ts";
 import { isList, isRecord } from "./guards.ts";
-import { AsyncResult, ok } from "./result.ts";
+import { AsyncResult, err, ok, toDbError } from "./result.ts";
 
 /**
  * `db.$decode(table)`: reads rows that did not come from the repository, such
@@ -21,100 +22,13 @@ export interface DbDecoder<T> {
   rows(value: unknown): AsyncResult<T[]>;
 }
 
-interface Plan {
-  readonly table: string;
-  readonly selection: Selection;
-  readonly coded: boolean;
-  readonly relations: readonly [string, RelationMeta][];
+function unknownTable(key: string): never {
+  throw new TypeError(`better-supabase: $decode: unknown table "${key}"`);
 }
 
-// Table modules can be shared by schemas with different relation targets.
-// Only the local selection and relation names belong to the table.
-const plans = new WeakMap<TableMeta, Plan>();
-
-function planOf(meta: SchemaMeta, key: string): Plan {
-  const table = meta.tables[key];
-
-  if (!table) {
-    throw new TypeError(`better-supabase: $decode: unknown table "${key}"`);
-  }
-
-  let plan = plans.get(table);
-
-  if (!plan) {
-    const selection = builderFor(meta).selection(table, undefined, undefined);
-    plan = {
-      table: key,
-      selection,
-      coded: needsDecoding(selection),
-      relations: Object.entries(table.relations),
-    };
-    plans.set(table, plan);
-  }
-
-  return plan;
-}
-
-/** Only embedded rows can reach a table. JSON columns are opaque. */
-function missingEmbeds(
-  meta: SchemaMeta,
-  plan: Plan,
-  items: readonly unknown[],
-  missing: Set<string>,
-): void {
-  if (plan.relations.length === 0) {
-    return;
-  }
-
-  for (const item of items) {
-    if (!isRecord(item)) {
-      continue;
-    }
-
-    for (const [name, relation] of plan.relations) {
-      const embedded = item[name];
-
-      if (!isRecord(embedded) && !isList(embedded)) {
-        continue;
-      }
-
-      if (meta.tables[relation.table]) {
-        missingEmbeds(
-          meta,
-          planOf(meta, relation.table),
-          isList(embedded) ? embedded : [embedded],
-          missing,
-        );
-      } else if (meta.tableGetters?.[relation.table]) {
-        missing.add(relation.table);
-      }
-    }
-  }
-}
-
-async function loadTable(meta: SchemaMeta, key: string): Promise<void> {
-  await getReachedTables(meta, key, undefined, (loaded) => {
-    addLazyTable(meta, loaded);
-  });
-  planOf(meta, key);
-}
-
-/** The first column key a row carries: the app name, else the database name. */
-function aliased(
-  selection: Selection,
-  value: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-
-  for (const { alias, column } of selection.columns) {
-    if (alias in value) {
-      out[alias] = value[alias];
-    } else if (column in value) {
-      out[alias] = value[column];
-    }
-  }
-
-  return out;
+interface Pass {
+  readonly missing: Set<string>;
+  error?: DbError;
 }
 
 /**
@@ -124,43 +38,36 @@ function aliased(
  */
 export function dbDecoder<T>(meta: SchemaMeta, table: string): DbDecoder<T> {
   if (!meta.tables[table] && !meta.tableGetters?.[table]) {
-    throw new TypeError(`better-supabase: $decode: unknown table "${table}"`);
+    unknownTable(table);
   }
+
+  const load = async (key: string) => {
+    await getReachedTables(meta, key, undefined, (loaded) => {
+      addLazyTable(meta, loaded);
+    });
+
+    if (!meta.tables[key]) {
+      unknownTable(key);
+    }
+  };
 
   const decode = <R>(value: unknown, many: boolean): AsyncResult<R> =>
     AsyncResult.from(async () => {
       if (!meta.tables[table]) {
-        await loadTable(meta, table);
+        await load(table);
       }
 
-      const items = many ? value : [value];
+      for (;;) {
+        const pass: Pass = { missing: new Set() };
+        const data = read(meta, table, value, many, pass);
 
-      if (!isList(items)) {
-        invalid(table, "a list of rows");
-      }
-
-      const plan = planOf(meta, table);
-
-      if (meta.tableGetters && plan.relations.length > 0) {
-        // A thousand rows with the same embed need one load per target, not
-        // a thousand promises waiting for that module.
-        const missing = new Set<string>();
-
-        missingEmbeds(meta, plan, items, missing);
-
-        while (missing.size > 0) {
-          await Promise.all(Array.from(missing, (key) => loadTable(meta, key)));
-          missing.clear();
-          missingEmbeds(meta, plan, items, missing);
+        if (pass.missing.size === 0) {
+          // SAFETY: `row` and `rows` request the matching result shape for this table.
+          return pass.error ? err(pass.error) : ok(data as R);
         }
+
+        await Promise.all(Array.from(pass.missing, load));
       }
-
-      const data = many
-        ? decodeList(meta, plan, items)
-        : decodeRow(meta, plan, value);
-
-      // SAFETY: `row` and `rows` request the matching result shape for this table.
-      return ok(data as R);
     });
 
   return {
@@ -177,36 +84,88 @@ function invalid(table: string, expected: string): never {
   );
 }
 
-function decodeList(
+/**
+ * A warm payload takes one walk. On a cold pass, keep finding sibling tables
+ * even after a row fails: load failures take precedence over row errors.
+ */
+function read(
   meta: SchemaMeta,
-  plan: Plan,
-  items: readonly unknown[],
-): unknown[] {
+  key: string,
+  value: unknown,
+  many: boolean,
+  pass: Pass,
+): unknown {
+  const table = meta.tables[key];
+
+  if (!table) {
+    if (!meta.tableGetters?.[key]) {
+      unknownTable(key);
+    }
+
+    pass.missing.add(key);
+
+    return;
+  }
+
+  const items = many ? value : [value];
+
+  if (!isList(items)) {
+    invalid(key, "a list of rows");
+  }
+
+  const relations = Object.keys(table.relations);
   const out = [];
+  let selection: Selection | undefined;
 
   for (const item of items) {
-    out.push(decodeRow(meta, plan, item));
-  }
+    try {
+      if (!isRecord(item)) {
+        invalid(key, "a row object");
+      }
 
-  return out;
-}
+      const source: Record<string, unknown> = {};
 
-function decodeRow(meta: SchemaMeta, plan: Plan, value: unknown): unknown {
-  if (!isRecord(value)) {
-    invalid(plan.table, "a row object");
-  }
+      if (!pass.error && pass.missing.size === 0) {
+        selection ??= builderFor(meta).selection(table, undefined, undefined);
 
-  const source = aliased(plan.selection, value);
+        for (const { alias, column } of selection.columns) {
+          if (alias in item) {
+            source[alias] = item[alias];
+          } else if (column in item) {
+            source[alias] = item[column];
+          }
+        }
+      }
 
-  for (const [name, relation] of plan.relations) {
-    const embedded = value[name];
+      for (const name of relations) {
+        const embedded = item[name];
 
-    if (isList(embedded)) {
-      source[name] = decodeList(meta, planOf(meta, relation.table), embedded);
-    } else if (isRecord(embedded)) {
-      source[name] = decodeRow(meta, planOf(meta, relation.table), embedded);
+        if (isList(embedded) || isRecord(embedded)) {
+          const relation = table.relations[name];
+
+          if (relation) {
+            source[name] = read(
+              meta,
+              relation.table,
+              embedded,
+              isList(embedded),
+              pass,
+            );
+          }
+        }
+      }
+
+      if (!pass.error && pass.missing.size === 0) {
+        out.push(decodeRows(selection, [source])[0]);
+      }
+    } catch (cause) {
+      if (!meta.tableGetters) {
+        throw cause;
+      }
+
+      pass.error ??= toDbError(cause);
     }
   }
 
-  return plan.coded ? decodeRows(plan.selection, [source], true)[0] : source;
+  return many ? out : out[0];
 }

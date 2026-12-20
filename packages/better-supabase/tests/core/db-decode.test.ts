@@ -13,7 +13,7 @@ const executor = {
 
 const db = createSupabase(schema).connect(executor);
 
-const coded = createSupabase(
+const codedDefinition = createSupabase(
   defineSchema({
     ...schema.meta,
     tables: {
@@ -30,7 +30,9 @@ const coded = createSupabase(
       },
     },
   }),
-).connect(executor);
+);
+
+const coded = codedDefinition.connect(executor);
 
 describe("db.$decode", () => {
   it("renames database columns to the configured casing", async () => {
@@ -255,6 +257,67 @@ describe("db.$decode with lazy tables", () => {
     expect(ownKeys).not.toHaveBeenCalled();
     expect(row).toStrictEqual({ metadata });
     expect(loaded).toEqual(["customers"]);
+  });
+
+  it("reads each warm embed once, including nested lists", async () => {
+    const { lazy } = lazyDb();
+    const customers = lazy.$decode("customers");
+    const tag = vi.fn(() => ({ created_at: "x" }));
+
+    const links = vi.fn(() => [
+      {
+        get tag() {
+          return tag();
+        },
+      },
+    ]);
+
+    await customers.row({ customerTags: [{ tag: {} }] }).orThrow();
+
+    const rows = await customers
+      .rows([
+        {
+          get customerTags() {
+            return links();
+          },
+        },
+      ])
+      .orThrow();
+
+    expect(rows).toEqual([{ customerTags: [{ tag: { createdAt: "x" } }] }]);
+    expect(links).toHaveBeenCalledOnce();
+    expect(tag).toHaveBeenCalledOnce();
+  });
+
+  it("keeps load failures ahead of row errors and the first nested codec error ahead of later rows", async () => {
+    const load = vi
+      .fn(() => Promise.resolve(schema.meta.tables["customers"]!))
+      .mockRejectedValueOnce(new Error("offline"));
+
+    const lazy = createSupabase(
+      defineSchema({
+        ...schema.meta,
+        tables: { customerTags: schema.meta.tables["customerTags"]! },
+        lazyTables: true,
+        tableGetters: {
+          customers: load,
+          tags: () => Promise.resolve(codedDefinition.meta.tables["tags"]!),
+        },
+      }),
+    ).connect(executor);
+
+    const decoder = lazy.$decode("customerTags");
+
+    expect(await decoder.rows([null, { customer: {} }])).toMatchObject({
+      ok: false,
+      error: { message: "offline" },
+    });
+    expect(
+      await decoder.rows([{ tag: { created_at: "infinity" } }, null]),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "invalid_value", column: "createdAt" },
+    });
   });
 
   it("loads relations first seen in later rows and later calls, including repeated tables", async () => {
