@@ -12,11 +12,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runDbQuery } from "../../../src/cli/commands/db.ts";
+import { runStagedPipeline } from "../../../src/cli/commands/gen-pipeline.ts";
 import { runTasks } from "../../../src/cli/commands/gen-tasks.ts";
 import { stagePowerSync } from "../../../src/cli/commands/powersync.ts";
 import { stageSeed } from "../../../src/cli/commands/seed.ts";
 import { runUpgrade } from "../../../src/cli/commands/upgrade.ts";
 import { getManifest, writeManifest } from "../../../src/cli/gen/manifest.ts";
+import { getSchemaFactsLeniently } from "../../../src/cli/schema-reader/index.ts";
 import { formatRenderedSqlFile } from "../../../src/cli/sql/format.ts";
 import { clearRenderMemory } from "../../../src/cli/sql/render-cache.ts";
 import { plain } from "../../../src/cli/style.ts";
@@ -529,5 +531,93 @@ describe("SQL formatting and checked layout conversion CLI", () => {
     expect(ps.kind).toBe("done");
 
     await expect(stageSeed(config, {}, {})).rejects.toThrow(/seed/i);
+  });
+
+  it("covers lenient schema reads, layout --check, default upgrade clock, and staged pipeline steps", async () => {
+    const failures = await getSchemaFactsLeniently([
+      {
+        path: "ok.sql",
+        text: "create table public.items (id uuid primary key);",
+      },
+      { path: "bad.sql", text: "create table (;;;" },
+    ]);
+
+    expect(failures).toHaveLength(1);
+
+    const declConfig = resolveConfig(
+      {
+        blocks: ["organizations", "profiles"],
+        database: { sql: { layout: "structured" } },
+      },
+      root,
+    );
+
+    // Missing schema directory triggers walk catch + check failure (needsWork=true).
+    const missingCheck = await runUpgrade(
+      declConfig,
+      { layout: "structured", check: true },
+      plain,
+    );
+
+    expect(missingCheck.code).toBe(1);
+    expect(missingCheck.errorCode).toBe("check_failed");
+
+    // Apply layout, then verify --check passes cleanly (evaluates removed.some).
+    expect(
+      (await runUpgrade(declConfig, { layout: "structured" }, plain)).code,
+    ).toBe(0);
+    expect(
+      (
+        await runUpgrade(
+          declConfig,
+          { layout: "structured", check: true },
+          plain,
+        )
+      ).code,
+    ).toBe(0);
+
+    // Narrowing blocks triggers removed.some((path) => previouslyOwned.has(path)).
+    const narrowed = resolveConfig(
+      { blocks: ["profiles"], database: { sql: { layout: "structured" } } },
+      root,
+    );
+
+    expect(
+      (await runUpgrade(narrowed, { layout: "structured", check: true }, plain))
+        .code,
+    ).toBe(1);
+
+    // Default `now` on runUpgrade runs through dataMigration on organizations block.
+    const checked = await runUpgrade(declConfig, { check: true });
+
+    expect(checked.code).toBe(1);
+
+    // Staged pipeline powersync step + previous failure abort branch.
+    const psResults = await runStagedPipeline(["powersync"], {
+      config: declConfig,
+      env: {},
+      check: false,
+      dryRun: true,
+      force: false,
+      paint: plain,
+    });
+
+    expect(psResults).toHaveLength(1);
+
+    const aborted = await runStagedPipeline(
+      ["sql"],
+      {
+        config: declConfig,
+        env: {},
+        check: false,
+        dryRun: true,
+        force: false,
+        paint: plain,
+      },
+      undefined,
+      [{ task: "env", result: { code: 1, error: "env failed" } }],
+    );
+
+    expect(aborted[0]?.result.code).toBe(1);
   });
 });
