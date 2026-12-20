@@ -1,54 +1,25 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import type { UserClaims } from "@supabase/server";
 import type { NextRequest } from "next/server.js";
 
-import type { AuthState } from "../auth/resolve.ts";
 import type { CookieScope } from "../auth/session.ts";
-import type {
-  AuthorizeUrlParams,
-  OtpParams,
-  SignOutScope,
-} from "../auth/sign-in.ts";
 import type { SessionSnapshot } from "../auth/snapshot.ts";
 import type { AuthSession } from "../auth/view.ts";
-import type {
-  BlockArgsOf,
-  BlockDataOf,
-  BlockMethodName,
-} from "../blocks/block-method.ts";
 import type { PermissionSet } from "../blocks/permissions/permissions-controller.ts";
 import type { AuthzVersionCache } from "../core/authorizer.ts";
-import type {
-  DurableCacheSkip,
-  DurableCacheStore,
-} from "../core/durable-cache.ts";
-import type { DbError } from "../core/errors.ts";
-import type { IdempotencyClaims } from "../core/idempotent-write.ts";
 import type { RequestContext } from "../core/plugin.ts";
 import type { ReadSet, ReadSetResult } from "../core/read-set.ts";
 import type { FunctionSpec, QuerySpec } from "../core/spec.ts";
 import type { StatsPhase, StatsRecorder } from "../core/stats.ts";
 import type { TagOptions } from "../core/tags.ts";
 import type { CountRunner, LiveCountSeed } from "../realtime/live.ts";
-import type { BindingName } from "../records/bindings.ts";
-import type { RecordType, RecordTypeBlocks } from "../records/record-type.ts";
 import type { AnyFunctions, AnyModels } from "../schema/types.ts";
+import type { Access, CurrentUser } from "../server/current-user.ts";
 import type {
-  Access,
-  CurrentUser,
-  CurrentUserCallOptions,
-} from "../server/current-user.ts";
-import type { AuthOutageHook } from "../server/entries/session.ts";
-import type {
-  ActionInput,
   ActionParsed,
   ActionResult,
-  AuthorizeOptions,
   AuthorizedContext,
-  ResourceLoaderContext,
   Unwrapped,
 } from "../server/kit.ts";
-import type { GuardOptions } from "../server/respond.ts";
 import type {
   AdminDb,
   BetterServer,
@@ -58,51 +29,120 @@ import type {
   SharedServer,
 } from "../server/server-types.ts";
 import type { SupportStartRequest } from "../server/support.ts";
-import type { ActionPermissionScope } from "./action-permission.ts";
 import type { DbBudget } from "./collector.ts";
-import type { RecordAt, RecordServer } from "./record.ts";
 import type { RESOURCES_HOST, ResourcesHost } from "./resources.ts";
 import type { AUTH_FLOWS_HOST, AuthFlowDeps } from "./sign-in.ts";
-import type { RouteInputSchemas, RouteProblemMapper } from "./typed-route.ts";
+import type {
+  ActionMapper,
+  ActionOptions,
+  BoundOptions,
+  BoundOutput,
+  BoundSchema,
+  NextActionMethods,
+} from "./types-actions.ts";
+import type {
+  ProxyOptions,
+  SignedInCurrentUser,
+  SupportStarted,
+} from "./types-auth.ts";
+import type {
+  CachedOptions,
+  CurrentUserOptions,
+  DurableCachedFunction,
+  DurableCachedOptions,
+  NextDurableCacheOptions,
+  PublicCachedOptions,
+  RemoteCacheKey,
+  RemoteOptions,
+  RevalidateProfile,
+  SessionHandle,
+} from "./types-cache.ts";
+import type {
+  NextCachedCtx,
+  NextDefinition,
+  NextResourceCtx,
+  NextServerCtx,
+} from "./types-definition.ts";
+import type { NextRecordMethods } from "./types-records.ts";
+import type {
+  NextRootParams,
+  NextRouteMethods,
+  NextTenants,
+  ScopeCallOptions,
+  ScopeOptions,
+  TenantRecord,
+  TenantRef,
+} from "./types-routes.ts";
 import type { GateUser } from "./user.ts";
 
-/**
- * App-wide settings of every `bsb.action` (ADR 1256). `Ex` is what `envelope`
- * adds to each outcome.
- */
-export interface NextActions<Ex = unknown> {
-  /**
-   * Fields merged into every outcome, success or error, after the action's own
-   * `result`: a translated `message`, `fieldErrors` or a `code`. The actions'
-   * return type carries them as `ActionResult<O> & Ex`.
-   */
-  readonly envelope?: (outcome: ActionResult<unknown>) => Ex | Promise<Ex>;
-  /**
-   * Runs before each action's own `guard`, for rules every action shares (a
-   * read-only support session, a suspended brand). Return an error to refuse.
-   */
-  readonly guard?: (
-    tenant: string | undefined,
-    ctx: Parameters<NonNullable<ActionOptions<undefined>["guard"]>>[1],
-  ) => DbError | undefined | Promise<DbError | undefined>;
-  /**
-   * Turns what a handler returned into a settled outcome, for a result type the
-   * library does not know (a `better-result` `Result`). Return `undefined` to
-   * leave the value to the default handling.
-   */
-  readonly from?: (
-    value: unknown,
-  ) =>
-    | { readonly ok: true; readonly data: unknown }
-    | { readonly ok: false; readonly error: DbError }
-    | undefined;
-  /**
-   * Where actions with `idempotent` claim their submit keys:
-   * `createIdempotency(...)` from `better-supabase/blocks/queue` over the
-   * idempotency block. Without it, `idempotent` has no effect.
-   */
-  readonly idempotency?: IdempotencyClaims;
-}
+export type { Access, CurrentUser } from "../server/current-user.ts";
+
+export type {
+  ActionMapper,
+  ActionOptions,
+  BlockActionParams,
+  BoundOptions,
+  BoundOutput,
+  BoundSchema,
+  NextActions,
+} from "./types-actions.ts";
+
+export type {
+  EmailRedirect,
+  ExchangeCodeParams,
+  MfaVerification,
+  ProxyOptions,
+  RequireAalOptions,
+  ResendParams,
+  ResetPasswordParams,
+  SignedIn,
+  SignedInCurrentUser,
+  SignInCredentials,
+  SignInOptions,
+  SignInWithOAuthParams,
+  SignInWithOtpParams,
+  SignOutParams,
+  SignUpParams,
+  SupportStarted,
+  VerifyOtpParams,
+  VerifySessionOptions,
+} from "./types-auth.ts";
+
+export type {
+  CachedLife,
+  CachedOptions,
+  CachedStage,
+  CacheScope,
+  CacheShare,
+  CurrentUserOptions,
+  DurableCachedFunction,
+  DurableCachedOptions,
+  DurableCachedServed,
+  DurableReadsOptions,
+  NextCacheOptions,
+  NextDurableCacheOptions,
+  PrivateCachedOptions,
+  PublicCachedOptions,
+  RemoteCacheKey,
+  RemoteCachedOptions,
+  RemoteOptions,
+  RevalidateProfile,
+  SessionHandle,
+} from "./types-cache.ts";
+
+export type {
+  NextRootParams,
+  NextTenants,
+  RequireOptions,
+  RouteOptions,
+  RouteSectionOutput,
+  ScopeCallOptions,
+  ScopeOptions,
+  TenantRecord,
+  TenantRef,
+  TypedRouteInput,
+  TypedRouteOptions,
+} from "./types-routes.ts";
 
 export interface NextOptions extends ServerOptions {
   /**
@@ -173,23 +213,6 @@ export interface NextOptions extends ServerOptions {
   readonly durableCache?: NextDurableCacheOptions;
 }
 
-export interface NextDurableCacheOptions {
-  /**
-   * `vercelRuntimeCacheAdapter(getCache)`, `postgresDurableCacheStore(...)` or
-   * your own. Defaults to `memoryDurableCacheStore()`, which each instance has
-   * on its own.
-   */
-  readonly store?: DurableCacheStore;
-  /** Called for each fill that was not stored, such as one over 2 MB. */
-  readonly onSkip?: (skip: DurableCacheSkip) => void;
-  /**
-   * Milliseconds a miss waits for the fill another instance holds the lease
-   * for, before it fills itself. Only stores with `lease` coordinate instances.
-   * Default: 250.
-   */
-  readonly wait?: number;
-}
-
 export interface NextDebugOptions {
   /** Collect outside development too, e.g. for e2e runs against `next start`. */
   readonly enabled?: boolean;
@@ -222,306 +245,6 @@ export interface NextDebugOptions {
     | { readonly slowMs?: number; readonly slowest?: number };
 }
 
-export interface ProxyOptions<C = unknown, P = unknown> {
-  /**
-   * Another middleware to compose with, such as next-intl's. It runs on the
-   * original request, alongside auth; its rewrite, redirect or request headers
-   * are kept, and refreshed cookies are merged into its response.
-   */
-  readonly before?: (
-    request: NextRequest,
-  ) => Response | undefined | Promise<Response | undefined>;
-  /**
-   * Answer before rendering, e.g. redirect signed-out users. Refreshed cookies
-   * are kept.
-   */
-  readonly protect?: (
-    auth: AuthState<C, P>,
-    request: NextRequest,
-  ) => Response | undefined | Promise<Response | undefined>;
-  /**
-   * Methods that run `protect`. Defaults to `GET` and `HEAD`, so a Server
-   * Action POST is not redirected before the action runs. Set `true` to include
-   * mutations, or pass the methods yourself.
-   */
-  readonly protectMethods?: true | readonly string[];
-  /**
-   * Post-processes the final response; return a new one to replace it. The
-   * session cookies and cache headers are added to a replacement too. It also
-   * receives the original request.
-   */
-  readonly after?: (
-    response: Response,
-    auth: AuthState<C, P>,
-    request: NextRequest,
-  ) => Response | undefined | void | Promise<Response | undefined | void>;
-  /**
-   * Adds `Server-Timing` entries in ms: `bsb-proxy` (the whole proxy),
-   * `bsb-auth` (resolving the session), and `bsb-parse`, `bsb-verify`,
-   * `bsb-refresh` and `bsb-ended` for the phases that ran.
-   */
-  readonly serverTiming?: boolean;
-  /**
-   * Refresh a session whose token expires within this many seconds. A token
-   * outside the window is verified locally and never refreshed. Defaults to
-   * `auth.leeway`, else 60.
-   */
-  readonly leeway?: number;
-  /**
-   * Ask Auth whether the session still exists (one network call), on top-level
-   * document loads only. `true` checks every document load. `"bootstrap"` skips
-   * the call: `bsb.currentUser()` checks `session_active()` in the same query
-   * as the page's data.
-   */
-  readonly verifySession?: true | "bootstrap" | VerifySessionOptions;
-  /**
-   * Called when a refresh failed because the Auth server was unreachable, timed
-   * out or answered 5xx or 429. When the access token couldn't be kept
-   * (`event.kept` is false), a returned `Response` replaces the proxy's
-   * response, such as a 503 with `Retry-After`. A throw is logged and ignored.
-   */
-  readonly onAuthOutage?: AuthOutageHook;
-}
-
-export interface VerifySessionOptions {
-  /**
-   * The paths whose document loads check the session, such as `/settings`.
-   * Defaults to every document load. Client navigations, prefetches and
-   * mutations never check.
-   */
-  readonly paths?: readonly string[];
-  readonly redirect?: string;
-  /**
-   * The `reason` query value on the redirect. Defaults to `session_not_found`
-   * and `user_banned`.
-   */
-  readonly reasons?: { readonly ended?: string; readonly banned?: string };
-}
-
-/** A schema for the leading arguments of an action (`ActionOptions.bound`). */
-export type BoundSchema = StandardSchemaV1<readonly unknown[]>;
-
-/** The validated bound arguments, or an empty tuple without `bound`. */
-export type BoundOutput<Bd> = Bd extends BoundSchema
-  ? StandardSchemaV1.InferOutput<Bd>
-  : readonly [];
-
-/** The arguments of the returned action: bound ones first, then the input. */
-export type BoundOptions<
-  Bd,
-  S extends StandardSchemaV1 | undefined,
-> = Bd extends BoundSchema
-  ? [...StandardSchemaV1.InferInput<Bd>, ActionInput<S>]
-  : [input: ActionInput<S>];
-
-/**
- * Turns the data of a successful action into the shape the caller gets, for
- * example a row into a view model. It runs after the cache tags in
- * `invalidates` are dropped; a thrown `DbException` becomes the action's
- * error.
- */
-export type ActionMapper<D, O> = (data: D) => O | Promise<O>;
-
-export interface ActionOptions<
-  S extends StandardSchemaV1 | undefined,
-  C = unknown,
-  P = unknown,
-  R extends boolean = boolean,
-  Ref = unknown,
-  X = ResourceLoaderContext<C, P>,
-  Bd extends BoundSchema | undefined = undefined,
->
-  extends GuardOptions, AuthorizeOptions<ActionParsed<S>, C, P, R, Ref, X> {
-  /** Validates the input (plain object or `FormData`) with any Standard Schema. */
-  readonly input?: S;
-  /**
-   * The active tenant for the action's context, from the validated input,
-   * instead of `NextOptions.tenant`. It is checked the same way: the
-   * `membershipsExtension()` plugin and `current_tenant_id()` only honor a
-   * tenant the caller belongs to.
-   */
-  readonly tenant?: (
-    input: ActionParsed<S>,
-    bound: BoundOutput<Bd>,
-  ) => string | undefined;
-  /**
-   * A schema for the leading arguments an action takes through `.bind(null,
-   * ...)`, for example `v.tuple([v.string()])` for a bound organization id.
-   * They are validated before `tenant` runs, and `tenant(input, bound)` and the
-   * action body (`fn(input, ctx, bound)`) read the validated tuple.
-   */
-  readonly bound?: Bd;
-  /**
-   * The permission to check for this call, from the validated input, for an
-   * action whose gate depends on what it touches (a draft needs `write`, a sent
-   * invoice `approve`). It runs after validation and `tenant`, and wins over
-   * `permission`. A resolver that throws or returns nothing refuses the call
-   * with `code: "PERMISSION_UNRESOLVED"`; a thrown `DbException` refuses with
-   * its error.
-   */
-  readonly permissionFor?: (
-    input: ActionParsed<S>,
-    scope: ActionPermissionScope<BoundOutput<Bd>, X>,
-  ) => Ref | Promise<Ref>;
-  /**
-   * Runs after authentication and the permission check, before the action body.
-   * Return an error to refuse the call; the body never runs. `tenant` is what
-   * `tenant(input)` returned.
-   */
-  readonly guard?: (
-    tenant: string | undefined,
-    ctx: Pick<
-      ServerContext<AnyModels, AnyFunctions, unknown, C, P>,
-      "auth" | "resolution" | "supabase"
-    >,
-  ) => DbError | undefined | Promise<DbError | undefined>;
-  /**
-   * Maps the `ActionResult` before it returns, for example to translate errors
-   * or to answer in the app's own shape. It may be async.
-   */
-  readonly result?: (
-    outcome: ActionResult<unknown>,
-  ) => ActionResult<unknown> | Promise<ActionResult<unknown>>;
-  /**
-   * Tables a successful call changes: drops the cache entries `bsb.tags` tagged
-   * with them, such as `reads.deals.board.tables`.
-   */
-  readonly invalidates?: readonly string[];
-  /**
-   * Cache tags a successful call expires, computed from the tenant, the
-   * validated input and the data the action returned. Declare a tag once as a
-   * function of the tenant and use it here and in `bsb.tenant(..., { tags })`.
-   */
-  readonly tags?: (scope: {
-    readonly tenant: string | undefined;
-    readonly input: ActionParsed<S>;
-    readonly data: unknown;
-  }) => readonly string[];
-  /**
-   * Calls `refresh()` from `next/cache` after a successful call, so the client
-   * router shows the write without each caller doing it.
-   */
-  readonly refresh?: boolean;
-  /**
-   * Runs the action at most once per submit key (`$idempotencyKey` in the form
-   * data or input), under this name: a form `useOffline` replays, or a double
-   * submit, gets the first call's data back instead of writing twice. Needs
-   * `NextActions.idempotency`. The name keeps one action's keys apart from
-   * another's.
-   */
-  readonly idempotent?: string;
-  /**
-   * Drops every `bsb.cached()` entry of the caller after a successful call
-   * (`bsb.evictSession`), which also re-renders the caller's page. Use it for a
-   * write that changes what other domains read, such as a membership, role or
-   * profile change; prefer `tags` when the write reaches one domain.
-   */
-  readonly evictSession?: boolean;
-}
-
-/**
- * How `blockAction` calls the method: without `args` it passes the validated
- * input as the only argument, so `args` is required when the method takes
- * anything else.
- */
-export type BlockActionParams<S, A, Ctx> = [ActionParsed<S>] extends A
-  ? { readonly args?: (input: ActionParsed<S>, ctx: Ctx) => A }
-  : { readonly args: (input: ActionParsed<S>, ctx: Ctx) => A };
-
-export interface RouteOptions<
-  C = unknown,
-  P = unknown,
-  R extends boolean = boolean,
-  Ref = unknown,
-  X = ResourceLoaderContext<C, P>,
->
-  extends GuardOptions, AuthorizeOptions<NextRequest, C, P, R, Ref, X> {
-  /**
-   * Refresh an expired session cookie in the route and send the new cookies
-   * with its response. For routes the proxy's matcher skips; off by default
-   * because the proxy refreshes everything it matches.
-   */
-  readonly refresh?: boolean;
-}
-
-/** A section's validated value, or `Fallback` without a schema. */
-export type RouteSectionOutput<S, Fallback> = S extends StandardSchemaV1
-  ? StandardSchemaV1.InferOutput<S>
-  : Fallback;
-
-/** What a typed route's handler gets first: its validated input and services. */
-export interface TypedRouteInput<I extends RouteInputSchemas, Sv> {
-  readonly params: RouteSectionOutput<
-    I["params"],
-    Record<string, string | string[]>
-  >;
-  readonly query: RouteSectionOutput<
-    I["query"],
-    Record<string, string | string[]>
-  >;
-  /** `undefined` without a `body` schema: the body is left unread. */
-  readonly body: RouteSectionOutput<I["body"], undefined>;
-  /** What `services` built for this request, or `undefined` without it. */
-  readonly services: Sv;
-  readonly request: NextRequest;
-}
-
-export interface TypedRouteOptions<
-  I extends RouteInputSchemas,
-  Sv,
-  Ctx,
-  C = unknown,
-  P = unknown,
-  R extends boolean = boolean,
-  Ref = unknown,
-  X = ResourceLoaderContext<C, P>,
-> extends RouteOptions<C, P, R, Ref, X> {
-  /**
-   * Standard Schema validators for `params`, `query` and `body`. A request that
-   * fails one answers `422` Problem Details with every issue, each path
-   * starting with the section (`["query", "limit"]`); the handler never runs.
-   */
-  readonly input?: I;
-  /**
-   * Builds the request's services from its context after the caller passed
-   * every check, such as `(ctx) => ({ invoices: invoicesService(ctx) })`.
-   */
-  readonly services?: (ctx: Ctx) => Sv;
-  /**
-   * Turns a typed domain error into the response: return a `DbError` (its kind
-   * sets the status, `code` and `message` reach the Problem Details) or a whole
-   * `Response`, or `undefined` for the default mapping. It sees the error of a
-   * failed `Result` (bsb or better-result) and any non-`DbException` the
-   * handler throws; an unmapped throw stays a `500`.
-   */
-  readonly problem?: RouteProblemMapper;
-  /** Status for data responses, such as `201` for a create. Default: 200. */
-  readonly status?: number;
-}
-
-export interface RequireOptions<
-  C = unknown,
-  P = unknown,
-  R extends boolean = boolean,
-  Ref = unknown,
-  X = ResourceLoaderContext<C, P>,
->
-  extends GuardOptions, AuthorizeOptions<undefined, C, P, R, Ref, X> {
-  /** The active tenant, as for `bsb.context({ tenant })`. */
-  readonly tenant?: string;
-}
-
-export interface ScopeOptions {
-  /**
-   * The active tenant, e.g. from route params, instead of `NextOptions.tenant`
-   * (whose request has the incoming headers but no URL here). It goes where the
-   * resolver's result goes, so it gets the same checks:
-   * `membershipsExtension()` and `current_tenant_id()` only honor a tenant the
-   * caller belongs to.
-   */
-  readonly tenant?: string;
-}
-
 /**
  * What `bsb.withContext(factory)` returns: `cached`, `getAccess` and `action`
  * with the factory's context merged in.
@@ -539,11 +262,13 @@ export interface ContextualNext<
 > {
   cached: (
     options?: CachedOptions<Extract<keyof M, string>>,
-  ) => Promise<CachedContext<M, F, E, C, P, B, D> & X>;
+  ) => Promise<NextCachedCtx<NextDefinition<M, F, E, C, P, B, D>> & X>;
   getAccess: (
     source?: CurrentUser<C, P> | SessionSnapshot<C> | null,
     options?: { readonly key?: RemoteCacheKey },
-  ) => Promise<Access<ServerContext<M, F, E, C, P, B, D> & X, C, P, Ref>>;
+  ) => Promise<
+    Access<NextServerCtx<NextDefinition<M, F, E, C, P, B, D>> & X, C, P, Ref>
+  >;
   action: <
     S extends StandardSchemaV1 | undefined,
     T,
@@ -551,10 +276,20 @@ export interface ContextualNext<
     Bd extends BoundSchema | undefined = undefined,
     O = Unwrapped<Awaited<T>>,
   >(
-    options: ActionOptions<S, C, P, R, Ref, NextResource<M, F, E, C, P, B>, Bd>,
+    options: ActionOptions<
+      S,
+      C,
+      P,
+      R,
+      Ref,
+      NextResourceCtx<NextDefinition<M, F, E, C, P, B, D>>,
+      Bd
+    >,
     fn: (
       input: ActionParsed<S>,
-      ctx: ServerContext<M, F, E, C, P, B, D> & AuthorizedContext<C, P, R> & X,
+      ctx: NextServerCtx<NextDefinition<M, F, E, C, P, B, D>> &
+        AuthorizedContext<C, P, R> &
+        X,
       bound: BoundOutput<Bd>,
     ) => Promise<T> | T,
     map?: ActionMapper<Unwrapped<Awaited<T>>, O>,
@@ -574,7 +309,12 @@ export interface BetterNext<
   D = any,
   /** What `NextOptions.actions.envelope` adds to every action's outcome. */
   Ex = unknown,
-> extends BetterServer<M, F, E, C, P, B, V> {
+>
+  extends
+    BetterServer<M, F, E, C, P, B, V>,
+    NextActionMethods<NextDefinition<M, F, E, C, P, B, D>, Ref, Ex>,
+    NextRouteMethods<NextDefinition<M, F, E, C, P, B, D>, Ref>,
+    NextRecordMethods {
   /** `proxy.ts`: refreshes sessions for page loads and server actions. */
   proxy(request: NextRequest, options?: ProxyOptions<C, P>): Promise<Response>;
   /**
@@ -958,186 +698,6 @@ export interface BetterNext<
     spec: QuerySpec<T, "count", number>,
     db?: CountRunner,
   ): Promise<LiveCountSeed<T>>;
-  /** Route handler with auth, Result unwrapping and Problem Details errors. */
-  route<Params = Record<string, string | string[]>, R extends boolean = false>(
-    handler: (
-      request: NextRequest,
-      ctx: ServerContext<M, F, E, C, P, B, D> &
-        AuthorizedContext<C, P, R> & { readonly params: Params },
-    ) => unknown,
-    options?: RouteOptions<C, P, R, Ref, NextResource<M, F, E, C, P, B>>,
-  ): (
-    request: NextRequest,
-    segment: { readonly params: Promise<Params> },
-  ) => Promise<Response>;
-  /**
-   * A typed route handler: validated `params`, `query` and `body`, services
-   * built per request and a `problem` mapper from domain errors to RFC 9457. A
-   * returned better-result `Ok` answers with its value.
-   *
-   * ```ts
-   * export const POST = bsb.route(
-   *   {
-   *     input: {
-   *       params: v.object({ organizationId: v.string() }),
-   *       body: InvoiceInput,
-   *     },
-   *     services: (ctx) => ({ invoices: invoicesService(ctx) }),
-   *     problem: (error) =>
-   *       error instanceof InvoiceLockedError
-   *         ? dbError("conflict", error.message, {
-   *             code: "INVOICE_LOCKED",
-   *           })
-   *         : undefined,
-   *     status: 201,
-   *   },
-   *   ({ params, body, services }) =>
-   *     services.invoices.create(params.organizationId, body),
-   * );
-   * ```
-   */
-  route<
-    Params = Record<string, string | string[]>,
-    R extends boolean = false,
-    const I extends RouteInputSchemas = Record<never, never>,
-    Sv = undefined,
-  >(
-    options: TypedRouteOptions<
-      I,
-      Sv,
-      ServerContext<M, F, E, C, P, B, D> &
-        AuthorizedContext<C, P, R> & { readonly params: Params },
-      C,
-      P,
-      R,
-      Ref,
-      NextResource<M, F, E, C, P, B>
-    >,
-    handler: (
-      input: TypedRouteInput<I, Sv>,
-      ctx: ServerContext<M, F, E, C, P, B, D> &
-        AuthorizedContext<C, P, R> & { readonly params: Params },
-    ) => unknown,
-  ): (
-    request: NextRequest,
-    segment: { readonly params: Promise<Params> },
-  ) => Promise<Response>;
-  /**
-   * Server action returning a serializable `ActionResult`.
-   *
-   * ```ts
-   * export const invite = bsb.action(
-   *   { input: Invite, requireTenant: true, roles: ["admin"] },
-   *   async (input, { db, tenant }) =>
-   *     db.invitations.create({ ...input, organizationId: tenant }),
-   * );
-   * ```
-   */
-  action<
-    S extends StandardSchemaV1 | undefined,
-    T,
-    R extends boolean = false,
-    Bd extends BoundSchema | undefined = undefined,
-    O = Unwrapped<Awaited<T>>,
-  >(
-    options: ActionOptions<S, C, P, R, Ref, NextResource<M, F, E, C, P, B>, Bd>,
-    fn: (
-      input: ActionParsed<S>,
-      ctx: ServerContext<M, F, E, C, P, B, D> & AuthorizedContext<C, P, R>,
-      bound: BoundOutput<Bd>,
-    ) => Promise<T> | T,
-    map?: ActionMapper<Unwrapped<Awaited<T>>, O>,
-  ): (...args: BoundOptions<Bd, S>) => Promise<ActionResult<O> & Ex>;
-  /**
-   * A server action that calls one block method as the caller, with the same
-   * guard, validation and authorize checks as `action`. `map` shapes the data
-   * it answers with, after `tags` saw the method's own data.
-   *
-   * ```ts
-   * export const issueInvoice = bsb.blockAction(
-   *   ({ db }) => db.invoices,
-   *   "issue",
-   *   {
-   *     input: v.object({ invoiceId: v.pipe(v.string(), v.uuid()) }),
-   *     permission: permissions.invoices.write,
-   *     args: ({ invoiceId }) => [invoiceId],
-   *   },
-   *   (invoice) => ({ id: invoice.id }),
-   * );
-   * ```
-   */
-  // `K` stays unconstrained by `Cl`: checking a constraint that names `Cl`
-  // fixes `Cl` before a destructuring `client` callback is inferred.
-  blockAction<
-    Cl extends object,
-    const K extends string,
-    S extends StandardSchemaV1 | undefined = undefined,
-    R extends boolean = false,
-    O = BlockDataOf<Cl, K & BlockMethodName<Cl>>,
-  >(
-    client: (ctx: ServerContext<M, F, E, C, P, B, D>) => Cl,
-    method: K & BlockMethodName<Cl>,
-    options: ActionOptions<S, C, P, R, Ref, NextResource<M, F, E, C, P, B>> &
-      BlockActionParams<
-        S,
-        BlockArgsOf<Cl, K & BlockMethodName<Cl>>,
-        ServerContext<M, F, E, C, P, B, D> & AuthorizedContext<C, P, R>
-      >,
-    map?: ActionMapper<BlockDataOf<Cl, K & BlockMethodName<Cl>>, O>,
-  ): (input: ActionInput<S>) => Promise<ActionResult<O> & Ex>;
-  /**
-   * One record type's server binding (`defineRecordType`, which `gen` writes to
-   * `records/<type>.ts`): `load` settles each block's binding for a record in a
-   * Server Component, `actions` holds one Server Action per binding write, and
-   * `tags` lists the record's cache tags. Each write drops the binding's and
-   * the record's tags in the caller's organization.
-   *
-   * ```ts
-   * const customer = bsb.record(customerRecord);
-   * const { bindings, can } = await customer.get(id, {
-   *   bindings: ["tags"],
-   * });
-   * ```
-   */
-  record<
-    T extends string,
-    RB extends RecordTypeBlocks,
-    N extends BindingName<RB>,
-  >(
-    type: RecordType<T, RB> & { readonly bindings: readonly N[] },
-  ): RecordServer<T, RB, N>;
-  /**
-   * One record's server verbs: `can`, `copyTo`, `trash` and `restore`. It is
-   * named `recordAt` because `bsb.record` is the whole record type (ADR 0196).
-   *
-   * ```ts
-   * const copied = await bsb.recordAt(customerRecord, id).copyTo(newId);
-   * ```
-   */
-  recordAt<
-    T extends string,
-    RB extends RecordTypeBlocks,
-    N extends BindingName<RB>,
-  >(
-    type: RecordType<T, RB> & { readonly bindings: readonly N[] },
-    id: string,
-  ): RecordAt<N>;
-  /**
-   * For Server Components: the caller's context, or the Next.js interrupt for a
-   * refused caller. `unauthorized` calls `unauthorized()`, `forbidden` calls
-   * `forbidden()` (both need `experimental.authInterrupts`, else `notFound()`),
-   * and `not_found` calls `notFound()`.
-   *
-   * ```ts
-   * const { db, tenant } = await bsb.require({
-   *   requireTenant: true,
-   *   roles: ["admin"],
-   * });
-   * ```
-   */
-  require<R extends boolean = false>(
-    options?: RequireOptions<C, P, R, Ref, NextResource<M, F, E, C, P, B>>,
-  ): Promise<ServerContext<M, F, E, C, P, B, D> & AuthorizedContext<C, P, R>>;
   /**
    * What `createResources(bsb)` from `better-supabase/next/resources` reads. It
    * is not an API of its own.
@@ -1204,507 +764,6 @@ export interface BetterNext<
   readonly [AUTH_FLOWS_HOST]: AuthFlowDeps<C, P>;
 }
 
-export interface SignInCredentials {
-  readonly email: string;
-  readonly password: string;
-  /** The `?next=` value from the sign-in URL; checked before use. */
-  readonly next?: string | null;
-}
-
-export interface SignInOptions {
-  /** Where to go when `next` is missing or not a same-origin path. */
-  readonly fallback?: string;
-}
-
-/** `verifyOtp` input: a link's `token_hash`, or an email and its code. */
-export type VerifyOtpParams = OtpParams & {
-  /** Checked before use, like `signInWithPassword`'s. */
-  readonly next?: string | null;
-};
-
-/** `signInWithOAuth` input. */
-export interface SignInWithOAuthParams extends AuthorizeUrlParams {
-  /** Where to go after the callback; checked before use. */
-  readonly next?: string | null;
-}
-
-/** Where an email link lands. */
-export interface EmailRedirect {
-  /**
-   * The absolute URL of the callback route that calls `exchangeCodeForSession`.
-   * It must be in the project's redirect allow list.
-   */
-  readonly redirectTo: string;
-  /** Rides on `redirectTo` as `?next=` when it is a same-origin path. */
-  readonly next?: string | null;
-}
-
-/** `signInWithOtp` input. */
-export interface SignInWithOtpParams extends EmailRedirect {
-  readonly email: string;
-  /** Create a user when no account has the email. Defaults to `true`. */
-  readonly shouldCreateUser?: boolean;
-  /** `user_metadata` for a user this creates. */
-  readonly data?: Readonly<Record<string, unknown>>;
-}
-
-/** `resetPasswordForEmail` input. */
-export interface ResetPasswordParams extends EmailRedirect {
-  readonly email: string;
-}
-
-/** `signUp` input. */
-export interface SignUpParams extends EmailRedirect {
-  readonly email: string;
-  readonly password: string;
-  /** `user_metadata` for the new user. */
-  readonly data?: Readonly<Record<string, unknown>>;
-}
-
-/** `resend` input. */
-export interface ResendParams extends EmailRedirect {
-  readonly type: "signup" | "email_change";
-  readonly email: string;
-}
-
-/** `exchangeCodeForSession` input: the callback's `?code=` and `?next=`. */
-export interface ExchangeCodeParams {
-  readonly code: string;
-  readonly next?: string | null;
-}
-
-/** `verifyMfa` input. */
-export interface MfaVerification {
-  readonly factorId: string;
-  /** The code from the authenticator app. */
-  readonly code: string;
-  readonly next?: string | null;
-}
-
-/** `signOut` input. */
-export interface SignOutParams {
-  readonly scope?: SignOutScope;
-  readonly next?: string | null;
-}
-
-/**
- * What the sign-in and sign-out helpers return: plain data, safe across the
- * action boundary. The committed session is on `getClaims()` and `context()`
- * for the rest of the request.
- */
-export interface SignedIn {
-  /** `next` when it is a same-origin path, else `fallback` (`/`). */
-  readonly redirectTo: string;
-  /**
-   * The user has a verified MFA factor and the session is not `aal2` yet: send
-   * them to the challenge (with `redirectTo` as its `next`) before
-   * `redirectTo`. Advisory: keep the proxy and `action({ aal: 2 })` gates.
-   */
-  readonly mfa: boolean;
-  /**
-   * The signed-in user, read from the verified claims like `AuthSession.user`;
-   * `null` once signed out.
-   */
-  readonly user: UserClaims | null;
-}
-
-/** What `startSupport` returns: plain data, safe across the action boundary. */
-export interface SupportStarted {
-  readonly sessionId: string;
-  readonly targetUserId: string;
-  readonly readOnly: boolean;
-  /** ISO 8601. */
-  readonly expiresAt: string;
-}
-
-/**
- * Where a `bsb.cached()` entry lives: `"use cache: private"` or `"use cache:
- * remote"`.
- */
-export type CacheScope = "private" | "remote";
-
-/**
- * The render stage a `bsb.cached()` or `bsb.currentUser()` read waits for:
- * `"prefetch"` awaits `prefetch()` and `"navigation"` awaits `navigation()`
- * from `next/cache`, so the read leaves the App Shell and, for `"navigation"`,
- * per-link prefetches too. A `<Link prefetch="navigation">` (Next.js 16.5)
- * still renders a `"navigation"` read before the click.
- */
-export type CachedStage = "prefetch" | "navigation";
-
-/** `cacheLife` for a `bsb.cached()` or `bsb.currentUser()` entry. */
-export interface CachedLife {
-  /**
-   * Seconds the client router reuses the entry. Defaults to 300, the shortest
-   * time that keeps a private entry in the App Shell; the token's lifetime
-   * doesn't cap it, since the proxy refreshes prefetches and sign-out evicts
-   * the session tags. Below 300 the entry leaves the App Shell, below 30 the
-   * prerender (development warns about both).
-   */
-  readonly stale?: number;
-  /**
-   * Defaults to 300 in the remote scope, and to the profile's in the private
-   * one.
-   */
-  readonly revalidate?: number;
-  /**
-   * Defaults to 3600 in the remote scope, and to the profile's in the private
-   * one.
-   */
-  readonly expire?: number;
-  /**
-   * Caps `stale` at the seconds left on the access token, and 0 once fewer than
-   * 30 are left: the behavior before 0.35.
-   */
-  readonly capToToken?: boolean;
-}
-
-/**
- * Who shares a remote entry. `"session"` keys it on the Auth session, `"user"`
- * on the user across sessions. `{ key }` keys it on what the function returns
- * for the caller, such as a tenant and role fingerprint: that is the app's own
- * authorization decision, since every caller with the same key reads the
- * entry.
- */
-export type CacheShare<C = unknown> =
-  | "session"
-  | "user"
-  | { readonly key: (snapshot: SessionSnapshot<C> | null) => string };
-
-/**
- * The serializable key parts `bsb.remote()` passes to a `"use cache: remote"`
- * function. They never hold the token; the function gets it through
- * `bsb.cached({ scope: "remote", key })`, from a handoff only the verified
- * caller's request filled.
- */
-export interface RemoteCacheKey {
-  readonly userId: string | null;
-  readonly sessionId: string | null;
-  readonly tenant: string | null;
-  readonly authzVersion: number | null;
-  /** The `{ key }` share's value. */
-  readonly shared: string | null;
-  /** The support session the caller acts in. */
-  readonly support: string | null;
-  /**
-   * A hash of the generated schema meta, so an entry filled before a migration
-   * and `gen` is not read after it, also when
-   * `experimental.durableUseCacheEntries` keeps entries across deploys. `null`
-   * without a generated schema.
-   */
-  readonly schema: string | null;
-  /** The better-supabase version that filled the entry. */
-  readonly library: string;
-  /** The tables a `share: "tenant"` entry may read. */
-  readonly tables?: readonly string[];
-  /** The functions a `share: "tenant"` entry may call. */
-  readonly functions?: readonly string[];
-}
-
-/** The serializable handle of a parked session; see `bsb.sessionHandle()`. */
-export type SessionHandle = RemoteCacheKey;
-
-export interface RemoteOptions<
-  C = unknown,
-  A extends readonly unknown[] = readonly unknown[],
-> {
-  /**
-   * Defaults to `"session"`. `"tenant"` keys the entry on the tenant and the
-   * grant the authorization provider's `shareKey` hook names, when every table
-   * in `tables` is one the provider's `tables` shares per tenant, and the
-   * remote scope's context then reads only `tables`, through the first caller's
-   * own client under RLS. Otherwise it falls back to `"user"`.
-   */
-  readonly share?: CacheShare<C> | "tenant";
-  /** The tables a `share: "tenant"` function reads. */
-  readonly tables?: readonly string[];
-  /** The functions it calls, as for `bsb.durableCached()`. */
-  readonly functions?: readonly string[];
-  /**
-   * The active tenant from the function's arguments, as for `bsb.context({
-   * tenant })`.
-   */
-  readonly tenant?: (...args: A) => string | undefined;
-  /**
-   * Names the function's entry records in request stats. Defaults to the
-   * function's name, which a bundler may rename, then `"remote"`.
-   */
-  readonly name?: string;
-}
-
-export interface DurableCachedOptions<
-  T extends string = string,
-  A extends readonly unknown[] = readonly unknown[],
-> {
-  /**
-   * Names the function in the key and in reports. Required: a bundler may
-   * rename the function, and two functions with one name share entries.
-   */
-  readonly name: string;
-  /** Tables the function reads: a write to one expires the entry. */
-  readonly tables?: readonly T[];
-  /** A read set the function reads: its tables are added to `tables`. */
-  readonly readSet?: ReadSet;
-  /** More tags, or a function of the arguments that returns them. */
-  readonly tags?: readonly string[] | ((...args: A) => readonly string[]);
-  /**
-   * Seconds the entry is fresh (`revalidate`, default 300) and kept, stale,
-   * until a call refreshes it (`expire`, default 86400).
-   */
-  readonly life?: { readonly revalidate?: number; readonly expire?: number };
-  /**
-   * Part of the key. Change it when the function's result changes shape.
-   * Defaults to a hash of the generated schema, so a migration starts new
-   * entries; the build id is never part of the key.
-   */
-  readonly version?: string;
-  /** The active tenant from the arguments, as for `bsb.remote()`. */
-  readonly tenant?: (...args: A) => string | undefined;
-  /**
-   * Who shares an entry. `"user"` (the default) keys it on the user. `"tenant"`
-   * keys it on the tenant and the grant the authorization provider's `shareKey`
-   * hook names, when every table in `tables` is one the provider's `tables`
-   * shares per tenant; the fill then reads only those tables, through the
-   * caller's own client under RLS. Without the hook, a tenant or a sharable
-   * table, the entry stays per user. `"public"` keeps one entry for every
-   * visitor and fills it as the `anon` role, under RLS, without reading the
-   * request: for data with no tenant, such as plans or currencies. The fill
-   * reads only `tables`, and `tenant` is ignored.
-   */
-  readonly share?: "user" | "tenant" | "public";
-  /**
-   * Functions the function calls with `$rpc`, by database name. Each needs an
-   * entry in the authorization provider's `sharedFunctions`: the tables it
-   * reads are added to `tables`, and a `share: "tenant"` fill may call it.
-   */
-  readonly functions?: readonly string[];
-}
-
-/** What `bsb.durableCached()` returns. */
-export interface DurableCachedFunction<A extends readonly unknown[], R> {
-  (...args: A): Promise<R>;
-  /**
-   * The same function for a session handle or the key `bsb.remote()` passed,
-   * for a call inside a cache scope that can't read the request.
-   */
-  as(source: SessionHandle): (...args: A) => Promise<R>;
-  /**
-   * The same call, with whether the value came from a stale entry. A stale
-   * entry is served while a refresh runs in the background, so check `stale`
-   * before trusting a security-relevant field such as an authorization
-   * version.
-   */
-  served(...args: A): Promise<DurableCachedServed<R>>;
-}
-
-/** What `DurableCachedFunction.served()` resolves to. */
-export interface DurableCachedServed<R> {
-  readonly value: R;
-  /**
-   * `true` when the entry was past `life.revalidate` and a background refresh
-   * started; `false` for a fresh entry, a fill, or a call that read through.
-   */
-  readonly stale: boolean;
-}
-
-/**
- * Options of `bsb.cached({ durableReads })`: the reads of `ctx.db` are kept in
- * the durable store, so a cold page or a fresh instance answers them without
- * calling the database.
- */
-export interface DurableReadsOptions<T extends string = string> {
-  /**
-   * Names the reads in the key and in reports. Required, as for
-   * `bsb.durableCached()`; each table's reads add the table name.
-   */
-  readonly name: string;
-  /**
-   * Tables whose `db.$rpc()` reads are kept too, by tag. Without it a function
-   * call goes to the database. Table reads need no declaration.
-   */
-  readonly tables?: readonly T[];
-  /** As `DurableCachedOptions.life`. */
-  readonly life?: { readonly revalidate?: number; readonly expire?: number };
-  /** As `DurableCachedOptions.version`. */
-  readonly version?: string;
-}
-
-interface CachedEntryOptions<T extends string = string> {
-  /**
-   * `cacheLife` for the entry. Pass a permission snapshot's lifetime as `stale`
-   * so the entry goes stale with the snapshot too. `"max"` is `{ stale: 300,
-   * revalidate: 2592000, expire: 31536000 }`, the profile of Next.js's
-   * `cacheLife("max")`, for reads every write invalidates with `updateTag`; the
-   * token cap of `capToToken` still applies.
-   */
-  readonly life?: CachedLife | "max";
-  /**
-   * Waits for a render stage before the entry's context resolves. It runs in
-   * the calling component, never inside the `"use cache"` scope, where the
-   * gates throw. Without Cache Components and Partial Prefetching it does
-   * nothing and logs once in development.
-   */
-  readonly stage?: CachedStage;
-  /** More tags for the entry, e.g. `snapshotTag(sub)` or `organization:<id>`. */
-  readonly tags?: readonly string[];
-  /**
-   * Tables the entry reads, so the `updateTag` after a mutation drops it:
-   * `bsb:<table>`, or with an active tenant `bsb:<table>@<tenant>` and
-   * `bsb:<table>@*`, so other tenants' writes leave it cached.
-   */
-  readonly tables?: readonly T[];
-  /**
-   * A read set the entry reads (`reads.deals.board`): its tables are added to
-   * `tables`. The `bsb:<table>` tags apply only to shared caches (`'use cache'`
-   * and `'use cache: remote'`); a private cache is not invalidated by them.
-   */
-  readonly readSet?: ReadSet;
-  /** With `tables`, also tags the row `bsb:<first table>:<id>`. */
-  readonly id?: string | number;
-}
-
-export interface PrivateCachedOptions<T extends string = string>
-  extends ScopeOptions, CachedEntryOptions<T> {
-  /** Defaults to `"private"`. */
-  readonly scope?: "private";
-  /**
-   * Keeps the reads of `ctx.db` in the durable cache store
-   * (`bsb.durableCached()`'s store), per user, expired by writes to the table
-   * they read. A stable `$rpc()` and a `$many()` batch are kept too when
-   * `durableReads.tables` names the tables they read, one entry for the call. A
-   * volatile function, a function call with no `durableReads.tables`, a
-   * function source and raw SQL always reach the database. A failed call is not
-   * stored.
-   */
-  readonly durableReads?: DurableReadsOptions<T>;
-  /**
-   * The handle `bsb.sessionHandle()` returned. The scope resolves the session
-   * from it instead of reading the request.
-   */
-  readonly session?: SessionHandle;
-  /**
-   * The active tenant, as for `bsb.context({ tenant })`. Next.js keys the
-   * private cache on your function's arguments, so take the tenant as an
-   * argument and pass it through; never read it from anywhere else.
-   */
-  readonly tenant?: string;
-}
-
-export interface RemoteCachedOptions<
-  T extends string = string,
-> extends CachedEntryOptions<T> {
-  readonly scope: "remote";
-  /** The key `bsb.remote()` passed to the function. */
-  readonly key: RemoteCacheKey;
-}
-
-export type CachedOptions<T extends string = string> =
-  | PrivateCachedOptions<T>
-  | RemoteCachedOptions<T>;
-
-/**
- * Options of `bsb.public()`: the entry options of `bsb.cached()` without a
- * session, `stage` or scope, plus the tenant.
- */
-export interface PublicCachedOptions<
-  T extends string = string,
-> extends CachedEntryOptions<T> {
-  /**
-   * The tenant the read is for, as for `bsb.context({ tenant })`. Next.js keys
-   * a `"use cache"` entry on your function's arguments, so take the tenant as
-   * an argument and pass it through; never read it from the request.
-   */
-  readonly tenant?: string;
-}
-
-export type CurrentUserOptions<
-  T extends string = string,
-  S extends ReadSet = ReadSet,
-> = CachedOptions<T> &
-  Omit<CurrentUserCallOptions<S>, "tenant"> & {
-    /**
-     * Where to send the caller when `session_active()` is false, with
-     * `?reason=session_not_found`, or `?reason=user_banned` for a banned user.
-     * Without it the result has `sessionActive: false`, and the entry isn't
-     * kept.
-     */
-    readonly redirect?: string;
-    /**
-     * The `reason` query value on the redirect, as in `VerifySessionOptions`.
-     * Defaults to `session_not_found` and `user_banned`; `signedOut`, for a
-     * caller `require: "user"` turns away, defaults to `signed_out`.
-     */
-    readonly reasons?: {
-      readonly ended?: string;
-      readonly banned?: string;
-      readonly signedOut?: string;
-    };
-    /**
-     * Keeps the wrapper's answer (data, reads, subject and permissions) in the
-     * durable cache store, per user, session and tenant, expired by writes to
-     * the tables the wrapper reads, so a cold page or a new instance skips the
-     * call. A session that ended is served from the store for at most
-     * `life.revalidate` seconds (default 30), unless `bsb.evictSession()` ran
-     * for the user. Needs a shared durable cache store to help across
-     * instances.
-     */
-    readonly durable?:
-      | true
-      | { readonly life?: { readonly revalidate?: number } };
-  } & (
-    | { readonly require?: undefined }
-    | {
-        /**
-         * `"user"` sends a caller without a user session (signed out, an API
-         * key or a service caller) to `redirect` too, with
-         * `?reason=signed_out`, so the result is always an active user session.
-         * Needs `redirect`.
-         */
-        readonly require: "user";
-        readonly redirect: string;
-      }
-  );
-
-export type { Access, CurrentUser } from "../server/current-user.ts";
-
-/** A tenant record: what a resolver returns, and what `scope.tenant` is. */
-export interface TenantRecord {
-  readonly id: string;
-}
-
-export interface NextTenants {
-  /** The kind a string `TenantRef` is read as. Defaults to `"id"`. */
-  readonly by?: string;
-  /** One resolver per kind; `id` needs none and reads the id as given. */
-  readonly resolve: Readonly<
-    Record<
-      string,
-      (value: string) => Promise<TenantRecord | null> | TenantRecord | null
-    >
-  >;
-}
-
-/**
- * Names a tenant: a string read as `NextTenants.by`, `{ id }`, or `{ <kind>:
- * string }` for a resolver kind.
- */
-export type TenantRef = string | { readonly [kind: string]: string };
-
-/** `PrivateCachedOptions` minus what the helpers fill in. */
-export type ScopeCallOptions<T extends string = string> = Omit<
-  PrivateCachedOptions<T>,
-  "scope" | "tenant"
-> & {
-  /**
-   * Start the permission check without waiting for it and gate `db` instead: a
-   * read starts at once under RLS and settles after the check, so a cold call
-   * costs one round trip. A refusal settles the read with a `forbidden`,
-   * `not_found` or `unauthorized` error Result. Do not read `can` or `granted`
-   * as proof before the first read settles.
-   */
-  readonly gate?: boolean;
-};
-
 /** What `bsb.auth()` returns: the cached context plus the caller. */
 export type AuthScope<
   M extends AnyModels,
@@ -1739,26 +798,6 @@ export type TenantScope<
   readonly granted: true;
 };
 
-/** A `bsb.currentUser({ require: "user" })` result: an active user session. */
-export type SignedInCurrentUser<
-  C = unknown,
-  P = unknown,
-  T = unknown,
-  R = Readonly<Record<string, unknown>>,
-> = CurrentUser<C, P, T, R> & {
-  readonly session: Extract<AuthSession<C, P>, { readonly kind: "user" }>;
-  readonly sessionActive: true;
-};
-
-export interface NextRootParams {
-  /** `locale` from `next/root-params`. */
-  readonly locale?: () => Promise<string | undefined>;
-  /** `brand` from `next/root-params`. */
-  readonly brand?: () => Promise<string | undefined>;
-  /** `tenant` from `next/root-params`; `NextOptions.tenant` falls back to it. */
-  readonly tenant?: () => Promise<string | undefined>;
-}
-
 export type CachedContext<
   M extends AnyModels,
   F extends AnyFunctions,
@@ -1771,45 +810,3 @@ export type CachedContext<
 > = ServerContext<M, F, E, C, P, B, D> & {
   readonly session: AuthSession<C, P>;
 };
-
-/**
- * The second argument of `revalidateTag`: a `cacheLife` profile name or `{
- * expire }`.
- */
-export type RevalidateProfile = string | { readonly expire?: number };
-
-export interface NextCacheOptions {
-  /**
-   * How a mutation outside a Server Action (a route handler, a webhook) expires
-   * its tags with `revalidateTag`. Defaults to `{ expire: 0 }`, so the next
-   * read waits for fresh data; `'max'` serves the stale entry while it
-   * revalidates.
-   */
-  readonly revalidate?: string | { readonly expire?: number };
-}
-
-export interface RequireAalOptions {
-  /**
-   * Page that enrolls or challenges a second factor. Signed-in users below the
-   * level are redirected there with `?next=<path>`; without it they get a 403
-   * Problem Details response.
-   */
-  readonly redirect?: string;
-  /** Paths that need the level. Defaults to every path but `redirect`. */
-  readonly match?: (pathname: string) => boolean;
-}
-
-/**
- * What a `resource` loader gets in Next.js: the caller's context, with the
- * checked tenant.
- */
-export type NextResource<
-  M extends AnyModels,
-  F extends AnyFunctions,
-  E,
-  C = unknown,
-  P = unknown,
-  B = unknown,
-  // oxlint-disable-next-line typescript/no-explicit-any -- as ServerContext
-  D = any,
-> = ServerContext<M, F, E, C, P, B, D> & ResourceLoaderContext<C, P>;

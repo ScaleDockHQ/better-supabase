@@ -2,6 +2,10 @@ import type { AccessBlockConfig } from "../../config/blocks.ts";
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
+import {
+  DECLARED_BLOCK_OPERATIONS,
+  DECLARED_BLOCK_ROLE_GRANTS,
+} from "./block-permissions.generated.ts";
 
 export type AccessModel = NonNullable<AccessBlockConfig["model"]>;
 
@@ -68,7 +72,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "contacts.*",
     "activities.*",
     "deals.*",
-    "tasks.*",
+    ...DECLARED_BLOCK_ROLE_GRANTS.admin,
     "quotes.*",
     "invoices.*",
     "sla.*",
@@ -243,9 +247,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "activities.write",
     "deals.read",
     "deals.write",
-    "tasks.read",
-    "tasks.write",
-    "tasks.share",
+    ...DECLARED_BLOCK_ROLE_GRANTS.member,
     "initiatives.read",
     "quotes.read",
     "quotes.write",
@@ -346,7 +348,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
  * `organizations` owns `organization.*`, `members.*` and `platform.*` (or a key
  * `is_platform()` checks).
  */
-export const OPERATIONS = {
+const MANUAL_OPERATIONS_HEAD = {
   "organizations.update": "organization.update",
   "organizations.delete": "organization.delete",
   "organizations.listMembers": "members.read",
@@ -544,10 +546,9 @@ export const OPERATIONS = {
   "deals.read": "deals.read",
   "deals.write": "deals.write",
   "deals.manage": "deals.manage",
-  "tasks.read": "tasks.read",
-  "tasks.write": "tasks.write",
-  "tasks.manage": "tasks.manage",
-  "tasks.share": "tasks.share",
+} as const;
+
+const MANUAL_OPERATIONS_TAIL = {
   "projects.read": "initiatives.read",
   "projects.manage": "initiatives.manage",
   "quotes.read": "quotes.read",
@@ -850,6 +851,14 @@ export const OPERATIONS = {
   "project-budgets.read": "project_budgets.read",
   "project-budgets.manage": "project_budgets.manage",
 } as const;
+
+export const OPERATIONS: typeof MANUAL_OPERATIONS_HEAD &
+  typeof DECLARED_BLOCK_OPERATIONS &
+  typeof MANUAL_OPERATIONS_TAIL = {
+  ...MANUAL_OPERATIONS_HEAD,
+  ...DECLARED_BLOCK_OPERATIONS,
+  ...MANUAL_OPERATIONS_TAIL,
+};
 
 /** An operation name, `<module>.<action>`. */
 export type Operation = keyof typeof OPERATIONS;
