@@ -838,7 +838,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:5c11433a850ae7ff50eb001b1b5c7758392d5d09a21501fd6e942bf445a811c4
+-- @bsb-hash sha256:8f5b3c2240cc8fc364e99c6e561edc3d8f3a68d82b95a47ad83178854e1f0be1
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1121,6 +1121,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if coalesce(dispatch_webhook.event_type, '') = '' then
     raise exception 'An event type is required' using errcode = '22023', hint = 'WEBHOOK_TYPE_REQUIRED';
   end if;
@@ -1362,6 +1365,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select v."endpoint_id", v."status", v."created_at" into v_endpoint, v_status, v_created
   from "better_supabase"."webhook_deliveries" v where v."id" = redeliver_webhook.delivery;
   if not found then
@@ -1413,6 +1419,9 @@ declare
   v_tenant uuid;
   v_enabled boolean;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   select v."endpoint_id" into v_endpoint
   from "better_supabase"."webhook_deliveries" v where v."id" = get_webhook_delivery.delivery;
   if not found then
@@ -1488,6 +1497,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id", d."enabled" into v_tenant, v_enabled
   from "better_supabase"."webhook_endpoints" d where d."id" = rotate_webhook_secret.endpoint;
@@ -1566,6 +1578,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhooks.manage'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
@@ -1608,6 +1623,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id" into v_tenant
   from "better_supabase"."webhook_endpoints" d where d."id" = update_webhook_endpoint.endpoint;
@@ -1654,6 +1672,9 @@ declare
   v_tenant uuid := list_webhook_endpoints.tenant;
   v_endpoints jsonb;
 begin
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', v_tenant, 'webhooks.read'), false) then
     raise exception 'Not allowed to manage this webhook endpoint' using errcode = '42501', hint = 'WEBHOOK_FORBIDDEN';
   end if;
@@ -1680,6 +1701,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (select better_supabase.session_active()) then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select d."tenant_id" into v_tenant
   from "better_supabase"."webhook_endpoints" d where d."id" = delete_webhook_endpoint.endpoint;

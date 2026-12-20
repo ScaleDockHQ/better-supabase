@@ -1600,6 +1600,7 @@ export const ERROR_CODES = [
   {"code":"SERVICE_PRINCIPAL_NOT_FOUND","message":"No such service principal"},
   {"code":"SERVICE_PRINCIPAL_OWNER","message":"A service principal cannot hold the owner role"},
   {"code":"SERVICE_PRINCIPAL_USER","message":"The user is not a service principal: create it with createServiceAccounts().create"},
+  {"code":"SESSION_REVOKED"},
   {"code":"SHARE_EXPIRY_INVALID","message":"expires_at must be in the future"},
   {"code":"SHARE_FORBIDDEN","message":"not allowed to share"},
   {"code":"SHARE_LINK_RATE_LIMITED"},

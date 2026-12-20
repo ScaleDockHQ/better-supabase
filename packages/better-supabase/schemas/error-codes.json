@@ -6335,6 +6335,9 @@
     "message": "The user is not a service principal: create it with createServiceAccounts().create"
   },
   {
+    "code": "SESSION_REVOKED"
+  },
+  {
     "code": "SHARE_EXPIRY_INVALID",
     "message": "expires_at must be in the future"
   },

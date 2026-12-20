@@ -2,7 +2,12 @@ import type { BlockSqlContext } from "../context.ts";
 import type { HookNames } from "./webhooks-sql.ts";
 
 import { loadRecordUnguarded } from "../record-guard.ts";
-import { conflict, fail, SERVICE_CALLER } from "../shared.ts";
+import {
+  conflict,
+  endedSessionCheck,
+  fail,
+  SERVICE_CALLER,
+} from "../shared.ts";
 import { endpointTenant, grants, guard, hidden } from "./webhooks-sql.ts";
 
 const VARIABLES = "#variable_conflict use_column";
@@ -49,7 +54,7 @@ declare
   v_created timestamptz;
   v_tenant ${ctx.idType};
   v_enabled boolean;
-begin
+begin${endedSessionCheck(ctx)}
   ${loadRecordUnguarded(
     `select v.${v("endpoint")}, v.${v("status")}, v.${v("createdAt")} into v_endpoint, v_status, v_created
   from ${n.table("deliveries")} v where v.${v("id")} = redeliver_webhook.delivery;`,
@@ -119,7 +124,7 @@ declare
   v_endpoint uuid;
   v_tenant ${ctx.idType};
   v_enabled boolean;
-begin
+begin${endedSessionCheck(ctx)}
   ${loadRecordUnguarded(
     `select v.${v("endpoint")} into v_endpoint
   from ${n.table("deliveries")} v where v.${v("id")} = get_webhook_delivery.delivery;`,

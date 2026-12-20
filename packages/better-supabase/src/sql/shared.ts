@@ -23,6 +23,17 @@ import { createTrigger } from "./emit/trigger.ts";
 export const NOTHING = "null;";
 
 /**
+ * The ended-session refusal (`ctx.refuseEndedSession()`) as a new line to put
+ * right after a `security definer` function's `begin`, or `""` when the
+ * `sessions` module doesn't check sessions.
+ */
+export function endedSessionCheck(ctx: BlockSqlContext): string {
+  const statement = ctx.refuseEndedSession();
+
+  return statement === NOTHING ? "" : `\n  ${statement}`;
+}
+
+/**
  * A `jsonb` object of `columns` of row `alias`, keyed by column name, so reads
  * return extra columns without exposing the rest of the row.
  */
