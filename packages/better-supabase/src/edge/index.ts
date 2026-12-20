@@ -1,3 +1,4 @@
+import { bufferRequest, pipeline, seedContext } from "@supabase/middleware";
 import { withCors } from "@supabase/middleware/cors";
 
 import type { AuthSession } from "../auth/view.ts";
@@ -258,36 +259,62 @@ export function createEdge<
 
   const withCorsConfig = cors ? corsConfig(cors) : undefined;
 
-  const serve = (
+  const serve = <Match = undefined>(
     run: (
       request: Request,
       ctx: ServerContext<M, F, E, C, P, B>,
       tenant: string | undefined,
+      matched: Match,
     ) => unknown,
     handlerOptions: MiddlewareOptions,
-    /** Answers before auth resolves, e.g. a 404 for an unknown route. */
-    early?: (request: Request) => Response | undefined,
+    /**
+     * Matches before auth resolves, returning a Response (404/405) or the
+     * match.
+     */
+    match?: (request: Request) => Match | Response,
   ): EdgeHandler => {
-    const authorized = toEdge(
+    const MATCHED = Symbol("edge.matched");
+
+    const authorized = pipeline(
       [withBetterSupabase(server, { ...handlerOptions, expose })],
       async (request, ctx) => {
         const instance = new URL(request.url).pathname;
 
+        // SAFETY: `routed` seeds `MATCHED` whenever `match` is provided.
+        const matched = (ctx as { readonly [MATCHED]?: Match })[
+          MATCHED
+        ] as Match;
+
         try {
-          return await respond(() => run(request, ctx.bsb, ctx.tenant), {
-            instance,
-            expose,
-          });
+          return await respond(
+            () => run(request, ctx.bsb, ctx.tenant, matched),
+            { instance, expose },
+          );
         } catch (cause) {
           return unexpectedResponse(cause, { instance, expose });
         }
       },
     );
 
-    const routed: EdgeHandler = (request, env, executionContext) =>
-      Promise.resolve(
-        early?.(request) ?? authorized(request, env, executionContext),
+    const routed: EdgeHandler = (request, env) => {
+      if (match) {
+        const matched = match(request);
+
+        if (matched instanceof Response) {
+          return Promise.resolve(matched);
+        }
+
+        return authorized(request.body ? bufferRequest(request) : request, {
+          ...seedContext(env),
+          [MATCHED]: matched,
+        });
+      }
+
+      return authorized(
+        request.body ? bufferRequest(request) : request,
+        seedContext(env),
       );
+    };
 
     const answer: EdgeHandler = withCorsConfig
       ? toEdge(
@@ -370,13 +397,7 @@ export function createEdge<
         };
 
         return serve(
-          async (request, ctx, tenant) => {
-            const found = find(request);
-
-            if (found instanceof Response) {
-              return found;
-            }
-
+          async (request, ctx, tenant, found) => {
             const { route, params } = found;
 
             const caller = await requireCaller(
@@ -404,11 +425,7 @@ export function createEdge<
             );
           },
           { ...middlewareOptions, allow: EVERY_CALLER },
-          (request) => {
-            const found = find(request);
-
-            return found instanceof Response ? found : undefined;
-          },
+          find,
         );
       },
 
@@ -422,28 +439,14 @@ export function createEdge<
             : { authorizer: server.authorizer }),
         });
 
-        return serve(
-          (request, ctx) => {
-            // Matched again here: the bridge buffers a request with a body into
-            // a new Request, so the early check and the handler see different
-            // objects.
-            const route = router.match(request);
-
-            if (route instanceof Response) {
-              return route;
-            }
-
-            return route.handler.serve(request, ctx.db, route.segments, {
+        return serve<Exclude<ReturnType<typeof router.match>, Response>>(
+          (request, ctx, _tenant, route) =>
+            route.handler.serve(request, ctx.db, route.segments, {
               instance: route.instance,
               expose,
-            });
-          },
+            }),
           middlewareOptions,
-          (request) => {
-            const route = router.match(request);
-
-            return route instanceof Response ? route : undefined;
-          },
+          (request) => router.match(request),
         );
       },
     },

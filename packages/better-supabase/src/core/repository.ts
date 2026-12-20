@@ -23,6 +23,7 @@ import { isPlainObject } from "./clone.ts";
 import { decodeBoundCursor, encodeBoundCursor, sortKey } from "./cursor.ts";
 import { dbError } from "./errors.ts";
 import { keysetCondition } from "./keyset.ts";
+import { attachPageCursor } from "./page-cursor.ts";
 import { offsetEnvelope, pageWindow, strip } from "./paginate.ts";
 import { AsyncResult, ok, toDbError } from "./result.ts";
 import { byKey } from "./row-keys.ts";
@@ -844,15 +845,15 @@ export function createRepository(
       withSort.columns.map((entry) => [entry.column, entry.alias]),
     );
 
-    const nextCursor =
-      hasMore && last
-        ? encodeBoundCursor(
-            orderBy.map((term) =>
-              encodeValue(last[aliases.get(term.column) ?? term.column]),
-            ),
-            sort,
-          )
-        : null;
+    const cursorForRow = (row: Record<string, unknown>): string =>
+      encodeBoundCursor(
+        orderBy.map((term) =>
+          encodeValue(row[aliases.get(term.column) ?? term.column]),
+        ),
+        sort,
+      );
+
+    const nextCursor = hasMore && last ? cursorForRow(last) : null;
 
     const counted: { total?: number; capped?: boolean } = {};
 
@@ -864,12 +865,18 @@ export function createRepository(
       counted.capped = capped;
     }
 
-    return ok({
-      items: added.length > 0 ? rows.map((row) => strip(row, added)) : rows,
-      nextCursor,
-      hasMore,
-      ...counted,
+    const items =
+      added.length > 0 ? rows.map((row) => strip(row, added)) : rows;
+
+    const page = { items, nextCursor, hasMore, ...counted };
+
+    attachPageCursor(page, items, (index) => {
+      const row = rows[index];
+
+      return row ? cursorForRow(row) : undefined;
     });
+
+    return ok(page);
   }
 
   function cursorCount(
