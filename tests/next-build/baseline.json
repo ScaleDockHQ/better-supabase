@@ -646,7 +646,7 @@
   },
   "/[locale]/(app)/inbox/[conversation]/page": {
     "raw": 1646832,
-    "gzip": 532275,
+    "gzip": 533607,
     "brotli": 464444
   },
   "/[locale]/(app)/inbox/page": {
