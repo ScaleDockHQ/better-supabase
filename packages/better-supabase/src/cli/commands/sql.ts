@@ -23,6 +23,8 @@ export interface SqlDeps {
   readonly now: Now;
   /** The config file `add` lists new modules in, when there is one. */
   readonly configFile?: string;
+  /** Optional map collecting replaceable files staged by `sync`. */
+  readonly staged?: Map<string, string>;
 }
 
 const SYSTEM_DEPS: SqlDeps = { now: () => new Date() };
@@ -49,7 +51,7 @@ export async function runSql(
     }
 
     case "sync": {
-      return syncModules(config, args, paint, deps.now);
+      return syncModules(config, args, paint, deps.now, deps.staged);
     }
 
     case "upgrade": {

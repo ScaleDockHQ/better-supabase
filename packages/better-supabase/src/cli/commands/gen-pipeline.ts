@@ -117,8 +117,11 @@ const STEPS: Readonly<
     (options: StepOptions) => Promise<CommandResult>
   >
 > = {
-  sql: ({ config, check, dryRun, force, paint }) =>
-    runSql(config, { _: ["sync"], check, "dry-run": dryRun, force }, paint),
+  sql: ({ config, check, dryRun, force, paint, staged }) =>
+    runSql(config, { _: ["sync"], check, "dry-run": dryRun, force }, paint, {
+      now: () => new Date(),
+      ...(staged === undefined ? {} : { staged }),
+    }),
   powersync: ({ config, check, dryRun, force }) =>
     runPowerSync(config, { check, "dry-run": dryRun, force }),
   spec: ({ config, check, dryRun }) =>
