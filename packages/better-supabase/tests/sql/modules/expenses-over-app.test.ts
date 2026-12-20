@@ -494,13 +494,14 @@ $$;`,
     ).resolves.toBeUndefined();
   });
 
-  it("refuses a manager whose membership no longer grants the submit key", async () => {
-    for (const call of [
-      `perform better_supabase.get_expense(v_id);`,
-      `perform better_supabase.list_expenses('${TENANT}', employee_id => '${ALICE_EMPLOYEE}');`,
-      `perform better_supabase.update_expense(v_id, amount => 1);`,
-      `perform better_supabase.create_expense('${TENANT}', '2099-03-04', 100, 'EUR', employee_id => '${ALICE_EMPLOYEE}');`,
-    ]) {
+  it.each([
+    `perform better_supabase.get_expense(v_id);`,
+    `perform better_supabase.list_expenses('${TENANT}', employee_id => '${ALICE_EMPLOYEE}');`,
+    `perform better_supabase.update_expense(v_id, amount => 1);`,
+    `perform better_supabase.create_expense('${TENANT}', '2099-03-04', 100, 'EUR', employee_id => '${ALICE_EMPLOYEE}');`,
+  ])(
+    "refuses a manager whose membership no longer grants the submit key, call %#",
+    async (call) => {
       await expect(
         runStandalone(
           `create table public.denied (user_id uuid, permission text);
@@ -526,8 +527,8 @@ $$;`,
           STANDALONE_APP,
         ),
       ).rejects.toThrow(/not allowed|no such expense/);
-    }
-  });
+    },
+  );
 
   it("inserts extra columns with the row, clears columns, records company expenses, withdraws and deletes", async () => {
     const standalone = STANDALONE["expenses"];
