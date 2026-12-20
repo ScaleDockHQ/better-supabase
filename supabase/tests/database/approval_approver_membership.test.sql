@@ -16,18 +16,21 @@ select plan(7);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 set local role service_role;
 select set_config('test.acme', api.request_approval('00000000-0000-4000-8000-000000000001', 'customer',
-  '00000000-0000-4000-8000-00000000f4c1', 'discount',
+  '00000000-0000-4000-8000-00000000f4c1', 'approver_probe',
   policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
   requested_by => '00000000-0000-4000-8000-0000000000a1') ->> 'id', true);
 select set_config('test.other', api.request_approval('00000000-0000-4000-8000-000000f40002', 'customer',
-  '00000000-0000-4000-8000-00000000f4c1', 'discount',
+  '00000000-0000-4000-8000-00000000f4c1', 'approver_probe',
+  policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
   requested_by => '00000000-0000-4000-8000-0000000000a1') ->> 'id', true);
 
 select isnt(current_setting('test.other'), current_setting('test.acme'),
   'the same subject and action get a pending request in each organization');
 select throws_ok(
   $$select api.request_approval('00000000-0000-4000-8000-000000000001', 'customer',
-    '00000000-0000-4000-8000-00000000f4c1', 'discount', requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
+    '00000000-0000-4000-8000-00000000f4c1', 'approver_probe',
+    policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
+    requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
   '23505',
   'this record already has a pending request for that action',
   'a second pending request in the same organization is refused'

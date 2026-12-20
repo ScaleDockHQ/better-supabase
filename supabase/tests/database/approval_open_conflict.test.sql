@@ -18,19 +18,25 @@ set local role service_role;
 
 select lives_ok(
   $$select api.request_approval('00000000-0000-4000-8000-000000000001', 'customer',
-    '00000000-0000-4000-8000-00000000f5c1', 'probe', requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
+    '00000000-0000-4000-8000-00000000f5c1', 'probe',
+    policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
+    requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
   'the first pending request is filed'
 );
 select throws_ok(
   $$select api.request_approval('00000000-0000-4000-8000-000000000001', 'customer',
-    '00000000-0000-4000-8000-00000000f5c1', 'probe', requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
+    '00000000-0000-4000-8000-00000000f5c1', 'probe',
+    policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
+    requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
   '23505',
   'this record already has a pending request for that action',
   'a second pending request for the same subject and action is APPROVAL_PENDING'
 );
 select throws_ok(
   $$select api.request_approval('00000000-0000-4000-8000-000000f50002', 'customer',
-    '00000000-0000-4000-8000-00000000f5c1', 'probe', requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
+    '00000000-0000-4000-8000-00000000f5c1', 'probe',
+    policy => '{"steps":[{"approvers":{"users":["00000000-0000-4000-8000-0000000000a2"]},"required":1}]}'::jsonb,
+    requested_by => '00000000-0000-4000-8000-0000000000a1')$$,
   '23505',
   'duplicate key value violates unique constraint "approval_conflict_probe_uq"',
   'another unique index raises its own violation'
