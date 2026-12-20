@@ -20,6 +20,7 @@ import {
   SERVICE_CALLER,
   writeExtraColumns,
 } from "../shared.ts";
+import { inviterRemovedSql } from "./invitations-inviter.ts";
 import {
   defaultRole,
   onAcceptColumns,
@@ -214,7 +215,7 @@ ${columns.join(",\n")}
 ${rerunnableUpgrade}${onAcceptColumns(ctx, t)}create unique index if not exists invitations_open_email_idx
   on ${t.table} (${c("tenant")}, lower(${c("email")})) where ${where};
 ${t.has("createdAt") ? `create index if not exists invitations_tenant_created_idx on ${t.table} (${c("tenant")}, ${c("createdAt")});\n` : `create index if not exists invitations_tenant_idx on ${t.table} (${c("tenant")});\n`}${updatedAtTrigger}${t.has("invitedBy") ? `create index if not exists invitations_invited_by_idx on ${t.table} (${c("invitedBy")});\n` : ""}${t.has("acceptedBy") ? `create index if not exists invitations_accepted_by_idx on ${t.table} (${c("acceptedBy")});\n` : ""}
-alter table ${t.table} enable row level security;
+${inviterRemovedSql(ctx, t, "invitation")}alter table ${t.table} enable row level security;
 ${revokeTable(t.table)}
 grant select on ${t.table} to authenticated;
 grant all on ${t.table} to service_role;
@@ -301,7 +302,7 @@ ${columns.join(",\n")}
 ${rerunnableUpgrade}${openEmailIndex}
   on ${p.table} (lower(${c("email")})) where ${where};
 ${updatedAtTrigger}${p.has("invitedBy") ? `create index if not exists platform_invitations_invited_by_idx on ${p.table} (${c("invitedBy")});\n` : ""}${p.has("acceptedBy") ? `create index if not exists platform_invitations_accepted_by_idx on ${p.table} (${c("acceptedBy")});\n` : ""}
-alter table ${p.table} enable row level security;
+${sharesTable(ctx) ? "" : inviterRemovedSql(ctx, p, "platform_invitation")}alter table ${p.table} enable row level security;
 ${revokeTable(p.table)}
 grant select on ${p.table} to authenticated;
 grant all on ${p.table} to service_role;

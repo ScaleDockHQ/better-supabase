@@ -629,3 +629,40 @@ describe("invitation_preview_extra", () => {
     expect(own).toContain("'member.revoke'");
   });
 });
+
+describe("an inviter whose account is deleted", () => {
+  it("revokes their open invitations when the foreign key clears invited_by", () => {
+    const sql = body({});
+
+    expect(sql).toContain(
+      `if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+    new."revoked_at" := now();`,
+    );
+    expect(sql).toContain(
+      `create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."invitations"`,
+    );
+  });
+
+  it("expires them when revokedAt is mapped to null", () => {
+    const sql = body({
+      invitations: { columns: { invitations: { revokedAt: null } } },
+    });
+
+    expect(sql).toContain(
+      `new."expires_at" := least(new."expires_at", now());`,
+    );
+  });
+
+  it("guards the app's own table too, and adds nothing without an inviter column", () => {
+    expect(
+      overApp({ invitations: { tables: { invitations: "public.invites" } } }, [
+        "invitations",
+      ]),
+    ).toContain(
+      `create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "public"."invites"`,
+    );
+    expect(
+      body({ invitations: { columns: { invitations: { invitedBy: null } } } }),
+    ).not.toContain("inviter_removed");
+  });
+});

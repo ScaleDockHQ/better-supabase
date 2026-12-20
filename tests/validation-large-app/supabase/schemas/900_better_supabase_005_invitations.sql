@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:3b0bfa637a389a30b075f08a2a1870eb04b251178ef2e6b43a7f0a0d9b411583
+-- @bsb-hash sha256:f2668a5e142eaa2ea4a03ba368e5519332232cd2981c0f20edb6584914c7ecda
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14,6 +14,24 @@ create trigger bsb_updated_at before update on "large_app"."organization_invitat
   execute function better_supabase.set_updated_at('updated_at');
 create index if not exists invitations_invited_by_idx on "large_app"."organization_invitations" ("invited_by");
 
+
+-- An open invitation whose inviter's account is deleted is revoked, so the
+-- accept-time re-check of the inviter's authority is never skipped.
+create or replace function "better_supabase"."revoke_orphaned_invitation"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null then
+    new."expires_at" := least(new."expires_at", now());
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_orphaned_invitation"() from public, anon, authenticated;
+create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "large_app"."organization_invitations"
+  for each row execute function "better_supabase"."revoke_orphaned_invitation"();
 alter table "large_app"."organization_invitations" enable row level security;
 grant select on "large_app"."organization_invitations" to authenticated;
 grant all on "large_app"."organization_invitations" to service_role;
