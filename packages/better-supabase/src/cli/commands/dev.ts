@@ -1,6 +1,13 @@
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 
 import type { GenTask, ResolvedConfig } from "../../config/index.ts";
 import type { AnyCommand, CliContext } from "../core/command.ts";
@@ -10,6 +17,7 @@ import type { IntrospectionSource } from "../introspect/source.ts";
 import type { Snapshot } from "../introspect/types.ts";
 import type { Waker } from "../watch.ts";
 
+import { moduleLayout, renderBlocks } from "../../sql/index.ts";
 import { configImportFiles } from "../cache/config-imports.ts";
 import { CACHE_DIR } from "../cache/store.ts";
 import { defineCliCommand, list } from "../core/command.ts";
@@ -18,7 +26,8 @@ import { commandMeta } from "../core/manifest.ts";
 import { MANIFEST_FILE, getManifest } from "../gen/manifest.ts";
 import { mapperFilePath } from "../gen/render.ts";
 import { GEN_TASKS } from "../names.ts";
-import { schemasDirOf } from "../sql-layout.ts";
+import { migrationsDir, schemasDirOf } from "../sql-layout.ts";
+import { writesMigrations } from "../sql/module-migration.ts";
 import {
   readSupabaseConfig,
   schemaPaths,
@@ -50,14 +59,73 @@ const ARGS = {
   ...SOURCE_ARGS,
 } as const;
 
-/**
- * The module files better-supabase writes; the loop never reacts to its own
- * output.
- */
-const OWN_FILE = /(?:^|\/)900_better_supabase_/u;
-
 /** How long after a self-write completes its filesystem events are ignored. */
 const SELF_WRITE_SETTLE_MS = 250;
+
+function isInsideDir(path: string, dir: string): boolean {
+  const rel = relative(dir, path);
+
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+function isSecretPath(absPath: string): boolean {
+  const name = basename(absPath);
+
+  return name === ".env" || name.startsWith(".env.");
+}
+
+/**
+ * Whether `absPath` is a replaceable generated output (never a migration or
+ * secret).
+ */
+function isReplaceableOutput(absPath: string, migrationsAbs: string): boolean {
+  const normalized = resolve(absPath);
+
+  return !isInsideDir(normalized, migrationsAbs) && !isSecretPath(normalized);
+}
+
+/**
+ * Replaceable SQL outputs owned by `sql` for `config`, honoring custom
+ * `sql.prefix` and `realtime.policies.file` while excluding migrations, secrets
+ * and hand-written files.
+ */
+async function replaceableSqlOutputs(
+  config: ResolvedConfig,
+): Promise<readonly string[]> {
+  const migrationsAbs = resolve(config.root, migrationsDir(config));
+  const migrations = await writesMigrations(config);
+  const outputs = new Set<string>();
+
+  if (!migrations && config.realtime.policies !== undefined) {
+    const topicsAbs = resolve(config.root, config.realtime.policies.file);
+
+    if (isReplaceableOutput(topicsAbs, migrationsAbs)) {
+      outputs.add(topicsAbs);
+    }
+  }
+
+  if (
+    config.blockNames.length > 0 ||
+    Object.keys(config.appTables).length > 0
+  ) {
+    const layout = moduleLayout(config, config.sql.testsDir);
+    const rendered = renderBlocks(config.blockNames, layout);
+
+    for (const file of rendered) {
+      if (migrations && file.kind !== "test") {
+        continue;
+      }
+
+      const abs = resolve(config.root, file.path);
+
+      if (isReplaceableOutput(abs, migrationsAbs)) {
+        outputs.add(abs);
+      }
+    }
+  }
+
+  return [...outputs].toSorted();
+}
 
 /** Walks up from `target` to the nearest existing ancestor directory. */
 function nearestExistingDir(target: string): string | undefined {
@@ -81,10 +149,11 @@ function nearestExistingDir(target: string): string | undefined {
 /**
  * Resolves the app's schema files and directories from `supabase/config.*`,
  * `sql.dir` and `supabase/schemas`, excluding better-supabase's own generated
- * module files.
+ * SQL files (both default and custom `sql.prefix`).
  */
 async function resolveSchemaWatch(
   config: ResolvedConfig,
+  ownSqlFiles: ReadonlySet<string> = new Set(),
 ): Promise<{
   readonly files: readonly string[];
   readonly dirs: readonly string[];
@@ -97,13 +166,38 @@ async function resolveSchemaWatch(
   const files = new Set<string>();
 
   const configuredSchemasDir = resolve(config.root, await schemasDirOf(config));
+  const configuredSqlDir = resolve(config.root, config.sql.dir);
+  const prefix = `${config.sql.prefix}_`;
+
+  const topicsFile =
+    config.realtime.policies === undefined
+      ? undefined
+      : resolve(config.root, config.realtime.policies.file);
+
+  const isOwnGeneratedSql = (absPath: string): boolean => {
+    const normalized = resolve(absPath);
+
+    if (ownSqlFiles.has(normalized) || normalized === topicsFile) {
+      return true;
+    }
+
+    const name = basename(normalized);
+
+    return (
+      name.startsWith(prefix) &&
+      name.endsWith(".sql") &&
+      (isInsideDir(normalized, configuredSqlDir) ||
+        isInsideDir(normalized, configuredSchemasDir))
+    );
+  };
+
   dirs.add(configuredSchemasDir);
-  dirs.add(resolve(config.root, config.sql.dir));
+  dirs.add(configuredSqlDir);
 
   for (const file of resolved.files) {
     const abs = resolve(config.root, file);
 
-    if (!OWN_FILE.test(abs.replaceAll("\\", "/"))) {
+    if (!isOwnGeneratedSql(abs)) {
       files.add(abs);
       dirs.add(dirname(abs));
     }
@@ -117,8 +211,12 @@ async function resolveSchemaWatch(
     for (const name of names) {
       const normalized = name.replaceAll("\\", "/");
 
-      if (normalized.endsWith(".sql") && !OWN_FILE.test(normalized)) {
-        files.add(resolve(dir, name));
+      if (normalized.endsWith(".sql")) {
+        const abs = resolve(dir, name);
+
+        if (!isOwnGeneratedSql(abs)) {
+          files.add(abs);
+        }
       }
     }
   }
@@ -183,9 +281,17 @@ function expectedOutputs(
   config: ResolvedConfig,
   tasks: readonly GenTask[],
   tracked: ReadonlySet<string> = new Set(),
+  sqlOutputs: readonly string[] = [],
 ): string[] {
   const at = (path: string): string => resolve(config.root, path);
-  const outputs = new Set<string>(tracked);
+  const migrationsAbs = at(migrationsDir(config));
+  const outputs = new Set<string>();
+
+  for (const path of tracked) {
+    if (isReplaceableOutput(path, migrationsAbs)) {
+      outputs.add(resolve(path));
+    }
+  }
 
   if (tasks.includes("types")) {
     outputs.add(at(config.output));
@@ -196,6 +302,14 @@ function expectedOutputs(
           : config.databaseTypesOutput,
       ),
     );
+  }
+
+  if (tasks.includes("sql")) {
+    for (const path of sqlOutputs) {
+      if (isReplaceableOutput(path, migrationsAbs)) {
+        outputs.add(resolve(path));
+      }
+    }
   }
 
   if (tasks.includes("powersync") && config.gen.powersync !== undefined) {
@@ -246,7 +360,19 @@ export async function resolveWatchPlan(
   const configFiles =
     configFile === undefined ? [] : await configImportFiles(configFile);
 
-  const schema = await resolveSchemaWatch(options.config);
+  const sqlOutputs = tasks.includes("sql")
+    ? await replaceableSqlOutputs(options.config)
+    : [];
+
+  const ownSqlFiles = new Set<string>(sqlOutputs);
+
+  for (const path of trackedOutputs) {
+    if (path.endsWith(".sql")) {
+      ownSqlFiles.add(resolve(path));
+    }
+  }
+
+  const schema = await resolveSchemaWatch(options.config, ownSqlFiles);
   const taskFiles = taskDependencies(options.config, tasks);
 
   const manifestOutputs = new Set<string>(trackedOutputs);
@@ -261,7 +387,12 @@ export async function resolveWatchPlan(
     }
   }
 
-  const outputFiles = expectedOutputs(options.config, tasks, manifestOutputs);
+  const outputFiles = expectedOutputs(
+    options.config,
+    tasks,
+    manifestOutputs,
+    sqlOutputs,
+  );
 
   const watchSet = new Set<string>();
 
@@ -358,13 +489,11 @@ export function createSelfWriteGuard(
     },
     shouldIgnore: (eventPath) => {
       const normalized = normalize(eventPath);
-      const posixPath = normalized.replaceAll("\\", "/");
 
       if (
         normalized === manifestAbs ||
         normalized.startsWith(`${cacheAbs}/`) ||
-        normalized.endsWith(".tmp") ||
-        OWN_FILE.test(posixPath)
+        normalized.endsWith(".tmp")
       ) {
         return true;
       }
@@ -446,8 +575,19 @@ async function develop(
     });
   };
 
-  const stampInputs = async (tasks: readonly GenTask[]): Promise<string> => {
-    const schema = await resolveSchemaWatch(options.config);
+  const stampInputs = async (
+    tasks: readonly GenTask[],
+    sqlOutputs: readonly string[],
+  ): Promise<string> => {
+    const ownSqlFiles = new Set<string>(sqlOutputs);
+
+    for (const path of trackedOutputs) {
+      if (path.endsWith(".sql")) {
+        ownSqlFiles.add(resolve(path));
+      }
+    }
+
+    const schema = await resolveSchemaWatch(options.config, ownSqlFiles);
     const deps = taskDependencies(options.config, tasks);
 
     return JSON.stringify([
@@ -461,8 +601,20 @@ async function develop(
 
   const tick = async (): Promise<CommandResult | undefined> => {
     const tasks = selectTasks(options.config, requested);
-    const current = await stampInputs(tasks);
-    const outputs = expectedOutputs(options.config, tasks, trackedOutputs);
+
+    const sqlOutputs = tasks.includes("sql")
+      ? await replaceableSqlOutputs(options.config)
+      : [];
+
+    const current = await stampInputs(tasks, sqlOutputs);
+
+    const outputs = expectedOutputs(
+      options.config,
+      tasks,
+      trackedOutputs,
+      sqlOutputs,
+    );
+
     const missing = ready ? missingOutputs(outputs) : [];
 
     let polled: { marker: string; snapshot?: Snapshot } | undefined;
@@ -516,12 +668,19 @@ async function develop(
     }
 
     if (result.code === 0) {
+      const migrationsAbs = resolve(
+        options.config.root,
+        migrationsDir(options.config),
+      );
+
       for (const path of staged.keys()) {
-        trackedOutputs.add(path);
+        if (isReplaceableOutput(path, migrationsAbs)) {
+          trackedOutputs.add(resolve(path));
+        }
       }
 
       last = polled?.marker ?? last;
-      inputs = await stampInputs(tasks);
+      inputs = await stampInputs(tasks, sqlOutputs);
 
       if (!ready) {
         ready = true;

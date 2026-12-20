@@ -14,6 +14,7 @@ import {
   findSchemaDml,
   inStackDiff,
   isShadowFailure,
+  MIGRATION_HEADER,
   getPgDelta,
   openPgPool,
   migrationFiles,
@@ -735,6 +736,69 @@ describe("inStackDiff", () => {
     });
 
     expect(clean.proof).toEqual({ status: "proved" });
+
+    // Verify replay receives the exact final migration bytes and transaction
+    // boundaries written to disk.
+    const replayQueries: string[] = [];
+    let replayPlanCalls = 0;
+    let replayCloneCalls = 0;
+
+    const parity = await inStackDiff({
+      ...base,
+      prove: true,
+      cloneStack: () => {
+        replayCloneCalls += 1;
+
+        return Promise.resolve({
+          url: `postgresql://clone-${String(replayCloneCalls)}`,
+          cleanup: () => Promise.resolve(),
+        });
+      },
+      openPool: async (url) => {
+        const pool = await origOpen(url);
+
+        if (url !== "postgresql://clone-2") {
+          return pool;
+        }
+
+        const origQuery = pool.query.bind(pool);
+
+        return {
+          query: (text: string) => {
+            replayQueries.push(text);
+
+            return origQuery(text);
+          },
+          end: () => pool.end(),
+          // SAFETY: proveOnClone only calls query() and end() on the replay pool.
+        } as unknown as typeof pool;
+      },
+      loadDelta: async () => {
+        const delta = await loadBaseDelta();
+        const origPlan = delta.planSchemaFiles;
+
+        return {
+          ...delta,
+          renderPlanFiles: () => ({ files: renderedFiles, changes: [] }),
+          planSchemaFiles: async (...args: Parameters<typeof origPlan>) => {
+            replayPlanCalls += 1;
+            const res = await origPlan(...args);
+
+            return replayPlanCalls > 1
+              ? { ...res, plan: { ...res.plan, actions: [] } }
+              : res;
+          },
+        } as unknown as typeof delta;
+      },
+    });
+
+    expect(parity.proof).toEqual({ status: "proved" });
+    expect(replayQueries).toEqual([
+      "begin",
+      `${MIGRATION_HEADER}\ncreate table public.tx_test ();\n`,
+      "commit",
+      `${MIGRATION_HEADER}\ncreate index concurrently idx_x on public.tx_test (id);\n`,
+    ]);
 
     let cloneCalls = 0;
 

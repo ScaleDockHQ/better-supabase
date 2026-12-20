@@ -364,11 +364,18 @@ export async function syncModules(
   args: SqlFlags,
   paint: Paint,
   now: Now,
+  staged?: Map<string, string>,
 ): Promise<CommandResult> {
   const outcome = await stageSqlSync(config, args, paint, now);
 
   if (outcome.kind === "done") {
     return outcome.result;
+  }
+
+  if (staged !== undefined && outcome.plan.staged !== undefined) {
+    for (const [path, contents] of outcome.plan.staged) {
+      staged.set(path, contents);
+    }
   }
 
   const [committed] = await commitStagedTasks(

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 
 import type { ResolvedConfig } from "../../config/index.ts";
@@ -25,9 +25,9 @@ import { negatedFlag } from "../core/negated.ts";
 import { connect } from "../db.ts";
 import { assertCliVersion, parseCliVersion, supabaseCli } from "../exec.ts";
 import {
+  formatMigrationFile,
   inStackDiff,
   isShadowFailure,
-  MIGRATION_HEADER,
   migrationFiles,
   migrationVersion,
 } from "../in-stack-diff.ts";
@@ -225,11 +225,8 @@ export interface DbDiffDeps {
     options: InStackDiffOptions,
   ) => Promise<InStackDiffResult>;
   readonly log: (line: string) => void;
-  /**
-   * Writes one reserved migration segment; tests inject a failure to verify
-   * rollback.
-   */
-  readonly writeSegment?: (path: string, contents: string) => Promise<void>;
+  /** Test seam invoked immediately before linking each exclusive migration file. */
+  readonly beforeWriteMigration?: (path: string) => Promise<void>;
 }
 
 const DEFAULT_DIFF_DEPS: DbDiffDeps = {
@@ -370,11 +367,79 @@ export function reserveMigrationPaths(
 
     reserved.push({
       path: filePath,
-      contents: `${MIGRATION_HEADER}\n${file.contents.trimEnd()}\n`,
+      contents: formatMigrationFile(file.contents),
     });
   }
 
   return reserved;
+}
+
+/**
+ * Publishes all reserved migration segments atomically with exclusive creation
+ * (`link`) and removes every segment created by this call if a later segment
+ * collides or fails, leaving prior files and concurrent writers intact.
+ */
+async function publishMigrationFiles(
+  root: string,
+  planned: readonly { readonly path: string; readonly contents: string }[],
+  beforeWrite?: (path: string) => Promise<void>,
+): Promise<void> {
+  const temporary = planned.map(
+    (entry, index) => `${entry.path}.${process.pid}.${String(index)}.tmp`,
+  );
+
+  const created: string[] = [];
+
+  try {
+    for (const [index, entry] of planned.entries()) {
+      await mkdir(dirname(entry.path), { recursive: true });
+      await writeFile(temporary[index] ?? entry.path, entry.contents);
+    }
+
+    for (const [index, entry] of planned.entries()) {
+      const from = temporary[index] ?? entry.path;
+
+      await beforeWrite?.(entry.path);
+
+      try {
+        await link(from, entry.path);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "EEXIST"
+        ) {
+          throw new CliError(
+            "check_failed",
+            `Refusing to overwrite existing migration ${display(root, entry.path)}.`,
+          );
+        }
+
+        throw error;
+      }
+
+      created.push(entry.path);
+      await rm(from, { force: true });
+    }
+  } catch (error) {
+    for (const path of temporary) {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort cleanup of sibling temp files.
+      }
+    }
+
+    for (const path of created.toReversed()) {
+      try {
+        await rm(path, { force: true });
+      } catch {
+        // Best-effort rollback of created migration segments.
+      }
+    }
+
+    throw error;
+  }
 }
 
 /** Proof and safety flags that require the local in-stack planner. */
@@ -718,28 +783,7 @@ export async function runDbDiff(
     migrations,
   );
 
-  const writeSegment =
-    deps.writeSegment ??
-    (async (path: string, contents: string): Promise<void> => {
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, contents, { flag: "wx" });
-    });
-
-  const created: string[] = [];
-
-  try {
-    for (const entry of planned) {
-      await writeSegment(entry.path, entry.contents);
-      created.push(entry.path);
-    }
-  } catch (cause) {
-    await Promise.allSettled(created.map((path) => unlink(path)));
-
-    throw new CliError(
-      "failed",
-      `Failed writing migration files (${errorText(cause)}); rolled back ${String(created.length)} newly created file(s).`,
-    );
-  }
+  await publishMigrationFiles(config.root, planned, deps.beforeWriteMigration);
 
   const written = planned.map((entry) => display(config.root, entry.path));
 

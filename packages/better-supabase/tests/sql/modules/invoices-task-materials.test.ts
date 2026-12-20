@@ -21,7 +21,18 @@ $$;
 
 const NAMES = ["tasks", "invoices"] as const;
 
-function render(modules: AnyBlocksConfig = {}): string {
+const defaultFiles = renderBlocks(NAMES, { modules: {} });
+
+const defaultInvoiceSql = defaultFiles
+  .filter((file) => file.module === "invoices")
+  .map((file) => file.contents)
+  .join("\n");
+
+function render(modules?: AnyBlocksConfig): string {
+  if (modules === undefined) {
+    return defaultInvoiceSql;
+  }
+
   return renderBlocks(NAMES, { modules })
     .filter((file) => file.module === "invoices")
     .map((file) => file.contents)
@@ -31,10 +42,8 @@ function render(modules: AnyBlocksConfig = {}): string {
 // The member may act only in TENANT; the service role may act anywhere.
 async function run(
   check: string,
-  modules: AnyBlocksConfig = {},
+  files: ReturnType<typeof renderBlocks> = defaultFiles,
 ): Promise<void> {
-  const files = renderBlocks(NAMES, { modules });
-
   await using stack = await liteStack({
     driver: "pglite",
     migrations: [
@@ -225,12 +234,17 @@ const KIND: AnyBlocksConfig = {
   invoices: { columns: { lines: { discountKind: "discount_kind" } } },
 };
 
+const kindFiles = renderBlocks(["invoices"], { modules: KIND });
+
 describe("the opt-in discount kind of invoice lines", () => {
   it("adds the column only when the config maps it", () => {
     expect(render()).not.toContain('"discount_kind"');
-    expect(render(KIND)).toContain(
-      '"invoice_lines" add column "discount_kind" text',
-    );
+    expect(
+      kindFiles
+        .filter((file) => file.module === "invoices")
+        .map((file) => file.contents)
+        .join("\n"),
+    ).toContain('"invoice_lines" add column "discount_kind" text');
   });
 
   it("writes and returns the kind", { timeout: 60_000 }, async () => {
@@ -250,7 +264,7 @@ begin
   end if;
 end;
 $$;`,
-        KIND,
+        kindFiles,
       ),
     ).resolves.toBeUndefined();
   });

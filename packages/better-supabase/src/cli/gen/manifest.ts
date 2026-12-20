@@ -255,18 +255,25 @@ function parseManifest(parsed: unknown): GenManifest | undefined {
         "task" in entry &&
         typeof entry.task === "string"
       ) {
-        // Older releases recorded the `read-sets` SQL block file under `types`;
-        // normalize it to `sql` so `upgrade` and `gen` share one owner.
-        const task =
-          entry.task === "types" && isReadSetsSqlModulePath(entry.path)
-            ? "sql"
-            : entry.task;
-
-        entries.push({ path: entry.path, hash: entry.hash, task });
+        entries.push({ path: entry.path, hash: entry.hash, task: entry.task });
       }
     }
 
-    return { version: MANIFEST_VERSION, entries };
+    const hasSqlEntries = entries.some((entry) => entry.task === "sql");
+
+    // Older releases recorded the `read-sets` SQL block file under `types` even
+    // when blocks (`sql`) owned it; normalize it to `sql` when `sql` entries
+    // exist so `upgrade` and `gen` share one owner without stealing standalone
+    // `types`-only read-sets.
+    const normalized = hasSqlEntries
+      ? entries.map((entry) =>
+          entry.task === "types" && isReadSetsSqlModulePath(entry.path)
+            ? { ...entry, task: "sql" }
+            : entry,
+        )
+      : entries;
+
+    return { version: MANIFEST_VERSION, entries: normalized };
   }
 
   if (
@@ -605,15 +612,14 @@ export async function unselectedOwners(
 }
 
 /**
- * Builds the `PlannedFile` for `.better-supabase/gen-manifest.json` so the
- * ownership manifest commits atomically inside the same `FilePlan` as every
- * generated artifact and rolls back on write or removal failures.
+ * Renders the portable v2 manifest JSON, merging with previous unselected
+ * owners when `selectedTasks` is given.
  */
-export async function buildManifestFile(
+async function renderManifest(
   root: string,
   files: readonly ManifestEntry[] | readonly string[],
   selectedTasks?: ReadonlySet<string>,
-): Promise<PlannedFile> {
+): Promise<string> {
   const entries: readonly ManifestEntry[] = files.map((item) =>
     typeof item === "string" ? { path: item, hash: "", task: "types" } : item,
   );
@@ -625,9 +631,24 @@ export async function buildManifestFile(
 
   const next = mergeManifest(previous, entries, selectedTasks);
 
+  return `${JSON.stringify(next, null, 2)}\n`;
+}
+
+/**
+ * Builds the `PlannedFile` for `.better-supabase/gen-manifest.json` so the
+ * ownership manifest commits atomically inside the same `FilePlan` as every
+ * generated artifact and rolls back on write or removal failures.
+ */
+export async function buildManifestFile(
+  root: string,
+  files: readonly ManifestEntry[] | readonly string[],
+  selectedTasks?: ReadonlySet<string>,
+): Promise<PlannedFile> {
+  const contents = await renderManifest(root, files, selectedTasks);
+
   return {
     path: resolve(root, MANIFEST_FILE),
-    contents: `${JSON.stringify(next, null, 2)}\n`,
+    contents,
     policy: "generated",
     owner: "manifest",
     internal: true,
@@ -643,7 +664,7 @@ export async function writeManifest(
   files: readonly ManifestEntry[] | readonly string[],
   selectedTasks?: ReadonlySet<string>,
 ): Promise<void> {
-  const planned = await buildManifestFile(root, files, selectedTasks);
+  const contents = await renderManifest(root, files, selectedTasks);
 
-  await writeAtomic(planned.path, planned.contents);
+  await writeAtomic(resolve(root, MANIFEST_FILE), contents);
 }

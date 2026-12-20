@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -717,6 +718,194 @@ export const chrome = defineReadSet(createSupabase(schema), "chrome", { params: 
 
     expect(existsSync(join(root, "src/db/generated.ts"))).toBe(false);
     expect(existsSync(join(root, "src/db/database.types.ts"))).toBe(false);
+    expect(existsSync(join(root, MANIFEST_FILE))).toBe(false);
+  });
+
+  it("rolls back generated files and surfaces the error when manifest publication fails", async () => {
+    const first: Generator = defineGenerator({
+      name: "first",
+      version: "1.0.0",
+      generate: () => [
+        {
+          path: "src/db/version.ts",
+          contents: `${GENERATED_HEADER}\nexport const version = 1;\n`,
+        },
+        {
+          path: "src/db/obsolete.ts",
+          contents: `${GENERATED_HEADER}\nexport const obsolete = true;\n`,
+        },
+      ],
+    });
+
+    await runGen({
+      config: configure({ gen: { generators: [first] } }),
+      env: {},
+      check: false,
+      snapshot,
+    });
+
+    // Seed an unselected owner entry in the manifest so we can verify it survives
+    // both a successful partial run and a failed manifest commit.
+    const currentManifest = await getManifest(root);
+    await writeFile(
+      join(root, MANIFEST_FILE),
+      `${JSON.stringify(
+        {
+          ...currentManifest,
+          entries: [
+            ...currentManifest.entries,
+            { path: "openapi.json", hash: "sha256:keep", task: "spec" },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+
+    const priorVersion = await readFile(
+      join(root, "src/db/version.ts"),
+      "utf-8",
+    );
+
+    const priorObsolete = await readFile(
+      join(root, "src/db/obsolete.ts"),
+      "utf-8",
+    );
+
+    // Succeeding run preserves unselected owners in the manifest.
+    const second: Generator = defineGenerator({
+      name: "first",
+      version: "1.0.0",
+      generate: () => [
+        {
+          path: "src/db/version.ts",
+          contents: `${GENERATED_HEADER}\nexport const version = 2;\n`,
+        },
+      ],
+    });
+
+    const ok = await runGen({
+      config: configure({ gen: { generators: [second] } }),
+      env: {},
+      check: false,
+      snapshot,
+    });
+
+    expect(ok.code).toBe(0);
+    expect(existsSync(join(root, "src/db/obsolete.ts"))).toBe(false);
+    expect((await getManifest(root)).entries).toContainEqual({
+      path: "openapi.json",
+      hash: "sha256:keep",
+      task: "spec",
+    });
+
+    // Restore obsolete.ts & version.ts = 1, then turn the manifest path into a
+    // directory so renaming the staged manifest fails after generated files are
+    // published — verifying full rollback and no silent swallow.
+    await writeFile(join(root, "src/db/version.ts"), priorVersion);
+    await writeFile(join(root, "src/db/obsolete.ts"), priorObsolete);
+    await rm(join(root, MANIFEST_FILE), { force: true });
+    await mkdir(join(root, MANIFEST_FILE), { recursive: true });
+
+    const third: Generator = defineGenerator({
+      name: "first",
+      version: "1.0.0",
+      generate: () => [
+        {
+          path: "src/db/version.ts",
+          contents: `${GENERATED_HEADER}\nexport const version = 3;\n`,
+        },
+      ],
+    });
+
+    await expect(
+      runGen({
+        config: configure({ gen: { generators: [third] } }),
+        env: {},
+        check: false,
+        snapshot,
+      }),
+    ).rejects.toThrow(/EISDIR|directory|EEXIST|EPERM|EACCES/u);
+
+    expect(await readFile(join(root, "src/db/version.ts"), "utf-8")).toBe(
+      priorVersion,
+    );
+    expect(await readFile(join(root, "src/db/obsolete.ts"), "utf-8")).toBe(
+      priorObsolete,
+    );
+
+    // Also verify a commit-time temp-write failure on a read-only .better-supabase
+    // folder preserves prior generated files and unselected manifest owners.
+    await rm(join(root, MANIFEST_FILE), { recursive: true, force: true });
+    await writeFile(
+      join(root, MANIFEST_FILE),
+      `${JSON.stringify(
+        {
+          version: 2,
+          entries: [
+            { path: "openapi.json", hash: "sha256:keep", task: "spec" },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+
+    const manifestDir = join(root, ".better-supabase");
+    await chmod(manifestDir, 0o555);
+
+    try {
+      await expect(
+        runGen({
+          config: configure({ gen: { generators: [third] } }),
+          env: {},
+          check: false,
+          snapshot,
+        }),
+      ).rejects.toThrow(/EACCES|EPERM|permission/u);
+    } finally {
+      await chmod(manifestDir, 0o755);
+    }
+
+    expect(await readFile(join(root, "src/db/version.ts"), "utf-8")).toBe(
+      priorVersion,
+    );
+    expect((await getManifest(root)).entries).toEqual([
+      { path: "openapi.json", hash: "sha256:keep", task: "spec" },
+    ]);
+  });
+
+  it("never writes the project manifest during --check, --dry-run, or isolated runs", async () => {
+    const checkResult = await runGen({
+      config: configure({}),
+      env: {},
+      check: true,
+      snapshot,
+    });
+
+    expect(checkResult.code).toBe(1);
+    expect(existsSync(join(root, MANIFEST_FILE))).toBe(false);
+
+    const dryResult = await runGen({
+      config: configure({}),
+      env: {},
+      check: false,
+      dryRun: true,
+      snapshot,
+    });
+
+    expect(dryResult.code).toBe(0);
+    expect(existsSync(join(root, MANIFEST_FILE))).toBe(false);
+
+    const isolatedResult = await runGen({
+      config: configure({}),
+      env: {},
+      check: false,
+      isolated: true,
+      snapshot,
+    });
+
+    expect(isolatedResult.code).toBe(0);
     expect(existsSync(join(root, MANIFEST_FILE))).toBe(false);
   });
 });
