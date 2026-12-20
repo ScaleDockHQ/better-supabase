@@ -937,7 +937,7 @@ export interface BlockNameRegistry {
     readonly tables: {
       readonly "exports": "id" | "subject" | "user" | "tenant" | "status" | "bucket" | "files" | "error" | "requestedBy" | "requestedAt" | "completedAt" | "expiresAt" | "subjectType" | "subjectId" | "format";
       readonly "contents": "export" | "parts";
-      readonly "deletions": "tenant" | "requestedBy" | "requestedAt" | "purgeAfter" | "cancelledAt" | "purgedAt" | "previouslyDisabled";
+      readonly "deletions": "tenant" | "requestedBy" | "requestedAt" | "purgeAfter" | "cancelledAt" | "purgedAt" | "previouslyDisabled" | "disabledAt";
       readonly "policies": "id" | "tenant" | "plan" | "kind" | "keep" | "updatedAt";
       readonly "holds": "id" | "tenant" | "kind" | "reason" | "placedBy" | "placedAt" | "releasedBy" | "releasedAt";
       readonly "retentionLog": "id" | "tenant" | "kind" | "subjectType" | "subjectId" | "action" | "referenceAt" | "keep" | "details" | "appliedAt";

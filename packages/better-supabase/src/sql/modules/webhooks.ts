@@ -457,7 +457,10 @@ function deliveryColumns(n: HookNames): string {
  * types, its record tables or its owner, or turns it back on, becomes the
  * owner, and the deliveries still queued for the old owner are dead-lettered.
  * The service role keeps the owner it sets. The trigger sorts after
- * `bsb_actor`, so a created-by stamp can't put the old owner back.
+ * `bsb_actor`, so a created-by stamp can't put the old owner back. An endpoint
+ * whose owner goes away (its user is deleted) is turned off with its queued
+ * deliveries, because an endpoint without an owner gets what a service
+ * principal's would.
  */
 function ownership(ctx: BlockSqlContext, n: HookNames): string {
   const trigger = ctx.trigger("webhook_endpoint_owner");
@@ -488,6 +491,15 @@ function ownership(ctx: BlockSqlContext, n: HookNames): string {
     touched(n, "deliveries"),
   ].join("");
 
+  const disabled = [
+    n.has("endpoints", "disabledAt")
+      ? `\n    new.${d("disabledAt")} := now();`
+      : "",
+    n.has("endpoints", "disabledReason")
+      ? `\n    new.${d("disabledReason")} := 'owner_removed';`
+      : "",
+  ].join("");
+
   return `
 create or replace function ${fn}()
 returns trigger
@@ -496,6 +508,14 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old.${d("createdBy")} is not null and new.${d("createdBy")} is null then
+    new.${d("enabled")} := false;${disabled}
+    update ${n.table("deliveries")} v
+    set ${v("status")} = ${n.status("dead")}, ${v("leasedUntil")} = null${stamp}
+    where v.${v("endpoint")} = new.${d("id")}
+      and v.${v("status")} in (${n.status("pending")}, ${n.status("retrying")}, ${n.status("delivering")});
+    return new;
+  end if;
   if (${SERVICE_CALLER}) or auth.uid() is null then
     return new;
   end if;

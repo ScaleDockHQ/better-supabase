@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:aac33d272934475be88dd95667ee8af140ffaa936ea4292d28b2b090cf429eb9
+-- @bsb-hash sha256:37bf6a795e4f0d188961c38f06119e6b75e2dea0984de22f0a0149f1db94cea9
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -75,6 +75,12 @@ begin
   if upsert_field_definition.entity is null or upsert_field_definition.entity <> all (array['message', 'conversation', 'file_node', 'task', 'project', 'customer']::text[]) then
     raise exception 'the entity is not a registered subject type' using errcode = '22023', hint = 'CUSTOM_FIELD_ENTITY_UNKNOWN';
   end if;
+  if not (auth.role() = 'service_role') and not coalesce(upsert_field_definition.sensitive, false) and exists (select 1 from "large_app"."field_definitions" d
+    where d."tenant_id" = upsert_field_definition.tenant and d."entity" = upsert_field_definition.entity
+      and d."key" = upsert_field_definition.key and d."sensitive"
+      and not coalesce(better_supabase.can('tenant', upsert_field_definition.tenant, coalesce(d."permission", 'custom_fields.read_sensitive')), false)) then
+    raise exception 'only a holder of the sensitive permission may make a field not sensitive' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
   insert into "large_app"."field_definitions" ("tenant_id", "entity", "key", "label", "type", "sensitive")
   values (upsert_field_definition.tenant, upsert_field_definition.entity, upsert_field_definition.key, upsert_field_definition.label, upsert_field_definition.type, coalesce(upsert_field_definition.sensitive, false))
   on conflict ("tenant_id", "entity", "key")
@@ -131,6 +137,13 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', set_field_value.tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
+  if not (case set_field_value.subject_type
+    when 'message' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
+    when 'conversation' then coalesce("better_supabase"."can_subject"(set_field_value.subject_type, set_field_value.subject_id, 'write'), false)
+    else true
+  end) then
+    raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
+  end if;
   if exists (select 1 from "large_app"."field_definitions" d where d."id" = set_field_value.definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(set_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(set_field_value.value) when 'phone_e164' then set_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
   end if;
@@ -174,6 +187,13 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to set custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
+  if not (case v_type
+    when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    else true
+  end) then
+    raise exception 'not allowed to set fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
+  end if;
   if exists (select 1 from "large_app"."field_definitions" d where d."id" = v_definition and not (case d."type" when 'bsn' then "better_supabase"."bsb_valid_bsn"(update_field_value.value) when 'iban' then "better_supabase"."bsb_valid_iban"(update_field_value.value) when 'phone_e164' then update_field_value.value ~* '^\+[1-9][0-9]{1,14}$' else true end)) then
     raise exception 'the value doesn''t match the field''s format' using errcode = '22023', hint = 'CUSTOM_FIELD_VALUE_INVALID';
   end if;
@@ -212,6 +232,13 @@ begin
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', v_tenant, 'custom_fields.manage'), false)) then
     raise exception 'not allowed to delete this field value' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
+  end if;
+  if not (case v_type
+    when 'message' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    when 'conversation' then coalesce("better_supabase"."can_subject"(v_type, v_subject, 'write'), false)
+    else true
+  end) then
+    raise exception 'not allowed to delete fields on this record' using errcode = '42501', hint = 'FIELD_SUBJECT_FORBIDDEN';
   end if;
   delete from "large_app"."field_values" where "id" = delete_field_value.value_id;
   perform "better_supabase".emit_event('field_value.deleted', jsonb_build_object('organizationId', v_tenant, 'id', delete_field_value.value_id, 'subjectType', v_type, 'subjectId', v_subject), 'field-values/' || delete_field_value.value_id::text, (v_tenant)::text, null, 'domain');

@@ -5590,12 +5590,20 @@
     "code": "PRODUCTION_ORDER_STATUS_INVALID"
   },
   {
+    "code": "PROFILE_AVATAR_PATH_INVALID",
+    "message": "avatar_path is a Storage object path, not a URL"
+  },
+  {
     "code": "PROFILE_COLUMN_READONLY",
     "message": "These profile columns are managed by the service"
   },
   {
     "code": "PROFILE_FORBIDDEN",
     "message": "Not allowed to read the members"
+  },
+  {
+    "code": "PROFILE_USERNAME_RESERVED",
+    "message": "This username is reserved"
   },
   {
     "code": "PROJECT_BILLING_INVALID",
@@ -6333,6 +6341,9 @@
   {
     "code": "SERVICE_PRINCIPAL_USER",
     "message": "The user is not a service principal: create it with createServiceAccounts().create"
+  },
+  {
+    "code": "SESSION_REVOKED"
   },
   {
     "code": "SHARE_EXPIRY_INVALID",

@@ -568,6 +568,32 @@ describe("access module", () => {
     expect(sql).toContain("when 'deals:read' then array['deals.read']::text[]");
   });
 
+  it("limits an OAuth client to the scopes it may use", () => {
+    const sql = access({
+      scopes: { "deals:read": ["deals.read"] },
+      clients: { cli: true, partner: ["deals:read", "platform:user:manage"] },
+    });
+
+    expect(sql).toContain(`select coalesce(case client
+    when 'cli' then true
+    when 'partner' then scope = any (array['deals:read', 'platform:user:manage']::text[])
+    else scope = any (array['deals:read']::text[])
+  end, false)`);
+    expect(sql).toContain(
+      "or better_supabase.client_may_use(jwt ->> 'client_id', s.scope))",
+    );
+  });
+
+  it("lets an unlisted client use the mapped scopes, or every scope when none are mapped", () => {
+    expect(access({ scopes: { "deals:read": ["deals.read"] } })).toContain(
+      "select coalesce(scope = any (array['deals:read']::text[]), false)",
+    );
+    expect(access({})).toContain("select coalesce(true, false)");
+    expect(access({ clients: { "*": ["deals:read"] } })).toContain(
+      "select coalesce(scope = any (array['deals:read']::text[]), false)",
+    );
+  });
+
   it("leaves role assignment to the service role without an assignment rule", () => {
     expect(provider({}, CALLER_ONLY)).toMatch(
       /and coalesce\(\(false\), false\)\)/,

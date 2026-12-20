@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:dedab016e668a759173d50caa00d7c8efe9bb4dbcfc5620a7145dff7817f2bfe
+-- @bsb-hash sha256:bb4a218394fdb612e3e6b70c910b5a634cb12eb8743d33f52bc8ffd465992944
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -64,6 +64,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."avatar_path" is distinct from old."avatar_path"
+    and (new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\]' or new."avatar_path" ~ '(^|[/\\])\.\.([/\\]|$)') then
+    raise exception 'avatar_path is a Storage object path, not a URL' using errcode = '22023', hint = 'PROFILE_AVATAR_PATH_INVALID';
   end if;
   new."updated_at" := now();
   return new;
@@ -285,7 +289,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:6bf97099857879770dea3f6d31cb644604ae78773516d6de47a37ec523615133
+-- @bsb-hash sha256:8ec6dbe58aac9d3895e29f6b6ee54cae4bfa66710304250098eb2fe2f565485b
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -352,6 +356,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."avatar_path" is distinct from old."avatar_path"
+    and (new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\]' or new."avatar_path" ~ '(^|[/\\])\.\.([/\\]|$)') then
+    raise exception 'avatar_path is a Storage object path, not a URL' using errcode = '22023', hint = 'PROFILE_AVATAR_PATH_INVALID';
   end if;
   new."updated_at" := now();
   return new;
@@ -576,7 +584,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:1b647da43fcf9fb07709037ef82d9df224da46368be12b3df95926696bc833bc
+-- @bsb-hash sha256:300b3b00c68ebf58bc81ec0ef9cb82590cafdbb8a09f177694617532460986fe
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -644,6 +652,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."avatar_path" is distinct from old."avatar_path"
+    and (new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\]' or new."avatar_path" ~ '(^|[/\\])\.\.([/\\]|$)') then
+    raise exception 'avatar_path is a Storage object path, not a URL' using errcode = '22023', hint = 'PROFILE_AVATAR_PATH_INVALID';
   end if;
   new."updated_at" := now();
   return new;
@@ -865,7 +877,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:39cd7d416a8ec0bbbff5705cf77fcfc1ae9ae5e7f4e2cc34eff37d4a01c8c301
+-- @bsb-hash sha256:d7740b84627049e2d29d4eb1af6892bd08763bef4a3fc53559c4d35db7c614b4
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -928,6 +940,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."avatar_path" is distinct from old."avatar_path"
+    and (new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\]' or new."avatar_path" ~ '(^|[/\\])\.\.([/\\]|$)') then
+    raise exception 'avatar_path is a Storage object path, not a URL' using errcode = '22023', hint = 'PROFILE_AVATAR_PATH_INVALID';
   end if;
   new."updated_at" := now();
   return new;
@@ -1199,7 +1215,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block profiles@4 managed
--- @bsb-hash sha256:779bda20c9aa38b1889be62474fa3d63a01875eb13fbaddc3b5af5dfc824a1e1
+-- @bsb-hash sha256:51f7d29ab80a6a91d52c6df3182a22277189d3b0a568ac9445b5226f6d4bcff4
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1248,6 +1264,10 @@ begin
     or new."created_at" is distinct from old."created_at"
   ) then
     raise exception 'These profile columns are managed by the service' using errcode = '42501', hint = 'PROFILE_COLUMN_READONLY';
+  end if;
+  if current_user in ('authenticated', 'anon') and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and new."username" is distinct from old."username"
+    and lower(new."username") = any (array['admin', 'administrator', 'api', 'app', 'auth', 'billing', 'help', 'login', 'logout', 'me', 'null', 'root', 'settings', 'signup', 'support', 'system', 'www']) then
+    raise exception 'This username is reserved' using errcode = '22023', hint = 'PROFILE_USERNAME_RESERVED';
   end if;
   return new;
 end;

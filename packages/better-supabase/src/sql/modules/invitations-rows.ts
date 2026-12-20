@@ -4,6 +4,7 @@ import type { InviteTable } from "./invitations-tables.ts";
 import { MAX_BATCH } from "../../core/batch-limit.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
+  endedSessionCheck,
   extraFieldsJson,
   organizationMissing,
   SERVICE_CALLER,
@@ -184,7 +185,7 @@ as $$
 declare
   invitee_email text;
   result jsonb := '[]'::jsonb;
-begin
+begin${endedSessionCheck(ctx)}
   select lower(u.email) into invitee_email
   from auth.users u
   where u.id = auth.uid()${confirmed};
@@ -345,7 +346,7 @@ declare
   current_invite ${t.table};
   updated ${t.table};
   tenant ${ctx.idType};${p ? `\n  platform_current ${p.table};\n  platform_updated ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   if invitee_email is not null and btrim(invitee_email) = '' then
     ${fail("INVITATION_INVALID", "The email address is empty")}
   end if;
@@ -421,7 +422,7 @@ as $$
 declare
   v_id uuid;
   v_sent jsonb := '[]'::jsonb;
-begin
+begin${endedSessionCheck(ctx)}
   if coalesce(cardinality(invitation_ids), 0) > ${String(MAX_BATCH)} then
     ${raise("INVITATION_INVALID", `Resend at most ${String(MAX_BATCH)} invitations in one call`)}
   end if;

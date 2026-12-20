@@ -11,6 +11,7 @@ import { sqlString } from "../../core/template.ts";
 import { createTrigger } from "../emit/trigger.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   memberAddedRecord,
   organizationMissing,
@@ -480,7 +481,7 @@ declare
   service boolean := ${SERVICE_CALLER};
   token text := encode(extensions.gen_random_bytes(${String(bytes)}), 'hex');
   created ${t.table};${p ? `\n  platform_created ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   ${validity(ctx)}
   if tenant is null then
     ${platformInvite(ctx, p)}
@@ -550,7 +551,7 @@ as $$
 declare
   token text := encode(extensions.gen_random_bytes(${String(bytes)}), 'hex');
   updated ${t.table};${p ? `\n  platform_updated ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   ${validity(ctx)}
   update ${t.table} i
   set ${c("tokenHash")} = ${tokenHash(ctx, "token")},
@@ -636,7 +637,7 @@ as $$
 #variable_conflict use_variable
 declare
   tenant text;
-begin
+begin${endedSessionCheck(ctx)}
   ${end(t, "revokedAt", `i.${t.col("id")} = invitation_id and (${SERVICE_CALLER} or ${canManage(ctx, "i")})`)}
   returning i.${t.col("tenant")}::text into tenant;
   if found then
@@ -658,7 +659,7 @@ as $$
 declare
   declined_id uuid;
   tenant text;
-begin
+begin${endedSessionCheck(ctx)}
   ${end(t, "declinedAt", `${hash(t)} and i.${t.col("expiresAt")} >= now()`)}
   returning i.${t.col("id")}, i.${t.col("tenant")}::text into declined_id, tenant;
   if declined_id is not null then
@@ -680,7 +681,7 @@ declare
   declined_id uuid;
   tenant text;
   invitee_email text;
-begin
+begin${endedSessionCheck(ctx)}
   select lower(u.email) into invitee_email
   from auth.users u
   where u.id = auth.uid()${confirmed};
@@ -921,7 +922,7 @@ as $$
 declare
   me uuid := auth.uid();
   invite ${t.table};${p ? `\n  pinvite ${p.table};` : ""}
-begin
+begin${endedSessionCheck(ctx)}
   if me is null then
     ${fail("INVITATION_SIGN_IN", "Sign in to accept an invitation")}
   end if;

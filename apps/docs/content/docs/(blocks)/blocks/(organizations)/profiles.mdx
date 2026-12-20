@@ -67,6 +67,8 @@ length limits, the characters and `reservedUsernames` (`admin`, `api`,
 Postgres enforces it on every new and changed row and leaves existing rows
 alone; run `alter table ... validate constraint bsb_profiles_username_check`
 yourself once no profile breaks it.
+Over your own profiles table, which has no such constraint, the profile guard
+refuses a reserved username that a signed-in user sets.
 
 After the module creates a profile, it calls your `after_profile_sync(user_id)`
 [SQL hook](/docs/extending/events#sql-hooks) when it exists, to create rows
@@ -321,3 +323,8 @@ await profiles.setAvatar({ file }).orThrow();
 ```
 
 The column defaults to `avatar_path`; set `avatarColumn` to use another. Both forms go through `mine` and `updateMine`, so their hooks run.
+
+The path names a Storage object. The profile guard refuses, for the API roles,
+a value that is a URL (`https:`, `data:`), starts with `/` or `\`, or has a
+`..` segment, so an app that turns the path into an image URL never loads
+another host. The service role may write any value.

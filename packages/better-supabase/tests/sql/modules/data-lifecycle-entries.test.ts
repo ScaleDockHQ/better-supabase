@@ -37,7 +37,7 @@ describe("data-lifecycle tenant row", () => {
         permissions: { disabled: { tenant: "app.tenants.disabled_at" } },
       }),
     ).toContain(
-      'update "app"."tenants" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant;',
+      'update "app"."tenants" set "disabled_at" = coalesce("disabled_at", now()) where "id" = request_organization_deletion.tenant\n  returning "disabled_at" into v_disabled_at;',
     );
   });
 
@@ -52,7 +52,7 @@ describe("data-lifecycle tenant row", () => {
         },
       }),
     ).toContain(
-      'update "app"."tenants" set "off_at" = coalesce("off_at", now()) where "tid" = request_organization_deletion.tenant;',
+      'update "app"."tenants" set "off_at" = coalesce("off_at", now()) where "tid" = request_organization_deletion.tenant\n  returning "off_at" into v_disabled_at;',
     );
   });
 

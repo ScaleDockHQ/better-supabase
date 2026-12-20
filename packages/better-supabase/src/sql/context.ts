@@ -799,6 +799,19 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    * expression); the service role only without the `access` module.
    */
   staff(permission: string): string;
+  /**
+   * True while the caller's session is live (`session_active()`) when the
+   * `sessions` module is installed with `options.policies` on, else `true`. A
+   * `security definer` function skips the restrictive session policies, so it
+   * checks this itself.
+   */
+  liveSession(): string;
+  /**
+   * PL/pgSQL that refuses a caller whose session was signed out, revoked or
+   * banned with SQLSTATE `28000` and hint `SESSION_REVOKED`, for a `security
+   * definer` function a user calls. `null;` when `liveSession()` is `true`.
+   */
+  refuseEndedSession(): string;
 }
 
 /**
@@ -1468,6 +1481,14 @@ export function createModuleContext(
 
   const installed = new Set(source.installed ?? [module]);
   const readable = source.integrations?.(module);
+  const sessions = resolveBlock(modules["sessions"]);
+
+  const liveSession =
+    installed.has("sessions") &&
+    sessions.mode !== "custom" &&
+    sessions.options["policies"] !== false
+      ? "(select better_supabase.session_active())"
+      : "true";
 
   const declares = (name: string): void => {
     if (readable && name !== module && !readable.has(name)) {
@@ -2129,6 +2150,13 @@ ${indent}end if;`;
         ? `(${SERVICE_CALLER} or ${scope.platform(permission)})`
         : SERVICE_CALLER;
     },
+    liveSession: () => liveSession,
+    refuseEndedSession: () =>
+      liveSession === "true"
+        ? NOTHING
+        : `if not ${liveSession} then
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
+  end if;`,
   };
 
   return context;

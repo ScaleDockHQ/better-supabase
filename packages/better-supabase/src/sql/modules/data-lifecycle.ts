@@ -123,9 +123,10 @@ const NAMES: BlockSqlNames = {
         cancelledAt: "cancelled_at",
         purgedAt: "purged_at",
         previouslyDisabled: "previously_disabled",
+        disabledAt: "disabled_at",
       },
       app: {},
-      optional: ["requestedBy", "requestedAt"],
+      optional: ["requestedBy", "requestedAt", "disabledAt"],
     },
     ...RETENTION_TABLES,
     ...RECORD_RETENTION_TABLES,
@@ -259,14 +260,29 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       },
     });
 
+  // With the disabledAt column the request keeps the value it wrote, and a
+  // cancel clears the tenant only while it still holds that value, so a
+  // suspension written during the grace period stays.
+  const stamped = disable !== undefined && requested("disabledAt");
+
   const disableSql = disable
     ? `select ${disable.column} is not null into v_disabled from ${disable.table} where ${disable.key} = request_organization_deletion.tenant;
-  update ${disable.table} set ${disable.column} = coalesce(${disable.column}, now()) where ${disable.key} = request_organization_deletion.tenant;`
+  update ${disable.table} set ${disable.column} = coalesce(${disable.column}, now()) where ${disable.key} = request_organization_deletion.tenant${
+    stamped
+      ? `
+  returning ${disable.column} into v_disabled_at`
+      : ""
+  };`
     : "v_disabled := false;";
 
   const enableSql = disable
     ? `if not v_row.${cd("previouslyDisabled")} then
-    update ${disable.table} set ${disable.column} = null where ${disable.key} = cancel_organization_deletion.tenant;
+    update ${disable.table} set ${disable.column} = null where ${disable.key} = cancel_organization_deletion.tenant${
+      stamped
+        ? `
+      and (v_row.${cd("disabledAt")} is null or ${disable.column} = v_row.${cd("disabledAt")})`
+        : ""
+    };
   end if;`
     : "";
 
@@ -374,8 +390,18 @@ create table if not exists ${d} (
 ${requested("requestedBy") ? `  ${cd("requestedBy")} uuid references auth.users (id) on delete set null default auth.uid(),\n` : ""}${requested("requestedAt") ? `  ${cd("requestedAt")} timestamptz not null default now(),\n` : ""}  ${cd("purgeAfter")} timestamptz not null,
   ${cd("cancelledAt")} timestamptz,
   ${cd("purgedAt")} timestamptz,
-  ${cd("previouslyDisabled")} boolean not null default false
-);
+  ${cd("previouslyDisabled")} boolean not null default false${
+    requested("disabledAt")
+      ? `,
+  ${cd("disabledAt")} timestamptz`
+      : ""
+  }
+);${
+    ctx.owns("deletions") && requested("disabledAt")
+      ? `
+alter table ${d} add column if not exists ${cd("disabledAt")} timestamptz;`
+      : ""
+  }
 create index if not exists ${ctx.naming.rename("organization_deletions_due_idx")} on ${d} (${cd("purgeAfter")}) where ${cd("cancelledAt")} is null and ${cd("purgedAt")} is null;
 ${requested("requestedBy") ? `create index if not exists ${ctx.naming.rename("organization_deletions_requested_by_idx")} on ${d} (${cd("requestedBy")}) where ${cd("requestedBy")} is not null;\n` : ""}${ctx.owns("deletions") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("deletions").name}_tenant_key`)} on ${d} (${cd("tenant")});\n`}${lockTable(d)}
 
@@ -612,7 +638,7 @@ set search_path = ''
 as $$
 declare
   v_row ${d};
-  v_disabled boolean;
+  v_disabled boolean;${stamped ? "\n  v_disabled_at timestamptz;" : ""}
 begin
   if not (${SERVICE_CALLER}) and not ${can("request_organization_deletion.tenant", "delete")}${platform} then
     ${fail("ORGANIZATION_DELETION_FORBIDDEN", "You may not delete this organization")}
@@ -624,11 +650,16 @@ begin
     ${fail("ORGANIZATION_PURGED", "The organization was already purged", "P0002")}
   end if;
   ${disableSql}
-  insert into ${d} as x (${cd("tenant")}, ${requested("requestedBy") ? `${cd("requestedBy")}, ` : ""}${cd("purgeAfter")}, ${cd("previouslyDisabled")})
-  values (request_organization_deletion.tenant, ${requested("requestedBy") ? "auth.uid(), " : ""}now() + request_organization_deletion.grace, coalesce(v_disabled, false))
+  insert into ${d} as x (${cd("tenant")}, ${requested("requestedBy") ? `${cd("requestedBy")}, ` : ""}${cd("purgeAfter")}, ${cd("previouslyDisabled")}${stamped ? `, ${cd("disabledAt")}` : ""})
+  values (request_organization_deletion.tenant, ${requested("requestedBy") ? "auth.uid(), " : ""}now() + request_organization_deletion.grace, coalesce(v_disabled, false)${stamped ? ", v_disabled_at" : ""})
   on conflict (${cd("tenant")}) do update set
 ${requested("requestedBy") ? `    ${cd("requestedBy")} = excluded.${cd("requestedBy")},\n` : ""}${requested("requestedAt") ? `    ${cd("requestedAt")} = now(),\n` : ""}    ${cd("purgeAfter")} = excluded.${cd("purgeAfter")},
-    ${cd("previouslyDisabled")} = case when x.${cd("cancelledAt")} is null then x.${cd("previouslyDisabled")} else excluded.${cd("previouslyDisabled")} end,
+    ${cd("previouslyDisabled")} = case when x.${cd("cancelledAt")} is null then x.${cd("previouslyDisabled")} else excluded.${cd("previouslyDisabled")} end,${
+      stamped
+        ? `
+    ${cd("disabledAt")} = case when x.${cd("cancelledAt")} is null then x.${cd("disabledAt")} else excluded.${cd("disabledAt")} end,`
+        : ""
+    }
     ${cd("cancelledAt")} = null
   returning * into v_row;
   ${deletionEvent("organization.deletion_requested", "auth.uid()")}

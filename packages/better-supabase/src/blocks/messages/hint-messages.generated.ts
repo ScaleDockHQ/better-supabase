@@ -1692,6 +1692,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "PRODUCTION_ORDER_NOT_FOUND": "No such production order.",
   "PRODUCTION_ORDER_SHORTAGE": "Not enough stock for the production order's components.",
   "PRODUCTION_ORDER_STATUS_INVALID": "Production order status invalid.",
+  "PROFILE_AVATAR_PATH_INVALID": "Avatar_path is a Storage object path, not a URL.",
   "PROFILE_COLUMN_READONLY": "These profile columns are managed by the service.",
   "PROJECT_BILLING_INVALID": "Phases must be a list.",
   "PROJECT_BUDGET_FORBIDDEN": "Not allowed to manage project budgets.",

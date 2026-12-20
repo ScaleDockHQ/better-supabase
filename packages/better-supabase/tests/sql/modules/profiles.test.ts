@@ -435,3 +435,41 @@ describe("profiles module", () => {
     ]);
   });
 });
+
+describe("profile guard values", () => {
+  const guardOf = (modules: AnyBlocksConfig): string => {
+    const sql = renderBlocks(["profiles"], {
+      modules,
+      ownTables: ownTablesOf(modules),
+    })
+      .filter((file) => file.module === "profiles")
+      .map((file) => file.contents)
+      .join("\n");
+
+    const start = sql.indexOf(`"guard_profile"()`);
+
+    return sql.slice(start, sql.indexOf("$$;", start));
+  };
+
+  it("refuses a reserved username on the app's table, which has no check of the block's", () => {
+    const guard = guardOf({
+      profiles: { tables: { profiles: "public.profiles" } },
+    });
+
+    expect(guard).toContain(`lower(new."username") = any (array['admin'`);
+    expect(guard).toContain("PROFILE_USERNAME_RESERVED");
+  });
+
+  it("leaves reserved usernames to the check constraint on the block's table", () => {
+    expect(guardOf({})).not.toContain("PROFILE_USERNAME_RESERVED");
+  });
+
+  it("refuses an avatar path that is a URL or leaves its folder", () => {
+    const guard = guardOf({});
+
+    expect(guard).toContain(
+      `new."avatar_path" ~ '^[a-zA-Z][a-zA-Z0-9+.-]*:' or new."avatar_path" ~ '^[/\\\\]' or new."avatar_path" ~ '(^|[/\\\\])\\.\\.([/\\\\]|$)'`,
+    );
+    expect(guard).toContain("PROFILE_AVATAR_PATH_INVALID");
+  });
+});

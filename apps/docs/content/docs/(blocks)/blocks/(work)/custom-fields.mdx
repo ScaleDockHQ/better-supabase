@@ -108,6 +108,14 @@ A [form](/docs/blocks/forms) field that names a `customField` answers with the f
 
 A sensitive value is returned only when `can` passes for the field's `permission`, or `custom_fields.read_sensitive` when the field names none. A provider implements field-level grants behind that key.
 
+Saving a sensitive definition with `sensitive` off needs that same permission,
+so a caller who only manages fields cannot open a sensitive field to every
+reader. Setting, changing or deleting a value also checks the record: with the
+`subjects` block, `can_subject(type, id, 'fields')` when the record type
+declares a `fields` permission, else `can_subject(type, id, 'write')` when it
+declares `write`. Declare one of them on every record type whose fields only
+some members may change, such as employees.
+
 ## Encrypted fields
 
 With the [`field-encryption`](/docs/blocks/field-encryption) block
