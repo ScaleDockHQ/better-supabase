@@ -1,4 +1,4 @@
-import type { FunctionMeta, SchemaMeta } from "../../schema/types.ts";
+import type { FunctionMeta, SchemaMeta } from "../../index.ts";
 import type { SchemaExtension } from "./blocks.ts";
 import type { ColumnModel, FunctionModel, Model } from "./model.ts";
 import type { TableModuleInfo } from "./tables.ts";

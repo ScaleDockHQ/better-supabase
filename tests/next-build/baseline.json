@@ -886,7 +886,7 @@
   },
   "/[locale]/(app)/property/leases/page": {
     "raw": 1660834,
-    "gzip": 532467,
+    "gzip": 533802,
     "brotli": 464291
   },
   "/[locale]/(app)/qualifications/[id]/page": {
@@ -1276,7 +1276,7 @@
   },
   "/[locale]/(app)/shop/warranty/page": {
     "raw": 1658571,
-    "gzip": 531599,
+    "gzip": 532929,
     "brotli": 463666
   },
   "/[locale]/(app)/templates/page": {
