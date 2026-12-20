@@ -347,6 +347,13 @@ export function vaultCredentials(
 
   const cacheMs = options.cacheMs ?? 60_000;
   const cache = new Map<string, { value: string; until: number }>();
+  const epochs = new Map<string, number>();
+  const epochOf = (name: string): number => epochs.get(name) ?? 0;
+
+  const forget = (name: string): void => {
+    cache.delete(name);
+    epochs.set(name, epochOf(name) + 1);
+  };
 
   const read = (name: string): AsyncResult<string> => {
     const cached = cache.get(name);
@@ -354,6 +361,8 @@ export function vaultCredentials(
     if (cached !== undefined && cached.until > Date.now()) {
       return AsyncResult.ok(cached.value);
     }
+
+    const started = epochOf(name);
 
     return call(
       "credential_get",
@@ -370,7 +379,7 @@ export function vaultCredentials(
         );
       }
 
-      if (cacheMs > 0) {
+      if (cacheMs > 0 && epochOf(name) === started) {
         if (cache.size >= MAX_CACHED) {
           cache.clear();
         }
@@ -441,7 +450,7 @@ export function vaultCredentials(
       }
 
       const { name } = resolved.data;
-      cache.delete(name);
+      forget(name);
 
       return call(
         "credential_delete",
@@ -457,7 +466,7 @@ export function vaultCredentials(
       }
 
       const { name } = resolved.data;
-      cache.delete(name);
+      forget(name);
 
       return call(
         "credential_set",
@@ -485,7 +494,7 @@ export function vaultCredentials(
         const validFrom = details.validFrom.toString();
         const validTo = details.validTo.toString();
 
-        cache.delete(name);
+        forget(name);
 
         return call(
           "credential_certificate_set",

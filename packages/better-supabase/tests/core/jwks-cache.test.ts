@@ -658,6 +658,45 @@ describe("sharedJwks with a store", () => {
     expect(afterAll).toHaveBeenCalledOnce();
   });
 
+  it("does not write a store copy from a fetch that a purge overtook", async () => {
+    clearJwksCache();
+
+    let clock = 0;
+    const store = memoryStore();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let started = false;
+
+    const first = sharedJwks(JWKS_URL, false, {
+      fetch: async () => {
+        started = true;
+        await promise;
+
+        return Response.json({ keys: [KEY] });
+      },
+      now: () => clock,
+      store,
+    });
+
+    await vi.waitFor(() => {
+      expect(started).toBe(true);
+    });
+    purgeJwks(JWKS_URL);
+    clock = 1000;
+    await sharedJwks(JWKS_URL, false, {
+      fetch: serving([OTHER]),
+      now: () => clock,
+      store,
+    });
+    clock = 2000;
+    resolve();
+    await first;
+
+    expect(store.values.get(STORE_KEY)).toMatchObject({
+      keys: { keys: [OTHER] },
+      at: 1000,
+    });
+  });
+
   it("passes the store through jwksSource for a URL", async () => {
     clearJwksCache();
 

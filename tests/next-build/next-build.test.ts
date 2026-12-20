@@ -667,10 +667,11 @@ describe("the Next.js example's first-load JavaScript", () => {
   // 719 KB on 16.4.6, down from 855 KB; 727 KB after the ScaleDock standards
   // grew `./blocks/permissions`, which the proxy reads `permissionMatches`
   // from; 730.5 KB with supabase-js 2.120.1, whose client is one module this
-  // repository can't trim) and a schema or block import pulling back in trips
-  // it.
+  // repository can't trim; 731.1 KB after the generation checks that keep a
+  // forgotten session or a purged JWKS fetch from writing the cache back) and
+  // a schema or block import pulling back in trips it.
   it.skipIf(UPDATE)(
-    "keeps the proxy under 731 KB",
+    "keeps the proxy under 732 KB",
     async () => {
       const source = await readFile(
         join(NEXT, "server/middleware.js"),
@@ -683,7 +684,7 @@ describe("the Next.js example's first-load JavaScript", () => {
         ),
       );
 
-      expect((await serverSize(chunks)).raw).toBeLessThan(731_000);
+      expect((await serverSize(chunks)).raw).toBeLessThan(732_000);
     },
     120_000,
   );

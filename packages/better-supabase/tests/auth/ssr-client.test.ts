@@ -86,6 +86,31 @@ describe("refreshCookieSession", () => {
     expect(tokenCalls(fetch)).toBe(1);
   });
 
+  it("does not reuse a refresh that clearRefreshes overtook", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      if (fetch.mock.calls.length === 1) {
+        await promise;
+      }
+
+      return answer("u-clear");
+    });
+
+    const first = refresh("cleared", fetch);
+    await vi.waitFor(() => {
+      expect(tokenCalls(fetch)).toBe(1);
+    });
+
+    clearRefreshes();
+    resolve();
+    await first;
+
+    const second = await refresh("cleared", fetch);
+    expect(second.outcome).toMatchObject({ ok: true, shared: false });
+    expect(tokenCalls(fetch)).toBe(2);
+  });
+
   it("reports a 5xx as an outage without retrying", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(
       async () => new Response("down", { status: 503 }),
