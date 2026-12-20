@@ -40,8 +40,46 @@ export interface FakeSchedules {
   space(namespace?: string): Map<string, StoredVercelSchedule>;
 }
 
+export interface FakeSchedulesOptions {
+  /**
+   * Shape returned by `getPayload`: `"sdk"` matches `@vercel/schedules`'
+   * `SchedulePayload | null`; `"raw"` returns the stored object directly.
+   */
+  readonly payloadMode?: "sdk" | "raw";
+}
+
+/** A `SchedulePayload` matching `@vercel/schedules`. */
+export function fakeSchedulePayload(
+  raw: string,
+  contentType = "application/json",
+): {
+  readonly contentType: string;
+  bytes(): Uint8Array;
+  text(): string;
+  json<T = unknown>(): T;
+} {
+  const encoded = new TextEncoder().encode(raw);
+
+  return {
+    contentType,
+    bytes: () => new Uint8Array(encoded),
+    text: () => new TextDecoder().decode(encoded),
+    json: <T = unknown>(): T => {
+      if (!contentType.includes("json")) {
+        throw new TypeError(`Cannot parse ${contentType} payload as JSON`);
+      }
+
+      // SAFETY: mirrors @vercel/schedules SchedulePayload.json<T>().
+      return JSON.parse(raw) as T;
+    },
+  };
+}
+
 /** Vercel Schedules in memory, with the API's errors and paging. */
-export function fakeSchedules(): FakeSchedules {
+export function fakeSchedules(
+  options: FakeSchedulesOptions = {},
+): FakeSchedules {
+  const payloadMode = options.payloadMode ?? "sdk";
   const spaces = new Map<string, Map<string, StoredVercelSchedule>>();
   const calls: string[] = [];
   let executions = 0;
@@ -136,7 +174,15 @@ export function fakeSchedules(): FakeSchedules {
         throw new FakeSchedulesApiError(404, "not_found");
       }
 
-      return found.payload;
+      if (found.payload === undefined) {
+        return null;
+      }
+
+      if (payloadMode === "raw") {
+        return found.payload;
+      }
+
+      return fakeSchedulePayload(JSON.stringify(found.payload));
     },
     enable: async (params) => {
       calls.push(`enable ${params.namespace ?? "default"}/${params.name}`);
