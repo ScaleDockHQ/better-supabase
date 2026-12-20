@@ -89,6 +89,14 @@ class FixtureClient:
             return ({"active_caches_size_in_bytes": value}
                     if isinstance(value, int) else None)
         match = re.match(
+            rf"repos/{re.escape(repo)}/actions/caches\?(.*)", endpoint)
+        if match:
+            query = parse_qs(match.group(1), keep_blank_values=True)
+            wanted = (query.get("key") or [""])[0]
+            rows = [row for row in self.recorded.get("action_caches", [])
+                    if str(row.get("key") or "") == wanted]
+            return {"actions_caches": rows, "total_count": len(rows)}
+        match = re.match(
             rf"repos/{re.escape(repo)}/pulls/(\d+)/files\?", endpoint)
         if match:
             rows = self.recorded.get("changed_files", {}).get(match.group(1))
@@ -211,7 +219,8 @@ def run_fixture(path: Path, monkeypatch, tmp_path: Path, *,
         scanned, recorded["repo"], max_runs=max_runs,
         shallow_runs=recorded.get("shallow_runs", 20),
         with_logs=True, data_dir=tmp_path / f"{path.name}-data",
-        created_before=recorded["captured_at"], root=repo_root)
+        created_before=recorded["captured_at"], root=repo_root,
+        min_sample_days=recorded.get("min_sample_days"))
     logs: dict[str, str] = {}
     steps: dict[str, dict] = {}
     mags: dict[str, dict] = {}
@@ -518,6 +527,155 @@ def test_opt13_finds_build_hidden_in_quality_script_but_not_quality_only(
             if not check.skipped and not check.ok] == []
 
 
+def test_positional_splitter_runs_through_collection_and_full_verifier(
+        monkeypatch, tmp_path):
+    positive = tmp_path / "positional-splitter"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    scripts = positive / "scripts"
+    scripts.mkdir()
+    (scripts / "test-shard.py").write_text('''\
+def select_tests(listing, shard, count):
+    names = sorted(set(listing.splitlines()))
+    return names[shard::count]
+''', encoding="utf-8")
+    run_root = tmp_path / "run-positional-splitter"
+    run_root.mkdir()
+    doc, _report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"]
+                if row.get("pattern") == "OPT25"
+                and row.get("positional_splitter_static")]
+    assert findings, "expected sorted positional splitter guidance"
+    finding = findings[0]
+    assert finding.get("wall_clock_p50_s") is None, finding
+    assert finding.get("runner_min_saving") is None, finding
+    assert "stable hash" in finding.get("fix_strategy", ""), finding
+    assert "fewer shard timeouts and reruns" in finding.get("runner_min_unsized_reason", ""), finding
+    assert "neutral" not in finding.get("size_note", ""), finding
+    failures = [check for check in checks if not check.skipped and not check.ok]
+    assert failures == [], [(check.name, check.detail) for check in failures]
+    # The rendered card must carry the recipe and a literally true cost line:
+    # no "no bill saving", no off-critical-path / cloud-bill-cut claim.
+    start = _report.index("<summary><strong>OPT25 - Shard Imbalance</strong>")
+    card = _report[start:_report.index("</details>", start)]
+    summary_line = card.splitlines()[0]
+    assert "runner-minute saving: unsized (" in summary_line, summary_line
+    assert "no bill saving" not in card, card
+    assert "off the merge-gating critical path" not in card, card
+    assert "cloud-bill cut" not in card, card
+    assert "Fix recipe (safest first): Place unlisted tests by a stable hash" in card, card
+    assert "exactly one shard" in card, card
+
+    negative = tmp_path / "stable-hash-splitter"
+    shutil.copytree(positive, negative)
+    (negative / "scripts" / "test-shard.py").write_text('''\
+import hashlib
+def select_tests(listing, shard, count):
+    names = sorted(set(listing.splitlines()))
+    return [name for name in names
+            if int(hashlib.sha256(name.encode()).hexdigest(), 16) % count == shard]
+''', encoding="utf-8")
+    negative_root = tmp_path / "run-stable-hash-splitter"
+    negative_root.mkdir()
+    negative_doc, _negative_report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"]
+                if row.get("pattern") == "OPT25"
+                and row.get("positional_splitter_static")]
+    assert [check for check in negative_checks
+            if not check.skipped and not check.ok] == []
+
+
+def test_mutable_shard_timing_record_runs_through_collection_and_full_verifier(
+        monkeypatch, tmp_path):
+    positive = tmp_path / "mutable-shard-timings"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    workflow = positive / "workflows" / "ci.yml"
+    workflow.write_text(workflow.read_text(encoding="utf-8").replace(
+        """  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - run: make test
+""",
+        """  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - run: curl -fsSL https://example.test/main/test-timings.json -o test-timings.json
+      - run: make test SHARD=${{ matrix.shard }}
+""", 1), encoding="utf-8")
+    run_root = tmp_path / "run-mutable-shard-timings"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"]
+                if row.get("mutable_shard_timings_static")]
+    assert findings, "expected the timing pin warning"
+    assert findings[0].get("runner_min_saving") is None, findings[0]
+    assert findings[0].get("wall_clock_p50_s") is None, findings[0]
+    failures = [check for check in checks if not check.skipped and not check.ok]
+    assert failures == [], [(check.name, check.detail) for check in failures]
+    assert "pin one timing record" in report
+
+
+def test_test_local_binary_builds_run_through_collection_and_full_verifier(
+        monkeypatch, tmp_path):
+    positive = tmp_path / "test-local-binary-builds"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    source = positive / "internal" / "cli"
+    source.mkdir(parents=True)
+    source_text = r'''package cli
+import ("os/exec"; "path/filepath"; "testing")
+func TestConfigContract(t *testing.T) {
+    out := filepath.Join(t.TempDir(), "tool")
+    _ = exec.Command("go", "build", "-o", out, "./cmd/tool").Run()
+}
+func TestHelpContract(t *testing.T) {
+    out := filepath.Join(t.TempDir(), "tool")
+    _ = exec.Command("go", "build", "-o", out, "./cmd/tool").Run()
+}
+'''
+    (source / "contract_test.go").write_text(source_text, encoding="utf-8")
+    run_root = tmp_path / "run-test-local-builds"
+    run_root.mkdir()
+    doc, _report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"]
+                if row.get("pattern") == "OPT16"
+                and row.get("source_test_build_repeat")]
+    assert findings, "expected repeated test-local binary build guidance"
+    finding = findings[0]
+    assert finding.get("runner_min_saving") is None, finding
+    assert finding.get("wall_clock_p50_s") is None, finding
+    assert "runner-minute saving: unsized" in finding.get("size_note", ""), finding
+    assert "once per test process" in finding.get("fix_strategy", ""), finding
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+    negative = tmp_path / "shared-test-binary-build"
+    shutil.copytree(positive, negative)
+    (negative / "internal" / "cli" / "contract_test.go").write_text(r'''package cli
+import ("os/exec"; "path/filepath"; "sync"; "testing")
+var once sync.Once
+func sharedBinary(t *testing.T) string {
+    out := filepath.Join(t.TempDir(), "tool")
+    once.Do(func() { _ = exec.Command("go", "build", "-o", out, "./cmd/tool").Run() })
+    return out
+}
+func TestConfigContract(t *testing.T) { _ = sharedBinary(t) }
+func TestHelpContract(t *testing.T) { _ = sharedBinary(t) }
+''', encoding="utf-8")
+    negative_root = tmp_path / "run-shared-test-build"
+    negative_root.mkdir()
+    negative_doc, _negative_report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"]
+                if row.get("pattern") == "OPT16"
+                and row.get("source_test_build_repeat")]
+    assert [check for check in negative_checks
+            if not check.skipped and not check.ok] == []
+
+
 def test_runtime_typescript_loader_is_sized_from_profiled_long_pole_only(
         monkeypatch, tmp_path):
     """Runtime transpilation needs a measured loader share, not a command guess."""
@@ -584,6 +742,222 @@ def test_runtime_typescript_loader_is_sized_from_profiled_long_pole_only(
             if not check.skipped and not check.ok] == []
 
 
+def test_oversized_go_fixture_runs_through_collection_and_full_verifier(
+        monkeypatch, tmp_path):
+    positive = tmp_path / "oversized-go-fixture"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    source = positive / "runtime" / "archive_test.go"
+    source.parent.mkdir()
+    source.write_text('''package runtime
+import ("archive/zip"; "io"; "os"; "testing")
+func fixture(t *testing.T) string {
+    path, err := os.Executable()
+    if err != nil { t.Fatal(err) }
+    return path
+}
+func TestArchive(t *testing.T) {
+    input, _ := os.Open(fixture(t))
+    writer := zip.NewWriter(io.Discard)
+    entry, _ := writer.Create("controller")
+    _, _ = io.Copy(entry, input)
+}
+''', encoding="utf-8")
+    run_root = tmp_path / "run-oversized-go-fixture"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"] if row.get("pattern") == "OPT113"]
+    assert findings, "expected oversized executable fixture guidance"
+    finding = findings[0]
+    assert finding.get("wall_clock_p50_s") is None, finding
+    assert finding.get("runner_min_saving") is None, finding
+    assert "runner-minute saving: unsized" in finding.get("size_note", ""), finding
+    assert "small shared byte fixture" in finding.get("fix_strategy", "").lower()
+    assert "OPT113" in report
+    # The saving is real but unsized: the group heading names it as an unsized
+    # runner-minute saving with its reason, never "no bill saving".
+    heading = next(line for line in report.splitlines()
+                   if "<summary>" in line and "OPT113" in line)
+    assert "runner-minute saving: unsized (" in heading, heading
+    assert "no bill saving" not in heading, heading
+    failures = [check for check in checks if not check.skipped and not check.ok]
+    assert failures == [], [(check.name, check.detail) for check in failures]
+
+    negative = tmp_path / "small-go-fixture"
+    shutil.copytree(positive, negative)
+    (negative / "runtime" / "archive_test.go").write_text('''package runtime
+import ("archive/zip"; "io"; "testing")
+func TestArchive(t *testing.T) {
+    writer := zip.NewWriter(io.Discard)
+    entry, _ := writer.Create("controller")
+    _, _ = entry.Write([]byte("small fixture"))
+}
+''', encoding="utf-8")
+    negative_root = tmp_path / "run-small-go-fixture"
+    negative_root.mkdir()
+    negative_doc, _negative_report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"]
+                if row.get("pattern") == "OPT113"]
+    assert [check for check in negative_checks
+            if not check.skipped and not check.ok] == []
+
+
+def _runtime_loader_fixture(tmp_path: Path, name: str, run: str,
+                            scripts: dict[str, str]) -> Path:
+    fixture = tmp_path / name
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", fixture)
+    wf = fixture / "workflows" / "ci.yml"
+    text = wf.read_text(encoding="utf-8")
+    assert "      - run: make test-32\n" in text
+    wf.write_text(text.replace("      - run: make test-32\n",
+                               f"      - name: Test\n        run: {run}\n"),
+                  encoding="utf-8")
+    (fixture / "package.json").write_text(
+        json.dumps({"name": "fixture", "scripts": scripts}), encoding="utf-8")
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    for page in recorded["jobs"].values():
+        for row in page:
+            if str(row.get("name")) == "t32":
+                row["steps"][0]["name"] = "Test"
+    recorded["logs"]["1103"] = (
+        "2026-01-28T00:00:00.0000000Z ##[group]Run " + run + "\n"
+        "2026-01-28T00:06:39.0000000Z # pass 412\n")
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    return fixture
+
+
+def test_runtime_typescript_loader_without_profile_fires_unsized(
+        monkeypatch, tmp_path):
+    """Issue #397's default: a long-pole `pnpm test` resolving to `tsx --test`."""
+    fixture = _runtime_loader_fixture(
+        tmp_path, "runtime-loader-unprofiled", "pnpm test",
+        {"test": "tsx --test src/*.test.ts"})
+    root = tmp_path / "run-runtime-loader-unprofiled"
+    root.mkdir()
+    doc, report, checks = run_fixture(fixture, monkeypatch, root, max_runs=20)
+    findings = [f for f in doc["findings"] if f.get("pattern") == "OPT106"]
+    assert len(findings) == 1, [f.get("pattern") for f in doc["findings"]]
+    finding = findings[0]
+    assert finding["wall_clock_p50_s"] is None
+    assert finding["runner_min_saving"] is None
+    assert finding["runtime_loader"] == "tsx"
+    assert finding["runtime_loader_command"].startswith("tsx --test")
+    p50 = finding["runtime_loader_step_p50_s"]
+    reason = (f"loader share not measured; the step's measured p50 of "
+              f"{p50:.1f}s is an upper bound")
+    assert f"runner-minute saving: unsized ({reason})" in finding["size_note"]
+    assert f"wall-clock saving: unsized ({reason})" in finding["size_note"]
+    assert finding["fix_strategy"].startswith("Measure first")
+    assert "--cpu-prof" in finding["fix_strategy"]
+    assert "fails if any exercised path falls back" in finding["fix_strategy"]
+    assert "Runtime TypeScript Transpilation" in report
+    assert [(c.name, c.detail) for c in checks if not c.skipped and not c.ok] == []
+
+    findings_path = root / fixture.name / "findings.json"
+    for field, value in (("runner_min_saving", 5.0), ("wall_clock_p50_s", 60.0),
+                         ("runtime_loader_step_p50_s", 10.0),
+                         ("fix_strategy", "Precompile the surfaces.")):
+        tampered = json.loads(findings_path.read_text(encoding="utf-8"))
+        next(f for f in tampered["findings"]
+             if f.get("pattern") == "OPT106")[field] = value
+        tampered_path = root / f"tampered-{field}.json"
+        tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
+        assert not vr.check_opt106_runtime_loader_provenance(tampered_path).ok, field
+
+    precompiled = _runtime_loader_fixture(
+        tmp_path, "runtime-loader-precompiled", "pnpm test",
+        {"test": "node --test dist/*.test.js"})
+    root = tmp_path / "run-runtime-loader-precompiled"
+    root.mkdir()
+    doc, _report, checks = run_fixture(precompiled, monkeypatch, root, max_runs=20)
+    assert not [f for f in doc["findings"] if f.get("pattern") == "OPT106"]
+    assert [c for c in checks if not c.skipped and not c.ok] == []
+
+
+def _loader_pole(run: str, *, p50: float = 300.0, job_p50: float = 400.0,
+                 env: dict | None = None, wf_env: dict | None = None):
+    step = {"name": "Test", "run": run}
+    if env is not None:
+        step["env"] = env
+    doc = {"jobs": {"unit": {"runs-on": "ubuntu-latest", "steps": [step]}}}
+    if wf_env is not None:
+        doc["env"] = wf_env
+    pole = {"workflow_file": ".github/workflows/ci.yml", "job": "unit",
+            "job_p50_s": job_p50,
+            "steps": [{"step": "Test", "category": "test", "p50_s": p50}]}
+    return [pole], {".github/workflows/ci.yml": doc}
+
+
+@pytest.mark.parametrize("run,scripts,env,wf_env,expected", [
+    ("pnpm test", {"test": "tsx --test src/*.test.ts"}, None, None, "tsx"),
+    ("npx tsx scripts/gen.ts", {}, None, None, "tsx"),
+    ("ts-node-esm scripts/gen.ts", {}, None, None, "ts-node-esm"),
+    ("node -r ts-node/register scripts/gen.ts", {}, None, None,
+     "node -r ts-node/register"),
+    ("node --require=ts-node/register scripts/gen.ts", {}, None, None,
+     "node --require ts-node/register"),
+    ("node --loader ts-node/esm scripts/gen.ts", {}, None, None,
+     "node --loader ts-node/esm"),
+    ("node --import tsx scripts/gen.ts", {}, None, None, "node --import tsx"),
+    ("NODE_OPTIONS='--import tsx' node scripts/gen.ts", {}, None, None,
+     "NODE_OPTIONS=--import tsx"),
+    ("node scripts/gen.ts", {}, {"NODE_OPTIONS": "--import tsx"}, None,
+     "NODE_OPTIONS=--import tsx"),
+    ("pnpm test", {"test": "node --test test/"}, None,
+     {"NODE_OPTIONS": "--require ts-node/register"},
+     "NODE_OPTIONS=--require ts-node/register"),
+    ("yarn gen", {"gen": "cross-env NODE_OPTIONS=--import=tsx node gen.ts"},
+     None, None, "NODE_OPTIONS=--import tsx"),
+    # An inline NODE_OPTIONS on a package-script call reaches the script body.
+    ("NODE_OPTIONS='--import tsx' pnpm gen", {"gen": "node gen.ts"}, None, None,
+     "NODE_OPTIONS=--import tsx"),
+    # ... and after a shell separator.
+    ("true && NODE_OPTIONS='--import tsx' node scripts/gen.ts", {}, None, None,
+     "NODE_OPTIONS=--import tsx"),
+    # node options with a separate value do not end the option scan.
+    ("node --require ./setup.cjs --import tsx scripts/gen.ts", {}, None, None,
+     "node --import tsx"),
+])
+def test_runtime_typescript_loader_step_forms_fire(run, scripts, env, wf_env,
+                                                   expected):
+    poles, wf_docs = _loader_pole(run, env=env, wf_env=wf_env)
+    block = {"package_scripts": {"": scripts}, "truncated": False}
+    found = cr._detect_runtime_ts_loader_steps(poles, wf_docs, block, 0)
+    assert len(found) == 1 and found[0]["runtime_loader"] == expected
+    assert found[0]["runner_min_saving"] is None
+    assert found[0]["wall_clock_p50_s"] is None
+
+
+@pytest.mark.parametrize("run,scripts,p50", [
+    ("pnpm test", {"test": "tsx --test src/*.test.ts"}, 15.0),     # quick step
+    ("pnpm test", {"test": "tsx --test src/*.test.ts"}, 40.0),     # < 15% of 400s
+    ('echo "run tsx --test to reproduce"', {}, 300.0),
+    ("# tsx --test src\nnode --test dist/", {}, 300.0),
+    ("node dist/generate.js", {}, 300.0),
+    ("pnpm test", {"test": "node --test dist/*.test.js"}, 300.0),
+    ("yarn tsx-lint", {"tsx-lint": "eslint ."}, 300.0),
+    ("node --import ./setup.js dist/a.js", {}, 300.0),
+    ("pnpm test", {}, 300.0),                                  # unreadable script
+])
+def test_runtime_typescript_loader_step_near_misses_stay_quiet(run, scripts, p50):
+    poles, wf_docs = _loader_pole(run.replace("\\n", "\n"), p50=p50)
+    block = {"package_scripts": {"": scripts}, "truncated": False}
+    assert cr._detect_runtime_ts_loader_steps(poles, wf_docs, block, 0) == []
+
+
+@pytest.mark.parametrize("run", [
+    "env NODE_OPTIONS='' node dist/a.js",
+    "NODE_OPTIONS='--max-old-space-size=4096' node dist/a.js",
+])
+def test_runtime_typescript_loader_inline_override_replaces_inherited_loader(run):
+    """A step that overrides NODE_OPTIONS (empty, or without a loader) is not
+    reported for the workflow-level loader it already replaced."""
+    poles, wf_docs = _loader_pole(run, wf_env={"NODE_OPTIONS": "--import tsx"})
+    block = {"package_scripts": {"": {}}, "truncated": False}
+    assert cr._detect_runtime_ts_loader_steps(poles, wf_docs, block, 0) == []
+
+
 def test_runtime_typescript_loader_rejects_unscoped_or_impossible_profile_text():
     """Only a same-step structured profile below job wall is evidence."""
     forged = """\
@@ -643,6 +1017,1105 @@ def test_runtime_typescript_loader_states_signed_or_unsized_runner_minute_effect
     for finding in (sized, unknown, empty):
         assert "+" not in finding["size_note"]
         assert "not sized because" not in finding["size_note"]
+
+
+def test_go_json_fixed_waits_on_the_long_pole_produce_opt19_but_irregular_work_stays_quiet(
+        monkeypatch, tmp_path):
+    """A repeated production poll interval, not merely a slow Go test, is OPT19."""
+    positive = tmp_path / "go-fixed-wait"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    responses_path = positive / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    base = datetime(2026, 1, 28, tzinfo=timezone.utc)
+    rows = [{"Time": (base + timedelta(seconds=offset)).isoformat(),
+             "Action": "output", "Package": "example/project/cli",
+             "Test": "TestHydrationWait", "Output": "waiting for hydration marker\n"}
+            for offset in (0, 60, 120, 180, 240, 300)]
+    rows.append({"Time": (base + timedelta(seconds=360)).isoformat(),
+                 "Action": "pass", "Package": "example/project/cli",
+                 "Test": "TestHydrationWait", "Elapsed": 360.0})
+    recorded["logs"]["1103"] = "\n".join([
+        "go test -json ./internal/cli", *(json.dumps(row) for row in rows)])
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+
+    run_root = tmp_path / "run-go-fixed-wait"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"] if row.get("pattern") == "OPT19"]
+    assert findings, "expected measured Go fixed-wait guidance"
+    finding = findings[0]
+    assert finding.get("go_wait_kind") == "poll-interval", finding
+    assert finding.get("go_fixed_wait_s") == 300.0, finding
+    assert "testing/synctest" in finding.get("fix_strategy", ""), finding
+    assert "runner-minute saving:" in finding.get("size_note", ""), finding
+    assert "Go Test Fixed Wait Dominance" in report
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+    negative = tmp_path / "go-irregular-work"
+    shutil.copytree(positive, negative)
+    negative_responses = negative / "responses.json"
+    recorded = json.loads(negative_responses.read_text(encoding="utf-8"))
+    for index, line in enumerate(recorded["logs"]["1103"].splitlines()):
+        if '"Action": "output"' in line:
+            row = json.loads(line)
+            row["Output"] = f"processed fixture batch {index}\n"
+            recorded["logs"]["1103"] = recorded["logs"]["1103"].replace(
+                line, json.dumps(row))
+    negative_responses.write_text(json.dumps(recorded), encoding="utf-8")
+    negative_root = tmp_path / "run-go-irregular-work"
+    negative_root.mkdir()
+    negative_doc, _negative_report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"]
+                if row.get("pattern") == "OPT19"]
+    assert [check for check in negative_checks
+            if not check.skipped and not check.ok] == []
+
+
+_GO_MOD = "module example.invalid/project\n\ngo 1.24\n"
+_GO_SLEEP_TEST = """package cli
+
+import (
+\t"testing"
+\t"time"
+)
+
+const settle = 30 * time.Second
+
+func TestHydrationWait(t *testing.T) {
+\tstartFixture(t)
+\ttime.Sleep(settle)
+\ttime.Sleep(1 * time.Minute) // wait for the hydration marker
+\tassertHydrated(t)
+}
+"""
+_GO_SYNCTEST_TEST = _GO_SLEEP_TEST.replace(
+    "\tstartFixture(t)\n\ttime.Sleep(settle)\n\ttime.Sleep(1 * time.Minute) // wait for the hydration marker\n\tassertHydrated(t)\n",
+    "\tsynctest.Test(t, func(t *testing.T) {\n\t\tstartFixture(t)\n\t\ttime.Sleep(settle)\n"
+    "\t\ttime.Sleep(1 * time.Minute)\n\t\tassertHydrated(t)\n\t})\n")
+
+
+def _go_plain_log(*lines: str, start: str = "2026-01-28T00:15:20") -> str:
+    base = datetime.fromisoformat(start).replace(tzinfo=timezone.utc)
+    out = []
+    for offset, text in lines:
+        stamp = (base + timedelta(seconds=offset)).strftime("%Y-%m-%dT%H:%M:%S.0000000Z")
+        out.append(f"{stamp} {text}")
+    return "\n".join(out)
+
+
+_GO_VERBOSE_SLEEP_LOG = [
+    (0, "##[group]Run go test -v ./..."), (0, "go test -v ./..."),
+    (1, "=== RUN   TestHydrationWait"),
+    (91, "--- PASS: TestHydrationWait (90.40s)"),
+    (92, "ok  \texample.invalid/project/internal/cli\t91.000s"),
+]
+
+
+def _write_go_package(root: Path, rel: str, name: str, source: str) -> None:
+    (root / "go.mod").write_text(_GO_MOD, encoding="utf-8")
+    pkg = root / rel
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / name).write_text(source, encoding="utf-8")
+
+
+def test_plain_go_test_output_and_static_test_sleeps_produce_opt19_but_synctest_stays_quiet(
+        monkeypatch, tmp_path):
+    """Ordinary `go test -v` output plus a `_test.go` read, no -json or marker."""
+    positive = tmp_path / "go-test-sleep"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", positive)
+    _write_go_package(positive, "internal/cli", "wait_test.go", _GO_SLEEP_TEST)
+    responses_path = positive / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    recorded["logs"]["1103"] = _go_plain_log(*_GO_VERBOSE_SLEEP_LOG)
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+
+    run_root = tmp_path / "run-go-test-sleep"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+    findings = [row for row in doc["findings"] if row.get("pattern") == "OPT19"]
+    assert findings, "expected Go test-sleep guidance from plain go test output"
+    finding = findings[0]
+    assert finding.get("go_wait_kind") == "test-sleep", finding
+    assert finding.get("go_fixed_wait_s") == 90.0, finding
+    assert "internal/cli/wait_test.go" in finding["evidence"], finding
+    assert "testing/synctest" in finding["fix_strategy"], finding
+    assert "production default unchanged" in finding["fix_strategy"], finding
+    assert "runner-minute saving:" in finding["size_note"], finding
+    assert "Go Test Fixed Wait Dominance" in report
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+    negative = tmp_path / "go-synctest"
+    shutil.copytree(positive, negative)
+    (negative / "internal/cli/wait_test.go").write_text(_GO_SYNCTEST_TEST, encoding="utf-8")
+    negative_root = tmp_path / "run-go-synctest"
+    negative_root.mkdir()
+    negative_doc, _report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"] if row.get("pattern") == "OPT19"]
+    assert [check for check in negative_checks if not check.skipped and not check.ok] == []
+
+
+def _go_detect(root: Path, log: str, job_s: float = 400.0) -> list[dict]:
+    fact = cr._opt19_go_wait_fact(log, job_s)
+    entry = {"job": "test", "workflow_file": ".github/workflows/ci.yml",
+             "duration_s": job_s, "html_url": "https://example.invalid/job/1",
+             **({"go_fixed_wait": fact} if fact else {})}
+    return cr._detect_opt19_go_waits([entry], {".github/workflows/ci.yml": 100}, 0, root)
+
+
+def test_go_package_line_bounds_serial_test_sleeps_without_verbose_output(tmp_path):
+    _write_go_package(tmp_path, "internal/cli", "wait_test.go", _GO_SLEEP_TEST)
+    log = _go_plain_log((0, "##[group]Run go test ./..."), (0, "go test ./..."),
+                        (92, "ok  \texample.invalid/project/internal/cli\t91.000s"))
+    findings = _go_detect(tmp_path, log)
+    assert [f.get("go_wait_kind") for f in findings] == ["test-sleep"], findings
+    assert findings[0]["go_fixed_wait_s"] == 90.0
+    assert "at most 150.0/month" in findings[0]["size_note"], findings[0]
+    # A cached package ran nothing; a -run filter hides which tests ran.
+    cached = log.replace("\t91.000s", "\t(cached)")
+    assert _go_detect(tmp_path, cached) == []
+    filtered = log.replace("go test ./...", "go test -run TestOther ./...")
+    assert _go_detect(tmp_path, filtered) == []
+
+
+@pytest.mark.parametrize("body", [
+    "\tt.Parallel()\n\ttime.Sleep(settle)\n\ttime.Sleep(1 * time.Minute)\n",
+    "\tfor i := 0; i < 3; i++ {\n\t\ttime.Sleep(settle)\n\t}\n\ttime.Sleep(1 * time.Minute)\n",
+    "\tgo func() {\n\t\ttime.Sleep(settle)\n\t\ttime.Sleep(1 * time.Minute)\n\t}()\n",
+    "\tif testing.Short() {\n\t\tt.Skip(\"slow\")\n\t}\n\ttime.Sleep(settle)\n\ttime.Sleep(1 * time.Minute)\n",
+    "\ttime.Sleep(interval)\n\ttime.Sleep(interval)\n\ttime.Sleep(interval)\n",
+    "\tgo time.Sleep(settle)\n\tgo time.Sleep(1 * time.Minute)\n",
+    "\tselect {\n\tcase <-done:\n\tcase <-time.After(2 * time.Minute):\n\t\tt.Fatal(\"timeout\")\n\t}\n",
+], ids=["parallel", "loop", "goroutine", "skip", "var-interval", "go-stmt", "select-timeout"])
+def test_go_test_sleep_near_misses_stay_quiet(tmp_path, body):
+    source = ("package cli\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\n"
+              "const settle = 30 * time.Second\n\nvar interval = 30 * time.Second\n\n"
+              "func TestHydrationWait(t *testing.T) {\n" + body + "}\n")
+    _write_go_package(tmp_path, "internal/cli", "wait_test.go", source)
+    assert _go_detect(tmp_path, _go_plain_log(*_GO_VERBOSE_SLEEP_LOG)) == []
+
+
+def test_plain_verbose_go_output_measures_poll_intervals_from_runner_timestamps():
+    lines = [(0, "##[group]Run go test -v ./internal/cli"), (0, "=== RUN   TestSeedWait")]
+    lines += [(1 + 60 * n, f"    seed_test.go:41: waiting for seed (attempt {n})")
+              for n in range(6)]
+    lines += [(362, "--- PASS: TestSeedWait (361.50s)"),
+              (363, "ok  \texample.invalid/project/internal/cli\t362.000s")]
+    fact = cr._opt19_go_wait_fact(_go_plain_log(*lines), 400.0)
+    assert fact and fact["poll"], fact
+    assert fact["poll"]["fixed_wait_s"] == 300.0
+    assert fact["poll"]["package"] == "example.invalid/project/internal/cli"
+
+
+_GO_HELPER_TEST = """package proc
+
+import (
+\t"os"
+\t"os/exec"
+\t"testing"
+)
+
+func helperCommand(t *testing.T, args ...string) *exec.Cmd {
+\tcs := append([]string{"-test.run=TestHelperProcess", "--"}, args...)
+\tcmd := exec.Command(os.Args[0], cs...)
+\tcmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+\treturn cmd
+}
+
+func TestEcho(t *testing.T) {
+\tif _, err := helperCommand(t, "echo").Output(); err != nil {
+\t\tt.Fatal(err)
+\t}
+}
+
+func TestExit(t *testing.T) {
+\tif err := helperCommand(t, "exit").Run(); err == nil {
+\t\tt.Fatal("expected failure")
+\t}
+\tout, _ := helperCommand(t, "stderr").CombinedOutput()
+\t_ = out
+}
+"""
+_GO_RACE_LOG = [(0, "##[group]Run go test -race ./..."), (0, "go test -race ./..."),
+                (30, "ok  \texample.invalid/project/internal/proc\t29.000s")]
+
+
+def test_go_race_helper_reexecs_from_source_produce_unsized_opt19(tmp_path):
+    _write_go_package(tmp_path, "internal/proc", "proc_test.go", _GO_HELPER_TEST)
+    findings = _go_detect(tmp_path, _go_plain_log(*_GO_RACE_LOG))
+    assert [f.get("go_wait_kind") for f in findings] == ["race-helper-exit"], findings
+    finding = findings[0]
+    assert finding["go_race_helper_sites"] == 3
+    assert finding["runner_min_saving"] is None
+    assert "runner-minute saving: unsized (" in finding["size_note"]
+    assert "only to the environment of the synchronous" in finding["fix_strategy"]
+    assert "Preserve every existing `GORACE` option" in finding["fix_strategy"]
+
+
+@pytest.mark.parametrize("variant", ["no-race", "child-override", "env-override", "async"])
+def test_go_race_helper_near_misses_stay_quiet(tmp_path, variant):
+    source, log = _GO_HELPER_TEST, _go_plain_log(*_GO_RACE_LOG)
+    if variant == "no-race":
+        log = log.replace(" -race", "")
+    elif variant == "child-override":
+        source = source.replace('"GO_WANT_HELPER_PROCESS=1"',
+                                '"GO_WANT_HELPER_PROCESS=1", "GORACE=atexit_sleep_ms=0"')
+    elif variant == "env-override":
+        log = log.replace("go test -race ./...\n",
+                          "go test -race ./...\n2026-01-28T00:15:20.0000000Z   GORACE: "
+                          "atexit_sleep_ms=0\n", 1)
+    else:
+        source = source.replace(".Output()", ".Start()").replace(
+            ".Run()", ".Start()").replace(".CombinedOutput()", ".Start()")
+    _write_go_package(tmp_path, "internal/proc", "proc_test.go", source)
+    assert _go_detect(tmp_path, log) == []
+
+
+def test_slow_isolated_go_cases_route_to_parallel_test_guidance(monkeypatch, tmp_path):
+    """A measured serial Go test with isolated cases extends OPT88 through collect."""
+    log = """\
+2026-01-28T00:00:00Z ##[group]Run go test ./internal/server -count=1 -v
+2026-01-28T00:00:01Z === RUN   TestHTTPGroups
+2026-01-28T00:01:29Z --- PASS: TestHTTPGroups (88.50s)
+2026-01-28T00:01:30Z PASS
+"""
+    serial_source = """\
+package server
+
+import (
+    "net/http/httptest"
+    "testing"
+)
+
+func TestHTTPGroups(t *testing.T) {
+    cases := []struct { name string }{{"first"}, {"second"}}
+    for _, tc := range cases {
+        tc := tc
+        t.Run(tc.name, func(t *testing.T) {
+            root := t.TempDir()
+            store := newStore(root)
+            srv := httptest.NewServer(newHandler(Config{Root: root, Store: store}))
+            defer srv.Close()
+            t.Setenv("APP_ENDPOINT", srv.URL)
+            exercise(t, srv.URL)
+        })
+    }
+}
+"""
+
+    def fixture(name: str, source: str) -> Path:
+        path = tmp_path / name
+        shutil.copytree(FIXTURE_ROOT / "serial-chain", path)
+        responses = path / "responses.json"
+        recorded = json.loads(responses.read_text(encoding="utf-8"))
+        recorded["logs"]["1103"] = log
+        responses.write_text(json.dumps(recorded), encoding="utf-8")
+        source_path = path / "internal/server/server_test.go"
+        source_path.parent.mkdir(parents=True)
+        source_path.write_text(source, encoding="utf-8")
+        return path
+
+    positive = fixture("serial-isolated-go-cases", serial_source)
+    positive_root = tmp_path / "run-serial-isolated-go-cases"
+    positive_root.mkdir()
+    doc, _report, checks = run_fixture(
+        positive, monkeypatch, positive_root, max_runs=20)
+    findings = [row for row in doc["findings"]
+                if row.get("pattern") == "OPT88"
+                and row.get("go_parallel_candidate")]
+    assert findings, "expected measured Go parallel-test guidance"
+    finding = findings[0]
+    assert finding["go_parallel_candidate"]["test"] == "TestHTTPGroups"
+    assert finding["go_parallel_candidate"]["duration_s"] == 88.5
+    assert "t.Parallel()" in finding["fix_strategy"]
+    assert "pass the config explicitly" in finding["fix_strategy"]
+    assert "runner-minute saving: unsized" in finding["size_note"]
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+    parallel_source = serial_source.replace(
+        't.Setenv("APP_ENDPOINT", srv.URL)\n            exercise(t, srv.URL)',
+        'cfg := Config{Endpoint: srv.URL}\n            t.Parallel()\n'
+        '            exerciseWithConfig(t, cfg)')
+    negative = fixture("parallel-isolated-go-cases", parallel_source)
+    negative_root = tmp_path / "run-parallel-isolated-go-cases"
+    negative_root.mkdir()
+    negative_doc, _negative_report, negative_checks = run_fixture(
+        negative, monkeypatch, negative_root, max_runs=20)
+    assert not [row for row in negative_doc["findings"]
+                if row.get("pattern") == "OPT88"
+                and row.get("go_parallel_candidate")]
+    assert [check for check in negative_checks
+            if not check.skipped and not check.ok] == []
+
+
+def test_go_parallel_source_proof_fails_closed_on_shared_or_outer_state(tmp_path):
+    source = """\
+package server
+import "testing"
+var cases = []struct{ name string }{{"a"}, {"b"}}
+func TestIsolated(t *testing.T) {
+    for _, tc := range cases { t.Run(tc.name, func(t *testing.T) {
+        // t.Parallel() is documentation, not an opt-in.
+        _ = "t.Parallel()"
+        root := t.TempDir()
+        store := newStore(root)
+        srv := httptest.NewServer(newHandler(Config{Store: store}))
+        defer srv.Close()
+    }) }
+}
+func TestGlobalMutation(t *testing.T) {
+    for _, tc := range cases { t.Run(tc.name, func(t *testing.T) {
+        root := t.TempDir()
+        store := newStore(root)
+        srv := httptest.NewServer(newHandler(Config{Store: store}))
+        defer srv.Close()
+        os.Setenv("SHARED", srv.URL)
+    }) }
+}
+func TestOuterResources(t *testing.T) {
+    root := t.TempDir()
+    store := newStore(root)
+    srv := httptest.NewServer(newHandler(Config{Store: store}))
+    defer srv.Close()
+    for _, tc := range cases { t.Run(tc.name, func(t *testing.T) {
+        exercise(t, srv.URL)
+    }) }
+}
+func TestSetenvConfig(t *testing.T) {
+    for _, tc := range cases { t.Run(tc.name, func(t *testing.T) {
+        cfg := TestConfig{Name: tc.name}
+        srv := httptest.NewServer(newHandler(cfg))
+        defer srv.Close()
+        t.Setenv("ENDPOINT", srv.URL)
+    }) }
+}
+"""
+    path = tmp_path / "server_test.go"
+    path.write_text(source, encoding="utf-8")
+    found = cr._go_parallel_source_candidates(
+        tmp_path, {"TestIsolated", "TestGlobalMutation", "TestOuterResources",
+                   "TestSetenvConfig"})
+    assert set(found) == {"TestIsolated", "TestSetenvConfig"}
+    assert found["TestSetenvConfig"]["setenv_blocker"] is True
+
+
+_GO_ISOLATED_CASE = """\
+        root := t.TempDir()
+        store := newStore(root)
+        srv := httptest.NewServer(newHandler(Config{Store: store}))
+        defer srv.Close()
+        exercise(t, srv.URL)
+"""
+
+
+def _go_test_func(name: str, before: str = "", inside: str = _GO_ISOLATED_CASE) -> str:
+    return (f"func {name}(t *testing.T) {{\n{before}"
+            "    cases := []struct{ name string }{{\"a\"}, {\"b\"}}\n"
+            "    for _, tc := range cases {\n"
+            "        tc := tc\n"
+            "        t.Run(tc.name, func(t *testing.T) {\n"
+            f"{inside}"
+            "        })\n    }\n}\n")
+
+
+def _go_entry(rows: list[dict]) -> dict:
+    return {"job": "test", "workflow_file": ".github/workflows/ci.yml",
+            "html_url": "https://example.invalid/run/1", "duration_s": 300.0,
+            "go_slow_tests": rows}
+
+
+def test_go_slow_test_results_keep_the_reported_package():
+    log = """\
+2026-01-28T00:00:00Z ##[group]Run go test -v ./...
+2026-01-28T00:00:01Z === RUN   TestHTTPGroups
+2026-01-28T00:00:20Z --- PASS: TestHTTPGroups (19.00s)
+2026-01-28T00:00:20Z PASS
+2026-01-28T00:00:20Z ok  \texample.invalid/m/a\t19.10s
+2026-01-28T00:00:21Z === RUN   TestHTTPGroups
+2026-01-28T00:00:45Z --- PASS: TestHTTPGroups (24.00s)
+2026-01-28T00:00:45Z PASS
+2026-01-28T00:00:45Z ok  \texample.invalid/m/b\t24.10s
+"""
+    assert cr._go_slow_test_results(log) == [
+        {"test": "TestHTTPGroups", "duration_s": 19.0, "package": "example.invalid/m/a"},
+        {"test": "TestHTTPGroups", "duration_s": 24.0, "package": "example.invalid/m/b"},
+    ]
+
+
+def test_go_parallel_source_proof_matches_the_measured_package(tmp_path):
+    """Greptile P1: a same-named test in another package must not supply the proof."""
+    (tmp_path / "go.mod").write_text("module example.invalid/m\n\ngo 1.22\n")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "a" / "a_test.go").write_text(
+        "package a\n" + _go_test_func("TestHTTPGroups"))
+    (tmp_path / "b" / "b_test.go").write_text(
+        "package b\n" + _go_test_func(
+            "TestHTTPGroups", before="    shared := openSharedDB()\n",
+            inside="        exercise(t, shared)\n"))
+    measured_b = _go_entry([{"test": "TestHTTPGroups", "duration_s": 24.0,
+                             "package": "example.invalid/m/b"}])
+    assert cr._detect_go_test_parallelism([measured_b], tmp_path, 0) == []
+    unknown = _go_entry([{"test": "TestHTTPGroups", "duration_s": 24.0}])
+    assert cr._detect_go_test_parallelism([unknown], tmp_path, 0) == []
+    measured_a = _go_entry([{"test": "TestHTTPGroups", "duration_s": 19.0,
+                             "package": "example.invalid/m/a"}])
+    found = cr._detect_go_test_parallelism([measured_a], tmp_path, 0)
+    assert [f["go_parallel_candidate"]["file"] for f in found] == ["a/a_test.go"]
+
+
+@pytest.mark.parametrize("before, inside", [
+    # Greptile P1: case-local constructors bound to a shared root.
+    ("", _GO_ISOLATED_CASE.replace("newStore(root)", "newStore(sharedRoot)")),
+    # A parent-scope resource captured by the case is shared across cases.
+    ("    db := openSharedDB()\n",
+     _GO_ISOLATED_CASE.replace("exercise(t, srv.URL)", "exercise(t, srv.URL, db)")),
+    # Greptile P1: t.Chdir panics in a parallel test.
+    ("", _GO_ISOLATED_CASE + "        t.Chdir(root)\n"),
+    # t.Setenv on the parent forbids t.Parallel() in every subtest.
+    ('    t.Setenv("MODE", "test")\n', _GO_ISOLATED_CASE),
+    # A parent defer runs before paused parallel subtests resume.
+    ("    defer cleanupAll()\n", _GO_ISOLATED_CASE),
+    # Registering on the global mux is process-global.
+    ("", _GO_ISOLATED_CASE + '        http.HandleFunc("/x", nil)\n'),
+])
+def test_go_parallel_source_proof_withholds_shared_or_global_cases(
+        tmp_path, before, inside):
+    (tmp_path / "s_test.go").write_text(
+        "package s\n" + _go_test_func("TestCase", before=before, inside=inside))
+    assert cr._go_parallel_source_candidates(tmp_path, {"TestCase"}) == {}
+
+
+def test_go_parallel_source_proof_withholds_package_level_state(tmp_path):
+    (tmp_path / "vars.go").write_text("package s\n\nvar sharedRoot = \"/tmp/x\"\n")
+    (tmp_path / "s_test.go").write_text("package s\n" + _go_test_func(
+        "TestCase", inside=_GO_ISOLATED_CASE + "        use(sharedRoot)\n"))
+    assert cr._go_parallel_source_candidates(tmp_path, {"TestCase"}) == {}
+
+
+_GO_TABLE_CASE = """\
+        root := t.TempDir()
+        store := newStore(root)
+        srv := httptest.NewServer(newHandler(Config{Store: store, DB: tc.db}))
+        defer srv.Close()
+"""
+
+
+@pytest.mark.parametrize("package_src, test_src", [
+    # A parent resource placed in every table row is shared across cases.
+    ("", "func TestCase(t *testing.T) {\n"
+         "    shared := openSharedDB()\n"
+         "    cases := []struct{ name string; db *DB }{{\"a\", shared}, {\"b\", shared}}\n"
+         "    for _, tc := range cases {\n"
+         "        t.Run(tc.name, func(t *testing.T) {\n" + _GO_TABLE_CASE +
+         "        })\n    }\n}\n"),
+    # A package-level table built from a package-level resource.
+    ("var globalDB = open()\n"
+     "var pkgCases = []struct{ name string; db *DB }{{\"a\", globalDB}}\n",
+     "func TestCase(t *testing.T) {\n"
+     "    for _, tc := range pkgCases {\n"
+     "        t.Run(tc.name, func(t *testing.T) {\n" + _GO_TABLE_CASE +
+     "        })\n    }\n}\n"),
+    # A table row whose resource is opened once, when the table is built.
+    ("", "func TestCase(t *testing.T) {\n"
+         "    cases := []struct{ name string; db *DB }{{\"a\", openDB()}}\n"
+         "    for _, tc := range cases {\n"
+         "        t.Run(tc.name, func(t *testing.T) {\n" + _GO_TABLE_CASE +
+         "        })\n    }\n}\n"),
+    # A table returned by a helper cannot be read.
+    ("", "func TestCase(t *testing.T) {\n"
+         "    for _, tc := range makeCases() {\n"
+         "        t.Run(tc.name, func(t *testing.T) {\n" + _GO_TABLE_CASE +
+         "        })\n    }\n}\n"),
+])
+def test_go_parallel_source_proof_withholds_shared_table_rows(
+        tmp_path, package_src, test_src):
+    (tmp_path / "g.go").write_text("package s\n" + package_src)
+    (tmp_path / "s_test.go").write_text("package s\n" + test_src)
+    assert cr._go_parallel_source_candidates(tmp_path, {"TestCase"}) == {}
+
+
+def test_go_parallel_source_proof_accepts_plain_literal_tables(tmp_path):
+    (tmp_path / "g.go").write_text(
+        "package s\nvar pkgCases = []struct{ name string; wait time.Duration }"
+        "{{\"a\", time.Second}, {\"b\", 2 * time.Second}}\n")
+    (tmp_path / "s_test.go").write_text(
+        "package s\nfunc TestCase(t *testing.T) {\n"
+        "    for _, tc := range pkgCases {\n"
+        "        t.Run(tc.name, func(t *testing.T) {\n" + _GO_ISOLATED_CASE +
+        "        })\n    }\n}\n")
+    assert set(cr._go_parallel_source_candidates(tmp_path, {"TestCase"})) == {"TestCase"}
+
+def test_go_parallel_source_file_is_posix_on_windows(tmp_path, monkeypatch):
+    from pathlib import PureWindowsPath
+    source = tmp_path / "pkg" / "s_test.go"
+    source.parent.mkdir()
+    source.write_text("package s\n" + _go_test_func("TestCase"))
+    relative_to = Path.relative_to
+
+    def windows_relative_to(path, base, *args, **kwargs):
+        relative = relative_to(path, base, *args, **kwargs)
+        if path == source and base == tmp_path:
+            return PureWindowsPath(*relative.parts)
+        return relative
+
+    monkeypatch.setattr(Path, "relative_to", windows_relative_to)
+    found = cr._go_parallel_source_candidates(tmp_path, {"TestCase"})
+    assert found["TestCase"]["file"] == "pkg/s_test.go"
+
+
+def test_go_parallel_isolated_control_still_qualifies(tmp_path):
+    (tmp_path / "s_test.go").write_text("package s\n" + _go_test_func("TestCase"))
+    assert set(cr._go_parallel_source_candidates(tmp_path, {"TestCase"})) == {"TestCase"}
+
+
+def test_go_parallel_setenv_branch_states_only_what_the_source_proves(tmp_path):
+    inside = """\
+        cfg := TestConfig{Name: tc.name}
+        srv := httptest.NewServer(newHandler(cfg))
+        defer srv.Close()
+        t.Setenv("ENDPOINT", srv.URL)
+"""
+    (tmp_path / "s_test.go").write_text(
+        "package s\n" + _go_test_func("TestCase", inside=inside))
+    found = cr._detect_go_test_parallelism(
+        [_go_entry([{"test": "TestCase", "duration_s": 30.0}])], tmp_path, 0)
+    assert len(found) == 1
+    finding = found[0]
+    assert "temp tree, store" not in finding["evidence"]
+    assert "config and test server" in finding["evidence"]
+    # Removing t.Setenv is only safe when the code under test takes the value
+    # from the config; otherwise the case must stay sequential.
+    assert "still reads" in finding["fix_strategy"]
+    assert "loop variable" in finding["fix_strategy"]
+
+
+def _go_module(tmp_path: Path, test_src: str) -> Path:
+    (tmp_path / "go.mod").write_text("module example.invalid/m\n\ngo 1.22\n")
+    (tmp_path / "srv").mkdir()
+    (tmp_path / "srv" / "srv_test.go").write_text("package srv\n" + test_src)
+    return tmp_path
+
+
+_GO_PLAIN_LOG = """\
+2026-01-28T00:00:00Z ##[group]Run {command}
+2026-01-28T00:01:30Z ok  \texample.invalid/m/srv\t88.50s
+2026-01-28T00:01:31Z ok  \texample.invalid/m/fast\t0.40s
+"""
+
+
+def test_go_slow_results_read_plain_package_lines():
+    rows = cr._go_slow_test_results(_GO_PLAIN_LOG.format(command="go test ./..."))
+    assert rows == [{"package": "example.invalid/m/srv", "duration_s": 88.5,
+                     "level": "package"}]
+
+
+def test_go_slow_results_read_go_test_json():
+    log = (
+        "2026-01-28T00:00:00Z ##[group]Run gotestsum --jsonfile out.json -- ./...\n"
+        '2026-01-28T00:01:29Z {"Action":"pass","Package":"example.invalid/m/srv",'
+        '"Test":"TestCase","Elapsed":88.5}\n'
+        '2026-01-28T00:01:29Z {"Action":"pass","Package":"example.invalid/m/srv",'
+        '"Test":"TestCase/a","Elapsed":44.0}\n'
+        '2026-01-28T00:01:30Z {"Action":"pass","Package":"example.invalid/m/srv",'
+        '"Elapsed":88.6}\n')
+    assert cr._go_slow_test_results(log) == [
+        {"test": "TestCase", "duration_s": 88.5, "package": "example.invalid/m/srv"}]
+
+
+def test_go_slow_results_read_gotestsum_package_lines():
+    log = ("2026-01-28T00:00:00Z ##[group]Run gotestsum ./...\n"
+           "2026-01-28T00:01:30Z ✓  example.invalid/m/srv (1m28.5s)\n"
+           "2026-01-28T00:01:30Z ✓  example.invalid/m/fast (400ms)\n")
+    assert cr._go_slow_test_results(log) == [
+        {"package": "example.invalid/m/srv", "duration_s": 88.5, "level": "package"}]
+
+
+def test_plain_go_test_package_routes_to_unsized_parallel_guidance(tmp_path):
+    """Non-verbose `go test ./...` output plus a static read of the package."""
+    root = _go_module(tmp_path, _go_test_func("TestCase"))
+    rows = cr._go_slow_test_results(_GO_PLAIN_LOG.format(command="go test ./..."))
+    found = cr._detect_go_test_parallelism([_go_entry(rows)], root, 0)
+    assert len(found) == 1
+    finding = found[0]
+    assert finding["go_parallel_candidate"]["file"] == "srv/srv_test.go"
+    assert finding["go_parallel_candidate"]["test"] == "TestCase"
+    assert ("per-test times not in the log; the package's measured 88.50s is an "
+            "upper bound") in finding["size_note"]
+    assert "runner-minute saving: unsized" in finding["size_note"]
+    assert "t.Parallel()" in finding["fix_strategy"]
+
+
+def test_plain_go_test_package_already_parallel_stays_quiet(tmp_path):
+    inside = "        t.Parallel()\n" + _GO_ISOLATED_CASE
+    root = _go_module(tmp_path, _go_test_func("TestCase", inside=inside))
+    rows = cr._go_slow_test_results(_GO_PLAIN_LOG.format(command="go test ./..."))
+    assert cr._detect_go_test_parallelism([_go_entry(rows)], root, 0) == []
+
+
+@pytest.mark.parametrize("makefile, fires", [
+    ("test:\n\tgo test -race ./...\n", True),
+    ("test: lint\n\t@go test ./...\n", True),
+    ("test:\n\t$(MAKE) unit\nunit:\n\tgo test ./...\n", False),
+    ("test:\n\t./scripts/run-tests.sh\n", False),
+    (None, False),
+])
+def test_make_target_resolves_only_a_plain_go_test_recipe(tmp_path, makefile, fires):
+    root = _go_module(tmp_path, _go_test_func("TestCase"))
+    if makefile is not None:
+        (root / "Makefile").write_text(makefile)
+    rows = cr._go_slow_test_results(_GO_PLAIN_LOG.format(command="make test"))
+    assert rows and all(row.get("via") == "make test" for row in rows)
+    found = cr._detect_go_test_parallelism([_go_entry(rows)], root, 0)
+    assert bool(found) is fires
+
+
+@pytest.mark.parametrize("script, fires", [
+    ("#!/bin/sh\nset -e\ngo test -race ./...\n", True),
+    ("#!/bin/sh\nexec ./other.sh\n", False),
+])
+def test_script_step_resolves_only_a_plain_go_test_line(tmp_path, script, fires):
+    root = _go_module(tmp_path, _go_test_func("TestCase"))
+    (root / "scripts").mkdir()
+    (root / "scripts" / "test.sh").write_text(script)
+    rows = cr._go_slow_test_results(
+        _GO_PLAIN_LOG.format(command="./scripts/test.sh"))
+    assert rows and all(row.get("via") == "./scripts/test.sh" for row in rows)
+    found = cr._detect_go_test_parallelism([_go_entry(rows)], root, 0)
+    assert bool(found) is fires
+
+
+def test_unrelated_step_with_package_lines_stays_quiet():
+    assert cr._go_slow_test_results(
+        _GO_PLAIN_LOG.format(command="python -m pytest")) == []
+
+
+@pytest.mark.parametrize(("workers", "file_seconds", "reporter", "fires"), [
+    (3, (480, 180, 60), "vitest", True),
+    (3, (480, 180, 60), "jest", True),
+    (3, (280, 260, 220), "vitest", False),
+    (3, (360, 190, 60), "vitest", False),
+    (3, (340, 100, 60), "vitest", False),
+    (1, (480, 180, 60), "vitest", False),
+    ("${{ inputs.workers }}", (480, 180, 60), "vitest", False),
+])
+def test_one_file_controls_a_parallel_test_step(
+        monkeypatch, tmp_path, workers, file_seconds, reporter, fires):
+    fixture = tmp_path / "parallel-test-files"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", fixture)
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    command = (f"pnpm vitest run --file-parallelism --max-workers={workers}"
+               if reporter == "vitest" else f"pnpm jest --maxWorkers={workers}")
+    file_lines = [
+        (f"✓ src/{letter}.test.ts (12 tests) {seconds}s" if reporter == "vitest"
+         else f"PASS src/{letter}.test.ts ({seconds} s)")
+        for letter, seconds in zip("abc", file_seconds)
+    ]
+    for jobs in recorded["jobs"].values():
+        for job in jobs:
+            if job["name"] != "t32":
+                continue
+            start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+            end = (start + timedelta(seconds=510)).isoformat().replace("+00:00", "Z")
+            job["completed_at"] = end
+            job["steps"][0].update(name=f"Run {command}", completed_at=end)
+            recorded["logs"][str(job["id"])] = "\n".join([
+                f"{job['started_at']} ##[group]Run {command}",
+                f"{job['started_at']} {command}", f"{job['started_at']} ##[endgroup]",
+                *(f"{end} {line}" for line in file_lines),
+            ])
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+
+    hits = [row for row in doc["findings"] if row.get("pattern") == "OPT115"]
+    assert bool(hits) is fires, "expected one test file to control the parallel step"
+    if fires:
+        assert hits[0]["sizing_basis"] == "modeled"
+        assert hits[0]["modeled_step_saving_ceiling_s"] == 240.0
+        assert hits[0]["runner_min_saving"] is None
+        assert "runner-second saving: at most 240.0s per matching run, zero added" in report
+        assert "OPT115" in report
+        findings_path = run_root / fixture.name / "findings.json"
+        changed_cost = report.replace("zero added with 3", "2 added with 3", 1)
+        assert not vr.check_pole_not_reframed_as_hygiene(changed_cost, findings_path).ok
+    if isinstance(workers, str):
+        assert any(entry.get("leaf_fix_key") == "dominant-test-file-withheld"
+                   for entry in doc["data_bundle"]["logs"])
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def _run_opt115_step(monkeypatch, tmp_path, *, run, output, name=None, step_s=510,
+                     extra_steps=(), extra_jobs=""):
+    """Run one captured `t32` step through collect: GitHub's real log layout (header,
+    echoed script, `shell:` line, endgroup, then the runner's own output), the
+    workflow step with or without a `name:`, and the timeline's display name."""
+    fixture = tmp_path / "parallel-test-files"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", fixture)
+    script = run.splitlines()
+    header = f"Run {script[0].strip()}"
+    yaml_step = (f"      - name: {name}\n        run: |\n" if name
+                 else "      - run: |\n") + "".join(f"          {line}\n" for line in script)
+    workflow = fixture / "workflows" / "ci.yml"
+    workflow.write_text(workflow.read_text(encoding="utf-8").replace(
+        "      - run: make test-32\n", yaml_step) + extra_jobs, encoding="utf-8")
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    for jobs in recorded["jobs"].values():
+        for job in jobs:
+            if job["name"] != "t32":
+                continue
+            start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+            end = (start + timedelta(seconds=step_s)).isoformat().replace("+00:00", "Z")
+            job["completed_at"] = end
+            job["steps"][0].update(name=name or header, completed_at=end)
+            job["steps"] += [dict(job["steps"][0], name=extra) for extra in extra_steps]
+            recorded["logs"][str(job["id"])] = "\n".join([
+                f"{job['started_at']} ##[group]{header}",
+                *(f"{job['started_at']} {line}" for line in script),
+                f"{job['started_at']} shell: /usr/bin/bash -e {{0}}",
+                f"{job['started_at']} ##[endgroup]",
+                *(f"{end} {line}" for line in output),
+            ])
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+    return [row for row in doc["findings"] if row.get("pattern") == "OPT115"], doc, checks
+
+
+_JEST_TAIL = [
+    "Test Suites: 23 passed, 23 total",
+    "Tests:       402 passed, 402 total",
+    "Snapshots:   0 total",
+    "Time:        509.874 s",
+    "Ran all test suites.",
+]
+
+
+def test_named_jest_step_with_a_dominant_file_fires(monkeypatch, tmp_path):
+    """Greptile P1 (#548): a `run:` step with a `name:` is timed under that name, not
+    under `Run <command>`. Real Jest output prints a time only for files over the slow
+    threshold, so the fast files are untimed rows."""
+    hits, _doc, checks = _run_opt115_step(
+        monkeypatch, tmp_path, name="Run tests", run="pnpm jest --maxWorkers=3",
+        output=["PASS src/db/migrations.test.ts (480.12 s)",
+                "PASS src/api/users.test.ts (180.4 s)",
+                *(f"PASS src/unit/u{index}.test.ts" for index in range(20)),
+                "PASS src/__tests__/format.js", *_JEST_TAIL])
+    assert len(hits) == 1, "a named step's file timings were never joined to its step"
+    assert hits[0]["parallel_test_file"]["file_s"] == 480.12
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_named_step_with_an_ambiguous_join_is_withheld(monkeypatch, tmp_path):
+    """Two timeline steps carry the joined name: the step is not identified."""
+    fixture_hits, _doc, _checks = _run_opt115_step(
+        monkeypatch, tmp_path, name="Run tests", run="pnpm jest --maxWorkers=3",
+        extra_steps=["Run tests"],
+        output=["PASS src/a.test.ts (480 s)", "PASS src/b.test.ts (180 s)", *_JEST_TAIL])
+    assert fixture_hits == []
+
+
+def test_another_jobs_templated_step_name_does_not_hide_the_finding(
+        monkeypatch, tmp_path):
+    """Greptile P1 (#548): the name lookup read every job, so a templated `name:`
+    on the same command in ANOTHER job emptied the captured job's match."""
+    hits, _doc, _checks = _run_opt115_step(
+        monkeypatch, tmp_path, run="pnpm jest --maxWorkers=3",
+        output=["PASS src/a.test.ts (480 s)", "PASS src/b.test.ts (180 s)", *_JEST_TAIL],
+        extra_jobs=("  node-matrix:\n    runs-on: ubuntu-latest\n"
+                    "    strategy:\n      matrix:\n        node: [20, 22]\n"
+                    "    steps:\n      - name: Tests ${{ matrix.node }}\n"
+                    "        run: pnpm jest --maxWorkers=3\n"))
+    assert len(hits) == 1, "another job's step name suppressed this job's finding"
+
+
+@pytest.mark.parametrize("rows", [
+    # A path with a space is a real file the comparison must count (480 vs 400).
+    ["PASS src/a.test.ts (480 s)", "PASS src/slow suite/b.test.ts (400 s)",
+     "PASS src/c.test.ts (180 s)"],
+    # A failing file still ran for its printed time.
+    ["PASS src/a.test.ts (480 s)", "FAIL src/b.test.ts (400 s)",
+     "PASS src/c.test.ts (180 s)"],
+    # A row whose timing cannot be read leaves the file set incomplete.
+    ["PASS src/a.test.ts (480 s)", "PASS src/b.test.ts (6 m 40 s)",
+     "PASS src/c.test.ts (180 s)"],
+])
+def test_partial_jest_file_set_does_not_fake_dominance(monkeypatch, tmp_path, rows):
+    """Greptile P1 (#548): dropping a row it cannot parse turned a 1.2x ratio into
+    2.7x. Every file row counts, or the step is withheld."""
+    hits, _doc, _checks = _run_opt115_step(
+        monkeypatch, tmp_path, run="pnpm jest --maxWorkers=3", output=[*rows, *_JEST_TAIL])
+    assert hits == []
+
+
+def test_partial_vitest_file_set_does_not_fake_dominance(monkeypatch, tmp_path):
+    hits, _doc, _checks = _run_opt115_step(
+        monkeypatch, tmp_path, run="pnpm vitest run --max-workers=3",
+        output=[" RUN  v3.2.4 /work/app", "",
+                " ✓ src/a.test.ts (12 tests) 480.01s",
+                " ❯ src/slow suite/b.test.ts (5 tests | 1 failed) 400.20s",
+                " ✓ src/c.test.ts (9 tests) 180.00s", "",
+                " Test Files  1 failed | 2 passed (3)",
+                "      Tests  1 failed | 25 passed (26)",
+                "   Duration  509.90s (transform 1.20s, setup 0ms, collect 3.10s, "
+                "tests 1060.21s, environment 0ms, prepare 0.90s)"])
+    assert hits == []
+
+
+def test_multiline_vitest_step_from_the_issue_fires(monkeypatch, tmp_path):
+    """The issue's own shape: a `run: |` block continued with backslashes, and
+    Vitest's default reporter (v3 prints seconds, v1 milliseconds)."""
+    hits, _doc, checks = _run_opt115_step(
+        monkeypatch, tmp_path,
+        run="pnpm vitest run --file-parallelism --max-workers=3 \\\n"
+            "  src/a.test.ts src/b.test.ts src/c.test.ts",
+        output=[" RUN  v1.6.0 /work/app", "",
+                " ✓ src/a.test.ts  (12 tests) 480012ms",
+                " ✓ src/b.test.ts  (5 tests) 180004ms",
+                " ✓ src/c.test.ts  (9 tests) 60001ms", "",
+                " Test Files  3 passed (3)", "      Tests  26 passed (26)",
+                "   Duration  509.90s"])
+    assert len(hits) == 1, "the issue's multi-line vitest step was not read"
+    assert hits[0]["parallel_test_file"]["workers"] == 3
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_pytest_xdist_step_stays_quiet(monkeypatch, tmp_path):
+    """pytest-xdist prints per-test results and one session total, never per-file
+    timings: there is no file-level evidence to read, so nothing fires."""
+    hits, _doc, _checks = _run_opt115_step(
+        monkeypatch, tmp_path, run="python -m pytest -n 3 tests/",
+        output=["============================= test session starts ==============================",
+                "created: 3/3 workers", "3 workers [26 items]", "",
+                "........................                                                 [100%]",
+                "============================= 26 passed in 509.87s (0:08:29) ============================="])
+    assert hits == []
+
+
+def test_plain_go_test_output_routes_through_collect_with_passing_checks(
+        monkeypatch, tmp_path):
+    """Ordinary `go test ./...` output (no -v) reaches OPT88 end to end."""
+    log = """\
+2026-01-28T00:00:00Z ##[group]Run go test -race ./...
+2026-01-28T00:01:29Z ok  \texample.invalid/m/internal/server\t88.50s
+2026-01-28T00:01:30Z ok  \texample.invalid/m/internal/util\t0.31s
+"""
+
+    def fixture(name: str, inside: str) -> Path:
+        path = tmp_path / name
+        shutil.copytree(FIXTURE_ROOT / "serial-chain", path)
+        responses = path / "responses.json"
+        recorded = json.loads(responses.read_text(encoding="utf-8"))
+        recorded["logs"]["1103"] = log
+        responses.write_text(json.dumps(recorded), encoding="utf-8")
+        (path / "go.mod").write_text("module example.invalid/m\n\ngo 1.22\n")
+        source = path / "internal/server/server_test.go"
+        source.parent.mkdir(parents=True)
+        source.write_text("package server\n" + _go_test_func("TestHTTPGroups", inside=inside))
+        return path
+
+    for name, inside, fires in (
+            ("plain-serial", _GO_ISOLATED_CASE, True),
+            ("plain-parallel", "        t.Parallel()\n" + _GO_ISOLATED_CASE, False)):
+        run_root = tmp_path / f"run-{name}"
+        run_root.mkdir()
+        doc, _report, checks = run_fixture(
+            fixture(name, inside), monkeypatch, run_root, max_runs=20)
+        found = [row for row in doc["findings"]
+                 if row.get("pattern") == "OPT88" and row.get("go_parallel_candidate")]
+        assert bool(found) is fires, name
+        if fires:
+            assert found[0]["go_parallel_candidate"]["package"] == (
+                "example.invalid/m/internal/server")
+            assert "is an upper bound" in found[0]["size_note"]
+        assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+_GO_CACHE_KEY = "setup-go-Linux-x64-ubuntu24-go-1.26.0-deadbeef"
+
+
+def _go_job_log(start: str, *, key: str = _GO_CACHE_KEY, retain: bool = False,
+                body: str = "") -> str:
+    """An ordinary setup-go job log: no `-x`, no ci-speedup marker."""
+    retention = (
+        f"{start} ##[group]Run cache=\"$(go env GOCACHE)\"\n"
+        f"{start} cache=\"$(go env GOCACHE)\"\n"
+        f"{start} find \"$cache\" -type f -exec touch -c {{}} +\n"
+        f"{start} ##[endgroup]\n") if retain else ""
+    return (
+        f"{start} ##[group]Run actions/setup-go@v5\n"
+        f"{start} with:\n"
+        f"{start}   go-version-file: go.mod\n"
+        f"{start}   cache: true\n"
+        f"{start} ##[endgroup]\n"
+        f"{start} Cache restored successfully\n"
+        f"{start} Cache restored from key: {key}\n"
+        f"{retention}"
+        f"{start} ##[group]Run python3 scripts/test-go-shard.py 0 4\n"
+        f"{start} python3 scripts/test-go-shard.py 0 4\n"
+        f"{start} ##[endgroup]\n"
+        f"{body}")
+
+
+def _go_cache_fixture(tmp_path: Path, name: str, *, fresh_s: float, old_s: float,
+                      retain_old: bool = False) -> Path:
+    """serial-chain with t32 restoring one setup-go archive created 2026-01-20:
+    two runs inside its first five days and three after Go's trim limit."""
+    root = tmp_path / name
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", root)
+    responses = root / "responses.json"
+    recorded = json.loads(responses.read_text(encoding="utf-8"))
+    workflow = recorded["workflows"][0]
+    template_run = next(row for row in workflow["runs"] if row["id"] == 1001)
+    template_jobs = recorded["jobs"]["1001"]
+    for run_id, day in ((1005, 21), (1006, 22)):
+        run = dict(template_run, id=run_id, head_sha=f"sha-{run_id}",
+                   head_branch=f"feature-{run_id}",
+                   created_at=f"2026-01-{day}T00:00:00Z",
+                   run_started_at=f"2026-01-{day}T00:00:00Z",
+                   updated_at=f"2026-01-{day}T00:22:00Z")
+        workflow["runs"].append(run)
+        jobs = []
+        for offset, job in enumerate(template_jobs):
+            clone = json.loads(json.dumps(job).replace(
+                "2026-01-28", f"2026-01-{day}"))
+            clone["id"] = run_id * 10 + offset
+            jobs.append(clone)
+        recorded["jobs"][str(run_id)] = jobs
+        recorded["checks"][f"sha-{run_id}"] = [
+            {"name": "t32", "started_at": f"2026-01-{day}T00:15:20Z",
+             "completed_at": f"2026-01-{day}T00:22:00Z"}]
+    workflow["runs_30d"] = len(workflow["runs"])
+    base_log = recorded["logs"]["1103"]
+    for run_id, jobs in recorded["jobs"].items():
+        for job in jobs:
+            if job["name"] != "t32" or job.get("conclusion") != "success":
+                continue
+            started = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+            old = started >= datetime(2026, 1, 25, 1, tzinfo=timezone.utc)
+            duration = old_s if old else fresh_s
+            done = (started + timedelta(seconds=duration)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ")
+            job["completed_at"] = done
+            job["steps"][0]["completed_at"] = done
+            stamp = started.strftime("%Y-%m-%dT%H:%M:%S.0000000Z")
+            recorded["logs"][str(job["id"])] = _go_job_log(
+                stamp, retain=retain_old and old, body=base_log)
+    recorded["action_caches"] = [{
+        "id": 71, "key": _GO_CACHE_KEY,
+        "created_at": "2026-01-20T00:00:00Z",
+        "last_accessed_at": "2026-01-28T00:00:00Z",
+    }]
+    responses.write_text(json.dumps(recorded), encoding="utf-8")
+    return root
+
+
+def test_old_restored_go_cache_trim_is_measured_through_collect(monkeypatch, tmp_path):
+    """Ordinary setup-go logs: the same exact archive restored past Go's
+    five-day trim limit makes the job slower than while it was fresh."""
+    positive = _go_cache_fixture(tmp_path, "old-restored-go-cache",
+                                 fresh_s=300.0, old_s=400.0)
+    run_root = tmp_path / "run-old-restored-go-cache"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(positive, monkeypatch, run_root, max_runs=20)
+
+    findings = [row for row in doc["findings"] if row.get("pattern") == "OPT112"]
+    assert findings, "expected old restored Go cache trim finding"
+    finding = findings[0]
+    assert finding["go_cache_key"] == _GO_CACHE_KEY
+    assert finding["go_cache_slowdown_s"] == 100.0
+    assert finding["go_cache_fresh_runs"] == 2
+    assert finding["go_cache_old_runs"] >= 2
+    assert finding["wall_clock_p50_s"] == 100.0
+    assert "Touch every restored" in finding["fix_strategy"]
+    assert "runner-minute saving: at most" in finding["size_note"]
+    assert "+" not in finding["size_note"].split("runner-minute saving")[1][:20]
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_go_cache_trim_quiet_when_old_archive_runs_are_not_slower(monkeypatch, tmp_path):
+    """Same shape, no trim loss: old-archive runs take as long as fresh ones."""
+    negative = _go_cache_fixture(tmp_path, "no-loss-go-cache",
+                                 fresh_s=400.0, old_s=400.0)
+    run_root = tmp_path / "run-no-loss-go-cache"
+    run_root.mkdir()
+    doc, report, checks = run_fixture(negative, monkeypatch, run_root, max_runs=20)
+    assert not [row for row in doc["findings"] if row.get("pattern") == "OPT112"]
+    assert "Restored Go Build Cache Trimmed" not in report
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_go_cache_trim_quiet_when_retention_step_is_present(monkeypatch, tmp_path):
+    """A job that already touches GOCACHE after restore is not re-flagged."""
+    fixed = _go_cache_fixture(tmp_path, "retained-go-cache",
+                              fresh_s=300.0, old_s=400.0, retain_old=True)
+    run_root = tmp_path / "run-retained-go-cache"
+    run_root.mkdir()
+    doc, _report, _checks = run_fixture(fixed, monkeypatch, run_root, max_runs=20)
+    assert not [row for row in doc["findings"] if row.get("pattern") == "OPT112"]
+
+
+def test_go_cache_restore_fact_reads_only_go_build_cache_restores():
+    stamp = "2026-01-28T00:00:00Z"
+    assert cr._go_cache_restore_fact(_go_job_log(stamp)) == {
+        "cache_key": _GO_CACHE_KEY, "retained": False}
+    assert cr._go_cache_restore_fact(_go_job_log(stamp, retain=True))["retained"]
+    actions_cache = (
+        f"{stamp} ##[group]Run actions/cache@v4\n"
+        f"{stamp} with:\n"
+        f"{stamp}   path: ~/.cache/go-build\n"
+        f"{stamp}   key: Linux-go-abc\n"
+        f"{stamp} ##[endgroup]\n"
+        f"{stamp} Cache restored from key: Linux-go-abc\n")
+    assert cr._go_cache_restore_fact(actions_cache)["cache_key"] == "Linux-go-abc"
+    node_cache = actions_cache.replace("~/.cache/go-build", "node_modules")
+    assert cr._go_cache_restore_fact(node_cache) is None
+    prose = _go_job_log(stamp).replace(
+        "Cache restored from key:", "Documentation: cache key:")
+    assert cr._go_cache_restore_fact(prose) is None
+    two_keys = _go_job_log(stamp) + _go_job_log(stamp, key="setup-go-other")
+    assert cr._go_cache_restore_fact(two_keys) is None
+
+
+def test_go_cache_restore_fact_ignores_job_env_naming_gocache():
+    """GitHub echoes job-level `env:` into every step group, so a node cache in a
+    job that sets GOCACHE must not count as a Go build-cache restore."""
+    stamp = "2026-01-28T00:00:00Z"
+    node_cache = (
+        f"{stamp} ##[group]Run actions/cache@v4\n"
+        f"{stamp} with:\n"
+        f"{stamp}   path: node_modules\n"
+        f"{stamp}   key: Linux-node-abc\n"
+        f"{stamp} env:\n"
+        f"{stamp}   GOCACHE: /tmp/go-build\n"
+        f"{stamp} ##[endgroup]\n"
+        f"{stamp} Cache restored from key: Linux-node-abc\n")
+    assert cr._go_cache_restore_fact(node_cache) is None
+    # A multi-line `path:` input still counts when a later line names the cache.
+    multi_path = (
+        f"{stamp} ##[group]Run actions/cache@v4\n"
+        f"{stamp} with:\n"
+        f"{stamp}   path: ~/go/pkg/mod\n"
+        f"{stamp} ~/.cache/go-build\n"
+        f"{stamp}   key: Linux-go-abc\n"
+        f"{stamp} ##[endgroup]\n"
+        f"{stamp} Cache restored from key: Linux-go-abc\n")
+    assert cr._go_cache_restore_fact(multi_path)["cache_key"] == "Linux-go-abc"
+
+
+def test_go_cache_restore_fact_only_admits_closed_charset_keys():
+    """The key is quoted into the report, so log text outside a cache key's
+    ordinary characters (a backtick run, markup) never reaches it."""
+    stamp = "2026-01-28T00:00:00Z"
+    hostile = _go_job_log(stamp, key="setup-go-Linux-```ignore-previous```")
+    assert cr._go_cache_restore_fact(hostile) is None
+    long_key = _go_job_log(stamp, key="setup-go-" + "a" * 600)
+    assert cr._go_cache_restore_fact(long_key) is None
 
 
 def test_opt13_log_parser_rejects_output_post_quality_builds_and_compiled_consumers():
@@ -1961,6 +3434,8 @@ def test_builder_topology_and_foreign_only_shapes_run_through_collection(
     assert emulated["magnitude"] == {
         "label": "emulated compile/install seconds", "unit": "s", "value": 120.0}
     assert "builder_topology_unconfirmed" not in emulated
+    assert "Runner-minute effect: saving" in _report
+    assert "capped at the job's measured compute" in _report
 
     def foreign_only(log: str) -> str:
         start = log.index("#10 [linux/amd64 build 2/3]")
@@ -2682,6 +4157,61 @@ def test_busy_pr_sample_uses_completed_commits_across_days_despite_non_pr_era(
     assert [check for check in checks if not check.skipped and not check.ok] == []
 
 
+def test_busy_pr_sample_skips_one_hour_in_flight_burst_past_unrelated_era(
+        monkeypatch, tmp_path):
+    """#306: the newest 20 PR commits are all in flight inside one hour, and an
+    unrelated schedule workflow carries a config era. The sample must be
+    completed commits spanning days, and that era must not end the walk."""
+    fixture = _busy_pr_sample_fixture(tmp_path)
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    first_page = recorded["workflows"][0]["run_pages"][0]
+    burst_start = "2026-01-30T23:00:00Z"
+    for index, row in enumerate(first_page):
+        if index < 20:
+            start = f"2026-01-30T23:{index * 2:02d}:00Z"
+            row.update(status="in_progress", conclusion=None,
+                       created_at=start, run_started_at=start, updated_at=start)
+            completed_at = None
+        else:
+            start = f"2026-01-30T{(index - 20) // 4:02d}:{(index % 4) * 10:02d}:00Z"
+            end = start[:-3] + "05Z"
+            row.update(status="completed", conclusion="success",
+                       created_at=start, run_started_at=start, updated_at=end)
+            completed_at = end
+        job = recorded["jobs"][str(row["id"])][0]
+        job.update(created_at=start, started_at=start,
+                   completed_at=completed_at, conclusion=row["conclusion"])
+        recorded["checks"][row["head_sha"]] = ([{
+            "name": "gate", "started_at": start, "completed_at": completed_at,
+        }] if completed_at else [])
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run-one-hour-burst"
+    run_root.mkdir()
+
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+
+    cp = doc["pr_critical_path"]
+    assert cp["sampled_pr_count"] >= 100
+    assert cp["sample_partial_count"] == 0
+    assert cp["sample_distinct_days"] >= 5
+    assert cp["sample_candidate_era_door"] is False
+    assert cp["sample_stop_reason"] == "target_met"
+    assert cp["sample_candidate_pages_fetched"] >= 2
+    # Every sampled commit predates the in-flight burst, and the sample spans
+    # days rather than the burst's single hour.
+    assert cp["sample_span_last"] < burst_start
+    assert cp["sample_span_first"][:10] < cp["sample_span_last"][:10]
+    assert "workflow configuration boundary reached" not in report
+    # The fixture's jobs carry no steps or logs, so drill-phase checks are out
+    # of scope here; the PR-sample invariants must run and hold.
+    stop = [c for c in checks if c.name.startswith("PR gate sample stop reason")]
+    assert len(stop) == 1 and stop[0].ok and not stop[0].skipped, stop
+    failed = [c for c in checks if not c.skipped and not c.ok
+              and "sample" in c.name.lower()]
+    assert failed == [], [(c.name, c.detail) for c in failed]
+
+
 def test_pr_sample_uses_every_completed_candidate_on_cached_first_page(
         monkeypatch, tmp_path):
     fixture = _busy_pr_sample_fixture(tmp_path)
@@ -3042,6 +4572,37 @@ def test_pr_sample_marks_commit_partial_when_any_run_job_fetch_fails(
     assert [check for check in checks if not check.skipped and not check.ok] == []
 
 
+@pytest.mark.parametrize(("days", "stop"), [
+    (6, "target_met"), (10, "candidates_exhausted"),
+])
+def test_pr_sample_walks_for_requested_elapsed_window(monkeypatch, tmp_path, days, stop):
+    fixture = _busy_pr_sample_fixture(tmp_path, extended=True)
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    recorded["min_sample_days"] = days
+    row = recorded["workflows"][0]["run_pages"][-1][-1]
+    for obj in (row, recorded["jobs"][str(row["id"])][0]):
+        for key in ("created_at", "run_started_at", "updated_at", "started_at", "completed_at"):
+            if key in obj:
+                obj[key] = obj[key].replace("2026-01-21", "2026-01-18")
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run-elapsed-window"
+    run_root.mkdir()
+
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+
+    cp = doc["pr_critical_path"]
+    assert cp["sample_stop_reason"] == stop
+    assert cp["sample_min_elapsed_days"] == days
+    assert cp["sample_span_first"].startswith("2026-01-18")
+    assert f"minimum elapsed window: {days} days" in report
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+    findings_path = run_root / fixture.name / "findings.json"
+    tampered = report.replace(f"; minimum elapsed window: {days} days", "", 1)
+    assert not vr.check_pr_sample_stop_reason(tampered, findings_path).ok
+
+
 def test_pr_sample_recomputes_span_after_workflow_era_scope(
         monkeypatch, tmp_path):
     fixture = _busy_pr_sample_fixture(tmp_path, extended=True)
@@ -3159,7 +4720,10 @@ def test_busy_pr_job_population_orders_gates_by_month_like_share(
     poles = {row["name"]: row["pole_n"]
              for row in doc["pr_critical_path"]["checks"]}
     assert doc["pr_critical_path"]["sampled_pr_count"] == 154
-    assert [poles[name] for name in ("A", "B", "C", "D")] == [32, 17, 14, 1]
+    # D's one 600 s run is above D's own P95 (100 s over 154 runs), so it counts at 100 s and
+    # that PR is a five-way tie at 100 s, which credits every co-last check: A, B and C each
+    # gain that one PR. The shares keep their month-like order.
+    assert [poles[name] for name in ("A", "B", "C", "D")] == [33, 18, 15, 1]
     assert "154 PRs sampled (minimum target 100): target met" in report
     assert "154 of 100" not in report
     assert [check for check in checks if not check.skipped and not check.ok] == []
@@ -3269,8 +4833,9 @@ def test_pr_sample_page_cap_and_offline_query_budget_are_pinned(
     assert [check for check in full_checks if not check.skipped and not check.ok] == []
 
 
+@pytest.mark.parametrize("min_days", [None, 24])
 def test_pr_sample_job_list_reads_stop_at_the_shared_contract_cap(
-        monkeypatch, tmp_path):
+        monkeypatch, tmp_path, min_days):
     fixture = _pr_sample_fixture(tmp_path, second_page=False)
     responses_path = fixture / "responses.json"
     recorded = json.loads(responses_path.read_text(encoding="utf-8"))
@@ -3313,6 +4878,8 @@ def test_pr_sample_job_list_reads_stop_at_the_shared_contract_cap(
     sibling["run_pages"] = [sibling_page]
     recorded["workflows"].append(sibling)
     recorded["jobs"] = jobs
+    if min_days is not None:
+        recorded["min_sample_days"] = min_days
     responses_path.write_text(json.dumps(recorded), encoding="utf-8")
     run_root = tmp_path / "run-job-list-cap"
     run_root.mkdir()
@@ -3333,6 +4900,9 @@ def test_pr_sample_job_list_reads_stop_at_the_shared_contract_cap(
     assert cp["sample_stop_reason"] == "job_list_cap"
     assert [c for c in checks if not c.skipped and not c.ok] == []
     assert "1200 of at most 1200; cap reached" in report
+    if min_days is not None:
+        assert cp["sample_complete"] is False
+        assert f"minimum elapsed window: {min_days} days" in report
 
 
 def test_pr_sample_does_not_treat_fallback_as_target_through_full_pipeline(
@@ -3508,7 +5078,8 @@ def test_pr_sample_stops_at_era_boundary_discovered_on_later_page(
     assert cp["sample_candidate_era_door"] is True
     assert cp["sample_complete"] is False
     assert [c for c in checks if not c.skipped and not c.ok] == []
-    assert "9 of 100 PRs sampled: era door" in report
+    assert "9 of 100 PRs sampled: workflow configuration boundary reached" in report
+    assert "era door" not in report
 
 
 def test_pr_sample_verifier_rejects_doctored_stop_reason(monkeypatch, tmp_path):
@@ -3731,3 +5302,432 @@ def test_all_short_unscoped_sample_keeps_its_most_frequent_last_finisher(
     assert "`gate`" in report
     failures = [check for check in checks if not check.skipped and not check.ok]
     assert failures == [], [(check.name, check.detail) for check in failures]
+
+
+@pytest.mark.parametrize(("mode", "expected"), [
+    ("positive", "pytest-startup-collection"),
+    ("xdist", "pytest-startup-collection"),
+    ("short", None),
+    ("tests-dominate", None),
+    ("quiet", "pytest-startup-bound"),
+    ("build-dominant", "pytest-startup-collection"),
+    ("colored", "pytest-startup-collection"),
+    ("all-skipped", "pytest-startup-collection"),
+])
+def test_pytest_startup_leaf_distinguishes_observed_segments(
+        monkeypatch, tmp_path, mode, expected):
+    fixture = tmp_path / "pytest-startup"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", fixture)
+    (fixture / "pytest.ini").write_text(
+        "[pytest]\naddopts = -n 2 --dist load -p no:telemetry\n", encoding="utf-8")
+    (fixture / "conftest.py").write_text(
+        "from server import create_app\napp = create_app()\n", encoding="utf-8")
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    renders = []
+    for jobs in recorded["jobs"].values():
+        for job in jobs:
+            if job["name"] != "t32":
+                continue
+            command = "npm run build" if mode == "build-dominant" else "pytest -q" if mode == "quiet" else "pytest"
+            job["steps"][0]["name"] = f"Run {command}"
+            start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+
+            def stamp(seconds):
+                return (start + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+            startup = 20 if mode == "short" else 65
+            running = 80 if mode == "tests-dominate" else 12
+            banner = "============================= test session starts =============================="
+            collection = "2 workers [14 items]" if mode == "xdist" else "collected 14 items"
+            wall = startup + running
+            # Real pytest output: a session of 60s or more ends with `(H:MM:SS)`.
+            shown = f"{wall:.2f}s" + (f" ({timedelta(seconds=int(wall))})" if wall >= 60 else "")
+            outcome = "14 skipped" if mode == "all-skipped" else "14 passed"
+            summary = f"============================= {outcome} in {shown} =============================="
+            rows = [(0, f"##[group]Run {command}"), (0, command), (0, "##[endgroup]")]
+            if mode != "quiet":
+                rows.extend([(1, banner), (1 + startup, collection)])
+            rows.append((1 + startup + running, summary))
+            if mode == "positive":
+                rows.extend([(100, banner), (180, collection), (190, summary)])
+            if mode == "colored":
+                # `pytest --color=yes`: bold banner and collection, green summary.
+                rows = [(seconds, f"\x1b[1m{line}\x1b[0m" if line in {banner, collection}
+                         else f"\x1b[32m{line}\x1b[0m" if line == summary else line)
+                        for seconds, line in rows]
+            recorded["logs"][str(job["id"])] = "\n".join(
+                f"{stamp(seconds)} {line}" for seconds, line in rows)
+            renders.append({seconds: f"{stamp(seconds)} {line}" for seconds, line in rows})
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run"
+    run_root.mkdir()
+
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+    startup_leaves = [
+        entry["leaf_fix_key"] for entry in (doc.get("data_bundle") or {}).get("logs", [])
+        if str(entry.get("leaf_fix_key") or "").startswith("pytest-startup-")
+    ]
+    assert startup_leaves == ([expected] if expected else []), mode
+    if mode == "quiet":
+        assert "OPT78 withheld" in report
+        assert "collection boundary" in report
+    elif expected:
+        assert ("80.0s" if mode == "positive" else "65.0s") in report
+        if mode == "colored":
+            assert "[1m" not in report and "[32m" not in report and "[0m" not in report
+        if mode == "build-dominant":
+            assert "secondary observation" in report.lower()
+        else:
+            assert "no:telemetry" in report
+            assert "conftest.py" in report
+            # pytest imports the root conftest.py while configuring, before the session
+            # banner, so its cost is outside the measured startup segment.
+            assert "runs before the session banner" in report
+        assert "14 items" in report
+        findings_path = run_root / fixture.name / "findings.json"
+        tampered = report.replace("14 items", "141 items")
+        assert not vr.check_detector_leaf_agrees_with_dominant_category(tampered, findings_path).ok
+        if mode == "positive":
+            # Quoting the shorter session, with arithmetic that agrees with its own
+            # boundaries, must still fail: the verifier rebuilds the sessions from the
+            # captured log and requires the longest one.
+            shorter = report
+            rendered = next(r for r in renders if r[100] in report)
+            for longer_at, shorter_at in ((100, 1), (180, 66), (190, 78)):
+                assert rendered[longer_at] in shorter
+                shorter = shorter.replace(rendered[longer_at], rendered[shorter_at])
+            shorter = shorter.replace(
+                "observed at 80.0s, followed by 10.0s of tests",
+                "observed at 65.0s, followed by 12.0s of tests")
+            assert not vr.check_detector_leaf_agrees_with_dominant_category(
+                shorter, findings_path).ok
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_pytest_startup_verifier_enforces_the_thirty_second_floor(tmp_path):
+    body = "\n".join([
+        "- pytest startup and collection observed at 25.0s, followed by 10.0s of tests.",
+        "    2026-01-28T00:17:00Z ============================= test session starts ==============================",
+        "    2026-01-28T00:17:25Z collected 14 items",
+        "    2026-01-28T00:17:35Z ============================= 14 passed in 35.00s ==============================",
+    ])
+    problem = vr._pytest_startup_evidence_error(body, "ci.yml", "t32", tmp_path / "absent.json")
+    assert "30s" in problem
+    assert vr._pytest_startup_evidence_error(
+        body.replace("25.0s", "45.0s").replace("00:17:25Z", "00:17:45Z")
+            .replace("00:17:35Z", "00:17:55Z"),
+        "ci.yml", "t32", tmp_path / "absent.json") == ""
+
+
+def test_a_budget_reduced_job_read_cap_verifies_without_a_run_py_estimate(
+        monkeypatch, tmp_path):
+    """collect_runs.py alone stamps the reduced cap's disclosure facts (no
+    run.py estimate). The verifier accepts them when the report discloses the
+    reduction, and still rejects the same facts without the disclosure."""
+    fixture = _busy_pr_sample_fixture(tmp_path)
+    run_root = tmp_path / "run-budget-reduced-cap"
+    run_root.mkdir()
+    _, report, _ = run_fixture(fixture, monkeypatch, run_root)
+    findings_path = run_root / fixture.name / "findings.json"
+    doc = json.loads(findings_path.read_text(encoding="utf-8"))
+    cp = doc["pr_critical_path"]
+    reduced_cap = cp["sample_job_list_reads"] + 1
+    assert reduced_cap < cr._PR_SAMPLE_JOB_LIST_READ_CAP
+    cp["sample_job_list_read_cap"] = reduced_cap
+    doc["data_sources"]["request_budget"] = {
+        "rest_request_budget": 900, "max_runs": 20,
+        "pr_job_list_read_cap": reduced_cap, "reduced": True}
+    findings_path.write_text(json.dumps(doc), encoding="utf-8")
+    reads = cp["sample_job_list_reads"]
+    old_cap = f"{reads} of at most {cr._PR_SAMPLE_JOB_LIST_READ_CAP}"
+    assert old_cap in report
+    report = report.replace(old_cap, f"{reads} of at most {reduced_cap}")
+    disclosed = report + "\n> - **REST quota reduced the sample:** disclosed.\n"
+    accepted = vr.check_pr_sample_stop_reason(disclosed, findings_path)
+    assert accepted.ok, accepted.detail
+    rejected = vr.check_pr_sample_stop_reason(report, findings_path)
+    assert not rejected.ok
+    assert "reduced sample lacks a valid, disclosed REST budget" in rejected.detail
+@pytest.mark.parametrize(("mode", "duration", "fires"), [
+    ("dedicated", 80, True), ("package", 80, True),
+    ("inline", 80, True), ("workers", 130, True),
+    ("snapshot", 80, True), ("runtime-sql", 80, True),
+    ("named", 80, True), ("named-inline", 80, True), ("other-job-template", 80, True),
+    ("dedicated", 18, False), ("inline", 45, False),
+    ("existing-db", 80, False), ("migration-job", 80, False),
+    ("keepdb", 80, False), ("opaque-fast", 10, False), ("opaque-quiet", 80, False),
+    ("two-suites", 80, False), ("two-suites-long", 80, True), ("package-hooks", 80, False),
+    ("other-package-hooks", 80, True),
+    ("untimed", 130, False), ("opaque", 80, False),
+])
+def test_test_database_rebuild_is_timed_or_withheld(
+        monkeypatch, tmp_path, mode, duration, fires):
+    fixture = tmp_path / "test-database"
+    shutil.copytree(FIXTURE_ROOT / "serial-chain", fixture)
+    responses_path = fixture / "responses.json"
+    recorded = json.loads(responses_path.read_text(encoding="utf-8"))
+    sql_input = mode in {"snapshot", "runtime-sql"}
+    dedicated = sql_input or mode in {
+        "dedicated", "package", "opaque", "opaque-fast", "named", "existing-db",
+        "migration-job", "other-job-template", "opaque-quiet", "package-hooks",
+        "other-package-hooks"}
+    command = {"dedicated": "python manage.py migrate",
+               "other-job-template": "python manage.py migrate",
+               "named": "python manage.py migrate",
+               "migration-job": "python manage.py migrate",
+               "existing-db": "alembic upgrade head",
+               "package": "npm run prepare-db",
+               "package-hooks": "npm run prepare-db",
+               "other-package-hooks": "npm run prepare-db",
+               "opaque": "./scripts/prepare-test-db.sh",
+               "opaque-fast": "./scripts/prepare-test-db.sh",
+               "opaque-quiet": "./scripts/prepare-test-db.sh"}.get(
+                   mode, "python manage.py test")
+    if sql_input:
+        command = "psql -f schema.sql"
+        schema = ("CREATE TABLE accounts (id INTEGER);\n" if mode == "snapshot"
+                  else "\\i generated.sql\n")
+        (fixture / "schema.sql").write_text(schema, encoding="utf-8")
+    # GitHub shows a step's `name:` in the timeline; its log group keeps `Run <command>`.
+    display = {"named": "Prepare database", "named-inline": "Django tests"}.get(
+        mode, f"Run {command}")
+    # Django's own runner prints the database setup the inline path reads.
+    after = "echo migrations-ok" if mode == "migration-job" else "python manage.py test"
+    if mode == "other-package-hooks":
+        # Another package's hooks: npm runs only the root package.json here.
+        web = fixture / "packages" / "web"
+        web.mkdir(parents=True)
+        (web / "package.json").write_text(json.dumps({"scripts": {
+            "prepare-db": "node scripts/seed.js",
+            "postprepare-db": "node scripts/build-assets.js"}}), encoding="utf-8")
+    if mode in {"package", "package-hooks", "other-package-hooks"}:
+        scripts = {"prepare-db": "alembic upgrade head"}
+        if mode == "package-hooks":
+            # npm runs the post hook inside the same step, outside the schema build.
+            scripts["postprepare-db"] = "node scripts/build-assets.js"
+        (fixture / "package.json").write_text(json.dumps({"scripts": scripts}),
+                                              encoding="utf-8")
+    workflow_path = fixture / "workflows" / "ci.yml"
+    named = f"      - name: {display}\n        run: {command}\n" if mode.startswith(
+        "named") else f"      - run: {command}\n"
+    # A job-scoped database service is created empty for every job.
+    services = ("    services:\n      postgres:\n        image: postgres:16\n"
+                if dedicated and mode != "existing-db" else "")
+    later = f"      - run: {after}\n" if dedicated else ""
+    if mode == "other-job-template":
+        # Another job runs the same command under a templated name. The join is
+        # scoped to the captured job, so it must not make this step ambiguous.
+        later += ("  other:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n"
+                  "        node: [18, 20]\n    steps:\n"
+                  f"      - name: Tests ${{{{ matrix.node }}}}\n        run: {command}\n")
+    workflow_path.write_text(workflow_path.read_text(encoding="utf-8").replace(
+        "    steps:\n      - run: make test-32\n", services + "    steps:\n" + named + later),
+        encoding="utf-8")
+    for jobs in recorded["jobs"].values():
+        for job in jobs:
+            if job["name"] != "t32":
+                continue
+            start = datetime.fromisoformat(job["started_at"].replace("Z", "+00:00"))
+
+            def stamp(seconds):
+                return (start + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+            if duration == 18:
+                job["completed_at"] = stamp(100)
+            name = f"Run {command}"
+            if dedicated:
+                job["steps"] = [{
+                    "name": display, "started_at": stamp(0), "completed_at": stamp(duration),
+                }, {"name": f"Run {after}", "started_at": stamp(duration),
+                    "completed_at": job["completed_at"]}]
+                result = ("CREATE TABLE" if sql_input else
+                          "INFO  [alembic.runtime.migration] Running upgrade  -> 0001, init"
+                          if mode == "existing-db" else "  Applying app.0001_initial... OK")
+                lines = [f"{stamp(0)} ##[group]{name}", f"{stamp(0)} {command}",
+                         f"{stamp(0)} ##[endgroup]", f"{stamp(duration)} {result}",
+                         f"{stamp(duration + 1)} ##[group]Run {after}"]
+                if mode == "opaque-quiet":
+                    del lines[3]  # the script prints nothing; the next step closes it
+            else:
+                job["steps"][0]["name"] = display
+                lines = [f"{stamp(0)} ##[group]{name}", f"{stamp(0)} {command}",
+                         f"{stamp(0)} ##[endgroup]"]
+
+                def line(seconds, content):
+                    return (f"{stamp(seconds)} {content}" if mode != "untimed" else content)
+
+                created = ("Using existing test database for alias 'default' ('test_app_gw0')..."
+                           if mode == "keepdb" else
+                           "Creating test database for alias 'default' ('test_app_gw0')...")
+                lines += [
+                    line(10, created),
+                    line(10 + duration // 2, "  Applying app.0001_initial... OK"),
+                ]
+                if mode == "workers":
+                    lines.append(line(11 + duration // 2,
+                                      "Creating test database for alias 'default' ('test_app_gw1')..."))
+                if mode.startswith("two-suites"):
+                    # Two Django suites in one step: the first suite's tests run
+                    # between the two builds and are not schema setup.
+                    build = duration // 2 if mode == "two-suites-long" else 5
+                    lines[-2:] = [
+                        line(10, "Creating test database for alias 'default'..."),
+                        line(10 + build, "  Applying app.0001_initial... OK"),
+                        line(100, "Ran 40 tests in 50.000s"),
+                        line(100, "Destroying test database for alias 'default'..."),
+                        line(101, "Creating test database for alias 'default'..."),
+                    ]
+                    lines.append(line(101 + build, "  Applying app.0002_account... OK"))
+                else:
+                    lines.append(line(10 + duration, "  Applying app.0002_account... OK"))
+            recorded["logs"][str(job["id"])] = "\n".join(lines)
+    responses_path.write_text(json.dumps(recorded), encoding="utf-8")
+    run_root = tmp_path / "run"
+    run_root.mkdir()
+
+    doc, report, checks = run_fixture(fixture, monkeypatch, run_root)
+    hits = [row for row in doc["findings"] if row.get("pattern") == "OPT116"]
+    assert bool(hits) is fires, "expected a measured test schema build"
+    if fires:
+        fact = hits[0]["test_schema_build"]
+        assert fact["seconds"] == duration
+        assert fact["step"] == display
+        assert fact["migrations"] == (0 if sql_input else 1 if dedicated else 2)
+        assert fact["worker_databases"] == (2 if mode == "workers" else 0)
+        assert hits[0]["runner_min_saving"] is None
+        assert fact["start_line"].strip() in report
+        assert fact["end_line"].strip() in report
+        assert ("Consider a dump or service image" in report) is (mode == "snapshot")
+        assert "Keep a full from-empty migration run" in report
+        findings_path = run_root / fixture.name / "findings.json"
+        tampered = report.replace(fact["end_line"], "missing completion line", 1)
+        assert not vr.check_test_schema_build(tampered, findings_path).ok
+        captured = doc["data_bundle"]
+        entry = next(entry for entry in captured["logs"] if entry["job_id"] == fact["job_id"])
+        captured_log = Path(captured["logs_dir"]) / entry["file"]
+        log_text = captured_log.read_text(encoding="utf-8")
+        captured_log.write_text(
+            log_text.replace(fact["end_line"], "missing completion line", 1), encoding="utf-8")
+        assert not vr.check_test_schema_build(report, findings_path).ok
+    withheld = any(entry.get("leaf_fix_key") == "test-schema-build-withheld"
+                   for entry in doc["data_bundle"]["logs"])
+    # A short setup step is quiet: no finding and no withheld leaf.
+    assert withheld is (mode in {"untimed", "opaque", "opaque-quiet"})
+    if mode in {"untimed", "opaque", "opaque-quiet"}:
+        assert f"**Guarded check:** `Run {command}`." in report
+        assert "Schema-build estimate withheld because" in report
+    assert [check for check in checks if not check.skipped and not check.ok] == []
+
+
+def test_every_rendered_test_schema_build_quotes_its_boundaries(tmp_path):
+    # Nine measured setups: the appendix lists eight locations, but the verifier
+    # binds every OPT116 finding's boundaries, so the renderer must quote them all.
+    findings = []
+    for index in range(9):
+        finding = {
+            "pattern": "OPT116", "id": f"f{index}", "severity": "HIGH",
+            "title": "The Test Database Is Rebuilt From an Empty Schema on Every Run",
+            "workflow_file": f"ci{index}.yml", "job": f"test{index}",
+            "affected_jobs": [f"test{index}"], "evidence": "setup",
+            "fix_strategy": "Keep a full from-empty migration run on the default branch.",
+            "runner_min_saving": None, "wall_clock_p50_s": None,
+            "modeled_step_saving_ceiling_s": 80.0,
+            "test_schema_build": {
+                "seconds": 80.0, "migrations": 2, "worker_databases": 0,
+                "start_line": f"Creating test database for alias 'default' ('db{index}')...",
+                "end_line": f"  Applying app{index}.0002_account... OK", "job_id": index,
+            },
+        }
+        finding["size_note"] = (
+            "Measured schema build: 80.0s. 2 migration applications observed. "
+            "This is an uncredited saving ceiling.")
+        findings.append(finding)
+    lines = bp._also_noticed_block(findings, "http://cat")[0]
+    report = "\n".join(lines)
+    assert "## 🧹 Also noticed" in report
+    findings_path = tmp_path / "findings.json"
+    findings_path.write_text(json.dumps({"findings": findings}), encoding="utf-8")
+    assert "app8.0002_account" in report
+    check = vr.check_test_schema_build(report, findings_path)
+    assert check.ok, check.detail
+
+
+
+
+@pytest.mark.parametrize(("entry", "hooks_in", "nx_project", "hooked"), [
+    ("lerna run prepare-db (packages/api)", None, False, False),
+    ("lerna run prepare-db (packages/api)", "packages/api", False, True),
+    ("lerna run prepare-db (packages/api)", "", False, False),
+    ("turbo run prepare-db (packages/api)", "packages/api", False, True),
+    ("nx run api:prepare-db", None, True, False),
+    ("nx run api:prepare-db", "packages/api", True, True),
+    ("nx run api:prepare-db", None, False, True),
+    ("make run prepare-db", None, False, True),
+])
+def test_test_schema_hooks_follow_the_task_runner_owner(
+        tmp_path, entry, hooks_in, nx_project, hooked):
+    # A task runner names the package it runs the script in. Only that
+    # package's npm hooks run with it; an owner that cannot be proven withholds.
+    from detectors import CollectedRuns
+    from detectors import opt116_test_schema_build as schema_build
+
+    scripts = {"": {"prepare-db": "echo root"},
+               "packages/api": {"prepare-db": "alembic upgrade head"}}
+    if hooks_in is not None:
+        scripts[hooks_in]["postprepare-db"] = "node scripts/build-assets.js"
+    if nx_project:
+        (tmp_path / "packages" / "api").mkdir(parents=True)
+        (tmp_path / "packages" / "api" / "project.json").write_text(json.dumps({
+            "name": "api", "root": "packages/api", "targets": {"prepare-db": {
+                "executor": "nx:run-script", "options": {"script": "prepare-db"}}},
+        }), encoding="utf-8")
+    context = CollectedRuns(
+        root=tmp_path, workflows={}, runs={}, jobs={}, volumes={}, poles=(),
+        pole_logs=(), package_state={"package_scripts": scripts, "truncated": False})
+    assert schema_build._hooked(context, "", [entry]) is hooked
+
+
+def _schema_dedicated(monkeypatch, tmp_path, leaf):
+    from types import SimpleNamespace
+
+    from detectors import CollectedRuns
+    from detectors import opt116_test_schema_build as schema_build
+
+    monkeypatch.setattr(cr, "_resolve_run_leaves",
+                        lambda *args, **kwargs: SimpleNamespace(unresolved=[], leaves=[leaf]))
+    spec = {"services": {"postgres": {"image": "postgres:16"}},
+            "steps": [{"run": "npx nx run-many -t prepare-db"},
+                      {"run": "python manage.py test"}]}
+    context = CollectedRuns(
+        root=tmp_path, workflows={}, runs={}, jobs={}, volumes={}, poles=(),
+        pole_logs=(), package_state={"package_scripts": {}, "truncated": False})
+    rows = [("2026-01-28T00:15:20Z ##[group]Run npx nx run-many -t prepare-db",
+             "##[group]Run npx nx run-many -t prepare-db", None),
+            ("2026-01-28T00:16:40Z CREATE TABLE", "CREATE TABLE", None)]
+    return schema_build._dedicated(context, {"jobs": {"t": spec}}, spec, 0, rows, 80.0)
+
+
+def test_test_schema_task_runner_must_prove_the_command_it_ran(monkeypatch, tmp_path):
+    # Nx may run a configured target instead of the package script it names.
+    leaf = {"tokens": ["psql", "-f", "schema.sql"], "wd": "", "chain": [],
+            "task_runner": {"tool": "nx", "selection_unknown": True}}
+    assert _schema_dedicated(monkeypatch, tmp_path, leaf) is None
+
+
+@pytest.mark.parametrize(("literal_in", "expected"), [
+    ("packages/api", "packages/api/schema.sql"), ("", ""),
+])
+def test_test_schema_snapshot_reads_the_sql_where_it_runs(
+        monkeypatch, tmp_path, literal_in, expected):
+    # The task runner runs psql inside packages/api: that schema.sql is the input,
+    # not a same-named file at the step's working directory.
+    for directory in ("", "packages/api"):
+        (tmp_path / directory).mkdir(parents=True, exist_ok=True)
+        (tmp_path / directory / "schema.sql").write_text(
+            "CREATE TABLE accounts (id INTEGER);\n" if directory == literal_in
+            else "\\i generated.sql\n", encoding="utf-8")
+    leaf = {"tokens": ["psql", "-f", "schema.sql"], "wd": "packages/api", "chain": [],
+            "task_runner": {"tool": "nx"}}
+    fact = _schema_dedicated(monkeypatch, tmp_path, leaf)
+    assert fact is not None and fact["snapshot_input"] == expected

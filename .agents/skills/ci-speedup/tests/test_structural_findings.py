@@ -31,6 +31,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 _SKILL_DIR = Path(__file__).resolve().parents[1]
 _SCRIPTS = _SKILL_DIR / "scripts"
 sys.path.insert(0, str(_SCRIPTS))
@@ -4420,6 +4422,88 @@ def test_collect_uses_pr_check_run_timing_when_declared_pr_workflow_sample_is_pu
     ), "no structural fix should be inferred from all-events push job timing"
 
 
+@pytest.mark.parametrize("condition", ["", "job", "step", "computed runner",
+                                       "inputs step", "inputs job", "event matrix",
+                                       "reusable workflow"])
+def test_non_pr_step_drill_requires_the_same_job_across_events(monkeypatch, tmp_path, condition):
+    import verify_report as vr
+    class SameJobClient(_FakeDeclaredPrButPushSampleClient):
+        def __init__(self) -> None:
+            super().__init__()
+            if condition == "inputs step":
+                # The jobs API lists every declared step, skipped ones included,
+                # so the step-name sequence alone cannot tell the two events apart.
+                for jobs in self._jobs.values():
+                    for job in jobs:
+                        if job["name"] == "Windows (firefox)":
+                            job["steps"].append({**job["steps"][0], "name": "e2e"})
+
+        def json(self, endpoint: str, allow_missing: bool = False):
+            if endpoint.endswith("contents/.github/workflows/secondary.yml"):
+                spec = {"name": "Windows (firefox)", "runs-on": "ubuntu-latest",
+                        "steps": [{"name": "run", "run": "npm test"}]}
+                if condition == "job":
+                    spec["if"] = "github.event_name == 'push'"
+                elif condition == "step":
+                    spec["steps"][0]["if"] = "github.event.pull_request.draft == false"
+                elif condition == "computed runner":
+                    spec["runs-on"] = "${{ github.event.inputs.runner }}"
+                elif condition == "inputs step":
+                    # `inputs` is set only for workflow_dispatch / workflow_call.
+                    spec["steps"].append({"name": "e2e", "if": "inputs.full",
+                                          "run": "npm run e2e"})
+                elif condition == "inputs job":
+                    spec["if"] = "inputs.full != true"
+                elif condition == "event matrix":
+                    spec["name"] = "Windows"
+                    spec["strategy"] = {"matrix": {"browser":
+                        "${{ fromJSON(github.event_name == 'push' && '[\"firefox\"]'"
+                        " || '[\"chrome\"]') }}"}}
+                elif condition == "reusable workflow":
+                    spec = {"name": "Windows (firefox)",
+                            "uses": "./.github/workflows/reusable.yml"}
+                raw = json.dumps({"on": ["push", "pull_request"], "jobs": {"win": spec}})
+                return {"content": base64.b64encode(raw.encode()).decode()}
+            return super().json(endpoint, allow_missing)
+
+    monkeypatch.setattr(cr, "GhClient", SameJobClient)
+    doc = {"repo": "o/r", "skill_commit_sha": "installed:unversioned",
+           "workflow_job_graph": {
+        ".github/workflows/secondary.yml": {"win": {"name": "Windows (firefox)", "needs": []}},
+        ".github/workflows/lint.yml": {"lint": {"name": "lint", "needs": []}},
+    }, "findings": [{"id": "f1", "workflow_file": ".github/workflows/secondary.yml"},
+                    {"id": "f2", "workflow_file": ".github/workflows/lint.yml"}]}
+    out = cr.collect(doc, "o/r", max_runs=8, shallow_runs=8)
+    pole = out["pr_critical_path"]["poles"][0]
+    assert pole["p50_s"] == 300
+    assert pole["timing_source"] == "pr_check_runs"
+    report = bp.render(out, {}, {}, {}, "2026-07-06")
+    if condition:
+        assert "job_timing_unavailable" in pole
+        assert "non_pr_step_drill" not in pole
+        assert "workflow-job drill withheld" in report
+    else:
+        assert pole["non_pr_step_drill"]["events"] == ["push"]
+        assert pole["non_pr_step_drill"]["steps"][0]["p50_s"] == 900
+        assert "job_timing_unavailable" not in pole
+        assert "Step breakdown from non-PR runs (push)" in report
+        assert "workflow-job drill withheld" not in report
+        path = tmp_path / "findings.json"
+        path.write_text(json.dumps(out), encoding="utf-8")
+        report_path = tmp_path / "report.md"
+        report_path.write_text(report, encoding="utf-8")
+        report_path.with_name("report.md.claims.json").write_text(
+            json.dumps(bp._LAST_CLAIMS.to_json()), encoding="utf-8")
+        failed = [(c.name, c.detail) for c in vr.run_checks(
+            report, report_path, path, skill_repo=None) if not c.ok and not c.skipped]
+        assert failed == []
+        check = vr.check_non_pr_step_drill_source(report, path)
+        assert check.ok, check.detail
+        lied = report.replace("Step breakdown from non-PR runs (push)",
+                              "Step breakdown from non-PR runs (schedule)")
+        assert not vr.check_non_pr_step_drill_source(lied, path).ok
+
+
 # ---------------------------------------------------------------------------
 # Relative triage RECOVERY — the absolute 90s floor is only a coarse pre-filter.
 #
@@ -5250,7 +5334,7 @@ def test_vr_pole_frequencies_matches_engine():
     """`_vr_pole_frequencies` (from populations, slowest-first) must agree with the engine's
     `collect_runs._pole_frequencies` (from per-PR check maps) for the same PRs — else the invariant
     judges the headline against a pole count the engine never computed. Covers candidate
-    restriction, job-p50 capping, and co-slowest TIES (all three must match)."""
+    restriction and co-slowest TIES on spans with no start offsets (both must match)."""
     vr = _load_vr_module()
     # per-PR check maps (engine input) and the slowest-first populations shape (verifier input).
     per_sha = ([{"check-packages": 180.0, "heavy": 1400.0}] * 4
@@ -5269,17 +5353,9 @@ def test_vr_pole_frequencies_matches_engine():
     ver_t = vr._vr_pole_frequencies(_populations_from_maps(tied), {"A", "B"})
     assert eng_t == {"A": 5, "B": 5} and ver_t == {"A": 5, "B": 5}
 
-    # CAP: a raw span inflated above the job p50 is de-inflated before the argmax, so an inflated
-    # light check does NOT out-rank a stable heavier one (engine caps; populations are pre-capped
-    # so the verifier compares against already-capped magnitudes).
-    caps = {"light": 200.0, "heavy": 300.0}
-    inflated = [{"light": 900.0, "heavy": 300.0}] * 6   # light's raw span 900 > its p50 cap 200
-    eng_c = cr._pole_frequencies(inflated, {"light", "heavy"}, caps)
-    assert eng_c["heavy"] == 6 and eng_c["light"] == 0
-    # populations feed the verifier already capped (min(raw, cap)); it must agree.
-    capped_pops = _populations_from_maps([{k: min(v, caps[k]) for k, v in m.items()}
-                                          for m in inflated])
-    assert vr._vr_pole_frequencies(capped_pops, {"light", "heavy"}) == {"heavy": 6}
+    # The populations path is the verifier's rule for findings that predate the stamped
+    # `pole_basis`; the finish-time rule the engine ranks by now is pinned in
+    # tests/test_long_pole_finish_order.py (measured time, no p50 cap, P95 clip, late re-runs).
 
 
 def _populations_from_maps(per_sha):

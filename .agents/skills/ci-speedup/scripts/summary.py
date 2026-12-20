@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shlex
 import sys
@@ -23,7 +24,8 @@ from typing import Any
 _DIR = Path(__file__).resolve().parent
 if str(_DIR) not in sys.path:
     sys.path.insert(0, str(_DIR))
-from pr_sample_contract import pr_sample_goal_text
+from pr_sample_contract import pr_sample_goal_text, pr_sample_stop_reason_label
+from sling_source import timing_source_cell
 
 def _clock(s: Any) -> str:
     if s is None:
@@ -496,7 +498,8 @@ def empty_spine_diagnostics(doc: dict[str, Any], findings_path: str,
 
 
 def render_command(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
-                   out_path: str = "REPORT.md", data_dir: str | None = None) -> str:
+                   out_path: str = "REPORT.md", data_dir: str | None = None,
+                   *, bmf: bool = False, minute_budget: float = 5.0) -> str:
     """The ready-to-run `blocking_path.py` command with per-pole `--log/--steps/--mag`
     bindings pre-filled from the captured `data_bundle`. Empty string when the run
     captured no drill logs (the report still renders level-1 + P50 step bars)."""
@@ -522,8 +525,11 @@ def render_command(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
 
     # --in/--out are interpolated into a shell command, so quote them too (a repo path
     # with a space would otherwise emit a command that breaks immediately).
+    mode = " --bmf" if bmf else ""
+    if not bmf and minute_budget != 5.0:
+        mode += f" --minute-budget {minute_budget:g}"
     parts = [f"python3 scripts/blocking_path.py --in {shlex.quote(findings_path)} "
-             f"--out {shlex.quote(out_path)}"]
+             f"--out {shlex.quote(out_path)}" + mode]
     for i, (key, e) in enumerate(zip(keys, logs)):
         wf = Path(str(e.get("workflow_file") or "")).name
         if "=" in key or not (unique and _match_key(dmap, wf, str(e.get("check") or "")) == i):
@@ -545,7 +551,8 @@ def render_command(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
 
 def build_summary(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
                   data_dir: str | None = None, out_path: str = "REPORT.md",
-                  root: str | None = None) -> str:
+                  root: str | None = None, *, bmf: bool = False,
+                  minute_budget: float = 5.0) -> str:
     """A compact, agent-facing digest of the findings JSON: the gating resolution,
     the addressable long poles (with fileless/managed checks flagged — auto-demoted
     when something else out-gates them (they aren't `critical_path_check`), or called out
@@ -593,6 +600,12 @@ def build_summary(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
                    "rulesets and branch protection, but at least one source was unavailable. "
                    "Ranking falls back to the slowest checks across sampled PRs.")
     out.append("")
+
+    # Where the run timings came from (issue #562): sling when installed, signed in and
+    # able to read the repository; gh otherwise. Fixed labels only.
+    if isinstance(doc.get("timing_sources"), dict):
+        out.append("Timing source: " + timing_source_cell(doc["timing_sources"]) + ".")
+        out.append("")
 
     repo_pub = cp.get("required_checks_repo_published") or []
     if repo_pub and not cp.get("unresolved_reason"):
@@ -753,17 +766,56 @@ def build_summary(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
         scope = (" — recency-only (external required suite, no PR carried it)"
                  if (cp.get("required_suite_unsatisfiable")
                      and stop_reason != "required_suite_empty") else "")
-        reason = str(cp.get("sample_stop_reason") or (
-            "target_met" if cp.get("sample_complete") else "candidates_exhausted"
-        )).replace("_", " ")
+        reason = pr_sample_stop_reason_label(cp.get("sample_stop_reason") or (
+            "target_met" if cp.get("sample_complete") else "candidates_exhausted"))
         out.append(
             f"Sample: {spr} of {tgt} PRs sampled: {reason} ({complete}{gap}){scope}.")
     # The gh API cost, from the same stamp the report's Data sources line quotes, so a
     # run on a shared API budget sees it here, before rendering (2026-11-03 dogfood).
     ds = doc.get("data_sources") if isinstance(doc.get("data_sources"), dict) else {}
+    usage = ds.get("api_usage")
+    if isinstance(usage, dict):
+        core = usage.get("rest_core_requests")
+        search = usage.get("rest_search_requests")
+        preflight = usage.get("preflight_rest_requests", 0)
+        graphql_points = usage.get("graphql_points")
+        rest_left = usage.get("rest_remaining")
+        graphql_left = usage.get("graphql_remaining")
+        if all(type(count) is int for count in (core, search, preflight)):
+            out.append(
+                f"REST requests: {core + search + preflight} "
+                f"({core} core, {search} search, {preflight} preflight). "
+                + (f"Core quota remaining: {rest_left}." if type(rest_left) is int
+                   else "Core quota remaining: unavailable."))
+        points = str(graphql_points) if type(graphql_points) is int else "unavailable"
+        remaining = str(graphql_left) if type(graphql_left) is int else "unavailable"
+        out.append(f"GraphQL points: {points}. GraphQL quota remaining: {remaining}.")
     calls = ds.get("gh_query_count")
+    if isinstance(usage, dict):
+        measured = [usage.get(key, 0) for key in (
+            "rest_core_requests", "rest_search_requests", "preflight_rest_requests",
+            "graphql_requests")]
+        if all(type(count) is int for count in measured):
+            calls = sum(measured)
     if isinstance(calls, int) and not isinstance(calls, bool) and calls > 0:
-        cost = f"gh API cost: {calls} call(s)"
+        cost = f"Actual gh API cost: {calls} call(s)"
+        estimate = ds.get("request_estimate")
+        if isinstance(estimate, dict):
+            request_low = estimate.get("request_low")
+            request_high = estimate.get("request_high")
+            log_low = estimate.get("log_low")
+            log_high = estimate.get("log_high")
+            if all(isinstance(value, int) and not isinstance(value, bool)
+                   for value in (request_low, request_high, log_low, log_high)):
+                cost += (
+                    f"; estimate was {request_low}-{request_high} JSON request(s)"
+                    f" + {log_low}-{log_high} log download(s)"
+                )
+                other = sum(v for v in (estimate.get("graphql_high"),
+                                        estimate.get("search_high"))
+                            if isinstance(v, int) and not isinstance(v, bool))
+                if other:
+                    cost += f" + up to {other} GraphQL/search request(s)"
         secs = _num((doc.get("timings") or {}).get("scripted_total_s"))
         if secs:
             cost += f" in ~{_clock(secs)}"
@@ -774,14 +826,18 @@ def build_summary(doc: dict[str, Any], findings_path: str = "FINDINGS.json",
     out.append("")
 
     # The render command — so the agent never reads blocking_path.py to invoke it.
-    cmd = render_command(doc, findings_path=findings_path, out_path=out_path, data_dir=data_dir)
+    cmd = render_command(doc, findings_path=findings_path, out_path=out_path,
+                         data_dir=data_dir, bmf=bmf,
+                         minute_budget=minute_budget)
     if cmd:
         out.append("Render the report with (drill logs already captured — run verbatim):")
         out.append(cmd)
     else:
         out.append("No drill logs were captured; render with: "
                    f"python3 scripts/blocking_path.py --in {shlex.quote(findings_path)} "
-                   f"--out {shlex.quote(out_path)}")
+                   f"--out {shlex.quote(out_path)}" + (" --bmf" if bmf else "")
+                   + (f" --minute-budget {minute_budget:g}"
+                      if not bmf and minute_budget != 5.0 else ""))
     return "\n".join(out)
 
 
@@ -790,14 +846,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("findings", type=Path, help="Path to findings.json")
     ap.add_argument("--data-dir", default=None, help="Drill-log dir for the render command.")
     ap.add_argument("--out", default="REPORT.md", help="Report path for the render command.")
+    ap.add_argument("--minute-budget", type=float, default=5.0,
+                    help="Added runner-minute budget percentage for the render command.")
     args = ap.parse_args(argv)
+    if not math.isfinite(args.minute_budget) or args.minute_budget < 0:
+        ap.error("--minute-budget must be a finite non-negative percentage")
     try:
         doc = json.loads(args.findings.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
         print(f"ERROR: cannot read findings JSON ({e})", file=sys.stderr)
         return 1
     print(build_summary(doc, findings_path=str(args.findings),
-                        data_dir=args.data_dir, out_path=args.out))
+                        data_dir=args.data_dir, out_path=args.out,
+                        minute_budget=args.minute_budget))
     return 0
 
 

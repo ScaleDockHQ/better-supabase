@@ -306,6 +306,26 @@ def test_below_floor_job_saves_bill_not_wall_clock():
     assert "below the cluster floor" in f["size_note"]
 
 
+def test_opt16_repeated_analysis_variant_is_unsized_with_its_reason():
+    # The combined analysis still runs once, so the flat OPT16 default (one
+    # whole duplicate command) is not a saving this variant has measured.
+    f = {"pattern": "OPT16", "affected_jobs": ["test"],
+         "opt16_analysis_repeat": {"tool": "knip", "steps": 2}}
+    _size_finding(f, _CRIT, monthly_volume=1000)
+    assert f["wall_clock_p50_s"] is None
+    assert f["runner_min_saving"] is None
+    assert f["tier"] == 2
+    assert f["realization"] == "none"
+    assert f["size_note"].startswith("runner-minute saving: unsized (")
+    assert "combined" in f["size_note"]
+
+
+def test_opt16_identical_duplicate_keeps_its_modeled_saving():
+    f = {"pattern": "OPT16", "affected_jobs": ["test"]}
+    _size_finding(f, _CRIT, monthly_volume=1000)
+    assert f["runner_min_saving"] and f["runner_min_saving"] > 0
+
+
 def test_long_pole_job_keeps_wall_clock_credit():
     # `test` IS the long pole (400s > 100s floor) → wall-clock credited.
     f = {"pattern": "OPT61", "affected_jobs": ["test"]}
@@ -711,6 +731,63 @@ def test_sharded_bases_detects_split_axis_and_pytest_split_command():
     sharded = _sharded_bases(doc)
     assert "integration-app-harness" in sharded
     assert "integration-app-harness-playwright" not in sharded
+
+
+def test_go_matrix_repeated_filters_are_not_called_already_sharded(tmp_path):
+    """#462: reaching ``-run`` is not a partition when every leg repeats it."""
+    from collect_runs import _sharded_bases
+    doc = {"jobs": {"go-tests": {
+        "strategy": {"matrix": {"filter": ["^TestCLI$", "^TestCLI$"]}},
+        "steps": [{"run": "go test ./cmd/app -run '${{ matrix.filter }}'"}],
+    }}}
+    package = tmp_path / "cmd" / "app"
+    package.mkdir(parents=True)
+    (package / "app_test.go").write_text(
+        "package app\nfunc TestCLI(t *testing.T) {}\nfunc TestConfig(t *testing.T) {}\n",
+        encoding="utf-8")
+    assert "go-tests" not in _sharded_bases(doc, tmp_path)
+
+
+def test_go_matrix_filters_must_partition_readable_package_tests_exactly(tmp_path):
+    from collect_runs import _sharded_bases
+    package = tmp_path / "cmd" / "app"
+    package.mkdir(parents=True)
+    (package / "app_test.go").write_text(
+        "package app\nfunc TestCLI(t *testing.T) {}\nfunc TestConfig(t *testing.T) {}\n",
+        encoding="utf-8")
+
+    def workflow(filters):
+        return {"jobs": {"go-tests": {
+            "strategy": {"matrix": {"filter": filters}},
+            "steps": [{"run": "go test ./cmd/app -run '${{ matrix.filter }}'"}],
+        }}}
+
+    assert "go-tests" in _sharded_bases(
+        workflow(["^TestCLI$", "^TestConfig$"]), tmp_path)
+    assert "go-tests" not in _sharded_bases(
+        workflow(["^Test.*$", "^TestCLI$"]), tmp_path)
+    assert "go-tests" not in _sharded_bases(
+        workflow(["^TestCLI$"]), tmp_path)
+
+
+def test_opt24_discloses_an_unverified_go_matrix_partition(tmp_path):
+    from collect_runs import _detect_opt24_long_test_no_sharding, _sharded_bases
+    package = tmp_path / "cmd" / "app"
+    package.mkdir(parents=True)
+    (package / "app_test.go").write_text(
+        "package app\nfunc TestCLI(t *testing.T) {}\nfunc TestConfig(t *testing.T) {}\n",
+        encoding="utf-8")
+    workflow = {"jobs": {"go-tests": {
+        "strategy": {"matrix": {"filter": ["^Test.*$", "^TestCLI$"]}},
+        "steps": [{"run": "go test ./cmd/app -run '${{ matrix.filter }}'"}],
+    }}}
+    runs = [[_opt24_job("go-tests", 400)] for _ in range(4)]
+    findings = _detect_opt24_long_test_no_sharding(
+        "ci.yml", runs, 0, sharded_bases=_sharded_bases(workflow, tmp_path),
+        wf_doc=workflow, repo_root=tmp_path)
+    assert len(findings) == 1
+    assert "do not partition the tests" in findings[0]["evidence"]
+    assert "`TestCLI` runs in 2 legs" in findings[0]["evidence"]
 
 
 def test_opt24_suppressed_for_already_sharded_base_keeps_unsharded_sibling():

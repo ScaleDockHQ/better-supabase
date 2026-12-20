@@ -24,6 +24,8 @@ no fix-subagent phase. After this driver, the orchestrator just renders with
 Usage:
     run.py --root REPO --out FINDINGS.json [--repo owner/repo]
            [--target N] [--with-logs] [--catalog PATH]
+           [--accept-request-estimate]
+           [--account-weekly-series PATH]
            [--skill-commit-sha SHA] [--commit-sha SHA]
     # writes FINDINGS.json; then render it with `blocking_path.py --in FINDINGS.json`.
     # scan stderr flows straight through, so coverage warnings are visible.
@@ -42,17 +44,28 @@ surface and stop on, never render over.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import math
+import os
+import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 _DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_DIR))
 from summary import build_summary  # noqa: E402  (sibling module; needs _DIR on path)
-from before_after import advance_verification, GhVerificationClient  # noqa: E402
+from before_after import (  # noqa: E402
+    advance_verification,
+    GhVerificationClient,
+    summarize_account_weekly,
+)
 from pr_sample_contract import pr_sample_goal_text  # noqa: E402
+from installed_skill import has_extra_files, latest_release  # noqa: E402
+from checkout_freshness import audited_tree, print_checkout_line, stamp  # noqa: E402
 
 
 def _git_short_sha(repo_dir: Path, short: bool = True) -> str | None:
@@ -70,6 +83,21 @@ def _git_short_sha(repo_dir: Path, short: bool = True) -> str | None:
         return None
     sha = r.stdout.strip()
     return sha if r.returncode == 0 and sha else None
+
+
+def _skill_checkout_sha(scripts_dir: Path) -> str | None:
+    """Use a commit only for the source checkout's tracked skill entry point."""
+    try:
+        tracked = subprocess.run(
+            ["git", "-C", str(scripts_dir), "ls-files", "--full-name",
+             "--error-unmatch", "--", "run.py"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if tracked.returncode == 0 and tracked.stdout.strip() == "skills/ci-speedup/scripts/run.py":
+        return _git_short_sha(scripts_dir)
+    return None
 
 
 # The terminal provenance form: an installed skill copy with no git repo AND no
@@ -138,6 +166,178 @@ def _skill_lock_provenance(skill_root: Path) -> str:
 _STEP_TIMEOUT_S = 900
 
 
+class _RequestEstimate(NamedTuple):
+    """Cheap preflight estimate, kept separate from the measured final count.
+
+    `request_*` are core-quota JSON requests (the preflight probes included),
+    `log_*` core-quota job-log downloads. `*_ceiling` is every conditional detector
+    read firing on every workflow (see `request_estimate.py`)."""
+
+    request_low: int
+    request_high: int
+    log_low: int
+    log_high: int
+    remaining: int
+    reset_epoch: int
+    probe_requests: int
+    request_ceiling: int = 0
+    log_ceiling: int = 0
+    limit: int = 0
+    graphql_high: int = 0
+    graphql_remaining: int | None = None
+    search_high: int = 0
+    budget_plan: "request_estimate.BudgetPlan | None" = None
+    budget_unavailable: bool = False
+
+
+class _RequestProbe:
+    """Count every attempted preflight request, including a failing final probe."""
+
+    def __init__(self) -> None:
+        self.requests = 0
+        # Core requests the pass may spend, once rate_limit has been read.
+        self.allocation: int | None = None
+
+    def json(self, endpoint: str) -> dict:
+        self.requests += 1
+        return _gh_json(endpoint)
+
+
+def _gh_json(endpoint: str) -> dict:
+    """Read one audited-repository endpoint through the authenticated gh client."""
+    result = subprocess.run(
+        ["gh", "api", endpoint], capture_output=True, text=True, timeout=30)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"gh api failed for {endpoint}")
+    value = json.loads(result.stdout)
+    if not isinstance(value, dict):
+        raise ValueError(f"gh api returned non-object JSON for {endpoint}")
+    return value
+
+
+def _estimate_data_pass(
+        repo: str, *, with_logs: bool, target: int = 10,
+        probe: _RequestProbe | None = None,
+        root: Path | None = None, accept_estimate: bool = False,
+        min_sample_days: int | None = None) -> _RequestEstimate:
+    """Estimate the bulk pass from four cheap, bounded probes.
+
+    Every request family the collector issues is priced in `request_estimate.py`;
+    job logs count even without `--with-logs`, because several detectors read a
+    bounded number of logs on every run."""
+    import request_estimate  # local: imports the collector's constants
+    probe = probe or _RequestProbe()
+    rate = probe.json("rate_limit")
+    resources = rate.get("resources") or {}
+    core = resources.get("core") or {}
+    graphql = resources.get("graphql") or {}
+    known_remaining = core.get("remaining")
+    remaining = max(0, int(known_remaining or 0))
+    # The existing confirmation threshold preserves half the quota by default.
+    # Explicit acceptance can use more, with a request reserve still left.
+    allocation = (request_estimate.rest_allocation(remaining, accepted=accept_estimate)
+                  if isinstance(known_remaining, int) else None)
+    # The three metadata probes below are paid out of the allocation.
+    probe.allocation = allocation
+    if allocation is not None and allocation < 3:
+        return _RequestEstimate(
+            0, 0, 0, 0, remaining, int(core.get("reset") or 0), probe.requests,
+            budget_unavailable=True)
+    workflows = probe.json(f"repos/{repo}/actions/workflows?per_page=100")
+    runs = probe.json(f"repos/{repo}/actions/runs?per_page=10")
+    recent = runs.get("workflow_runs") if isinstance(runs.get("workflow_runs"), list) else []
+    run_id = next((r.get("id") for r in recent if isinstance(r, dict) and r.get("id")), None)
+    jobs = (probe.json(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+            if run_id is not None else {"total_count": 0, "jobs": []})
+    facts = request_estimate.facts_from_probe(
+        workflows, runs, jobs, root=root, with_logs=with_logs,
+        elapsed_window=min_sample_days is not None)
+    totals = request_estimate.estimate(facts)
+    probe_requests = probe.requests
+    # /rate_limit does not use the primary REST quota. Subtract only the
+    # metadata probes made after reading the budget.
+    budget = allocation - (probe_requests - 1) if allocation is not None else None
+    plan = None
+    if budget is not None:
+        fitted = request_estimate.fit_sample(facts, budget)
+        if fitted is not None:
+            plan, totals = fitted
+    graphql_remaining = graphql.get("remaining")
+    return _RequestEstimate(
+        request_low=probe_requests + totals.json_low,
+        request_high=probe_requests + totals.json_high,
+        log_low=totals.log_low, log_high=totals.log_high,
+        remaining=remaining,
+        reset_epoch=max(0, int(core.get("reset") or 0)),
+        probe_requests=probe_requests,
+        request_ceiling=probe_requests + totals.json_ceiling,
+        log_ceiling=totals.log_ceiling,
+        limit=max(0, int(core.get("limit") or 0)),
+        graphql_high=totals.graphql_high,
+        graphql_remaining=(int(graphql_remaining)
+                           if isinstance(graphql_remaining, int) else None),
+        search_high=totals.search_high, budget_plan=plan,
+        budget_unavailable=(budget is not None and plan is None),
+    )
+
+
+def _confirm_request_budget(
+        estimate: _RequestEstimate, *, explicitly_accepted: bool = False) -> bool:
+    """Require explicit consent before a pass may spend over half the quota.
+
+    Gates on the expected upper figure only. The ceiling (every conditional read
+    firing on every workflow) is printed and recorded, never gated on: it is not
+    a realistic figure, and stopping on it would stop most mid-size scans."""
+    quota_high = estimate.request_high + estimate.log_high
+    if estimate.budget_plan is not None:
+        return True
+    if quota_high <= estimate.remaining / 2 or explicitly_accepted:
+        return True
+    # An agent or redirected run must never hang on input(). Its rerun command
+    # carries the explicit acceptance flag instead.
+    if not sys.stdin.isatty():
+        return False
+    relation = ("exceeds the remaining quota" if quota_high > estimate.remaining
+                else "exceeds half the remaining quota")
+    try:
+        answer = input(
+            f"The estimated data pass (up to {quota_high} API calls: "
+            f"{estimate.request_low}-{estimate.request_high} JSON requests and "
+            f"{estimate.log_low}-{estimate.log_high} log downloads) "
+            f"{relation} ({estimate.remaining} remain). Continue? [y/N] ")
+    except EOFError:
+        return False
+    return answer.strip().lower() in {"y", "yes"}
+
+
+def _estimate_line(e: _RequestEstimate) -> str:
+    """The one pre-collection line: estimate, ceiling, and what is left."""
+    reset = (time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime(e.reset_epoch))
+             if e.reset_epoch else "unknown")
+    left = (f"{e.remaining} of {e.limit}" if e.limit else f"{e.remaining}")
+    line = (
+        "Data-pass request estimate: "
+        f"{e.request_low}-{e.request_high} GitHub API requests; "
+        f"{e.log_low}-{e.log_high} log downloads "
+        f"(ceiling {e.request_ceiling + e.log_ceiling} if every conditional read fires); "
+        f"{left} requests remain (reset {reset}).")
+    if e.graphql_high or e.search_high:
+        gql_left = (f", {e.graphql_remaining} remain"
+                    if e.graphql_remaining is not None else "")
+        line += (f" Separate quotas: up to {e.graphql_high} GraphQL "
+                 f"quer{'y' if e.graphql_high == 1 else 'ies'}{gql_left}; "
+                 f"up to {e.search_high} search request(s).")
+    return line
+
+
+def _accepted_estimate_command(argv: list[str] | None) -> str:
+    """Exact command that repeats this run with the quota estimate accepted."""
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if "--accept-request-estimate" not in raw:
+        raw.append("--accept-request-estimate")
+    return shlex.join([sys.executable, str(_DIR / "run.py"), *raw])
+
+
 def _step(cmd: list[str], *, capture_stdout: bool) -> subprocess.CompletedProcess[str]:
     """Run a sub-step. stderr always inherits (flows to our stderr → the
     orchestrator sees scan warnings etc. inline, so no per-script stderr file is
@@ -160,6 +360,15 @@ def _step(cmd: list[str], *, capture_stdout: bool) -> subprocess.CompletedProces
 
 
 def main(argv: list[str] | None = None) -> int:
+    cleanup: list = []
+    try:
+        return _main(argv, cleanup)
+    finally:
+        for undo in cleanup:  # the clean tip copy never outlives the run
+            undo()
+
+
+def _main(argv: list[str] | None, cleanup: list) -> int:
     parser = argparse.ArgumentParser(
         description="Run ci-speedup's scan → gh data phases "
         "in one process and write one findings JSON.",
@@ -184,9 +393,30 @@ def main(argv: list[str] | None = None) -> int:
                              "run sample stays at collect_runs' "
                              "--max-runs. Raising it will not recover an empty spine "
                              "(issue #81).")
+    parser.add_argument("--min-sample-days", type=int,
+                        help="Aim for at least this many elapsed days between sampled "
+                             "PR commits, within the existing sampling limits.")
     parser.add_argument("--with-logs", action="store_true",
                         help="Also run collect_runs' Tier-3 logs deep dive.")
+    parser.add_argument(
+        "--accept-request-estimate", action="store_true",
+        help="Proceed when the printed upper request estimate exceeds half of "
+             "the remaining GitHub quota (required for non-interactive runs). "
+             "The printed ceiling is context only and never stops a run.")
+    parser.add_argument("--bmf", action="store_true",
+                        help="Show wall-clock-only recommendations that add runner "
+                             "minutes or use an unpriced larger runner.")
+    parser.add_argument("--minute-budget", type=float, default=5.0,
+                        help="Maximum added runner-minutes as a percentage of measured "
+                             "monthly runner minutes (default: 5; 0 restores strict "
+                             "holdback).")
     parser.add_argument("--catalog", default=None, help="Override catalog path.")
+    parser.add_argument(
+        "--account-weekly-series", type=Path, default=None,
+        help="Optional JSON account export with weekly runner-hours, job counts, "
+             "merged-PR counts, workload-change notes, and explicit paired before/"
+             "after run minutes (at least 5 per side for a comparison). The skill normalizes and renders it; it never "
+             "extrapolates one repository into an account total.")
     parser.add_argument("--skill-commit-sha", default=None,
                         help="Skill provenance sha for the report footer/catalog "
                              "links; auto-derived from this skill's own git HEAD "
@@ -209,12 +439,119 @@ def main(argv: list[str] | None = None) -> int:
         "--verify-cache-sensitive", action="store_true",
         help="Use three distinct default-branch pushes instead of warm reruns.")
     args = parser.parse_args(argv)
+    if args.min_sample_days is not None and args.min_sample_days < 1:
+        parser.error("--min-sample-days must be a positive integer")
+    if not math.isfinite(args.minute_budget) or args.minute_budget < 0:
+        parser.error("--minute-budget must be a finite non-negative percentage")
+
+    skill_root = _DIR.parent
+    skill_checkout_sha = _skill_checkout_sha(_DIR)
+    # The stale-file check runs only for an installed copy. A maintainer's source
+    # checkout routinely holds untracked scratch files and test output that are not
+    # in the shipped inventory; warning there would be noise, and its provenance is
+    # the commit sha anyway. An install vendored inside a user's own git repository
+    # is still an installed copy (its run.py is not tracked at the skill's source
+    # path), so it is checked. The comparison covers the skill's top-level files and
+    # scripts/, references/ and evals/ only, where a stale file can be run or read as
+    # guidance; a stale file under tests/ is inert and is not reported.
+    if skill_checkout_sha is None and has_extra_files(skill_root):
+        print("WARNING: files from an older version of the skill are present; "
+              "remove and re-add the skill to upgrade", file=sys.stderr)
 
     # Create the output directory up front. Without this, a fresh `--out
     # /tmp/run/findings.json` whose parent doesn't exist tracebacks on the first
     # write (the partial-file write below) instead of just working — a papercut that
     # forces the caller to mkdir and retry.
     args.out.parent.mkdir(parents=True, exist_ok=True)
+
+    # Validate the optional account export before any scan, gh collection or
+    # verification rerun, so a malformed file never costs API reads or CI runs
+    # and never discards a verification result that already started.
+    account_weekly = None
+    if args.account_weekly_series is not None:
+        try:
+            raw_weekly = json.loads(
+                args.account_weekly_series.read_text(encoding="utf-8"))
+            account_weekly = summarize_account_weekly(raw_weekly)
+        except (OSError, json.JSONDecodeError, ValueError) as e:
+            print(f"ERROR: account weekly series is invalid ({e}); stopping.",
+                  file=sys.stderr)
+            return 1
+
+    # Audit what CI runs (issue #561): fetch the remote default branch and, when the
+    # checkout is behind, ahead or dirty, scan a clean detached copy of its tip. The
+    # user's checkout is never reset, stashed or switched. Offline replay and
+    # post-fix verification skip it: neither may touch the network or a fresh tree.
+    scan_root = args.root
+    freshness = None
+    if args.repo and not args.verify_branch and not os.environ.get("CI_SPEEDUP_GH_FIXTURES"):
+        stack = contextlib.ExitStack()
+        cleanup.append(stack.close)
+        scan_root, fresh = stack.enter_context(audited_tree(args.root, args.repo))
+        if isinstance(fresh, str):
+            print(f"ERROR: {fresh}. Stopping before the scan rather than auditing a "
+                  "tree CI does not run: tell the user, and re-run from a checkout of "
+                  "the default branch's tip.", file=sys.stderr)
+            return 1
+        freshness = fresh
+        print_checkout_line(freshness)
+
+    # Price the bulk data pass only after every local input is valid, so a
+    # malformed account export never costs the user preflight API reads.
+    request_estimate: _RequestEstimate | None = None
+    fallback_budget: int | None = None
+    request_probe = _RequestProbe()
+    offline_replay = bool(os.environ.get("CI_SPEEDUP_GH_FIXTURES"))
+    if args.repo and not args.verify_branch and not offline_replay:
+        try:
+            request_estimate = _estimate_data_pass(
+                args.repo, with_logs=args.with_logs, target=args.target,
+                probe=request_probe, root=Path(scan_root),
+                accept_estimate=args.accept_request_estimate,
+                min_sample_days=args.min_sample_days)
+        except (OSError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
+            # A failed cheap probe must not turn an otherwise usable collector into a
+            # static-only run. Collection keeps its existing loud partial-state path.
+            if request_probe.allocation is None:
+                print(f"Data-pass request estimate unavailable ({e}). REST quota unknown: "
+                      "collecting the normal sample without a request budget.",
+                      file=sys.stderr)
+            else:
+                # The quota was read before a metadata probe failed: keep its cap.
+                # /rate_limit itself does not spend the core quota.
+                fallback_budget = request_probe.allocation - (request_probe.requests - 1)
+                if fallback_budget < 1:
+                    print(f"Data-pass request estimate unavailable ({e}), and the "
+                          "remaining REST budget is spent. Wait for the quota reset "
+                          "before collecting.", file=sys.stderr)
+                    return 1
+                print(f"Data-pass request estimate unavailable ({e}). Collecting the "
+                      f"normal sample within {fallback_budget} reserved REST requests.",
+                      file=sys.stderr)
+        else:
+            print(_estimate_line(request_estimate), flush=True)
+            if request_estimate.budget_unavailable:
+                print("The remaining REST budget cannot fit even the smallest sample. "
+                      "Wait for the quota reset before collecting.", file=sys.stderr)
+                return 1
+            plan = request_estimate.budget_plan
+            if plan is not None and plan.reduced:
+                print(
+                    f"REST quota shortened the sample to {plan.max_runs} runs per workflow "
+                    f"and at most {plan.pr_job_list_read_cap} PR job-list reads."
+                    + ("" if args.accept_request_estimate else
+                       " With the user's yes, rerun with --accept-request-estimate to "
+                       "spend all but a reserve of the remaining quota."),
+                    flush=True)
+            if not _confirm_request_budget(
+                    request_estimate,
+                    explicitly_accepted=args.accept_request_estimate):
+                print("Data pass not started. Omit --with-logs or wait for the "
+                      "quota reset, or explicitly accept this estimate.",
+                      file=sys.stderr)
+                print("Rerun exactly: " + _accepted_estimate_command(argv),
+                      file=sys.stderr)
+                return 1
 
     # Verification resumes the artifact produced before the fix.  Do this
     # before scan/collect so the historical baseline is never replaced with a
@@ -238,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
             changed_files=list(args.verify_changed_file),
             cache_sensitive=bool(args.verify_cache_sensitive),
         )
+        if account_weekly is not None:
+            result["account_weekly"] = account_weekly
         print("Post-fix verification: "
               + json.dumps(result, sort_keys=True, ensure_ascii=False))
         return 0
@@ -251,9 +590,10 @@ def main(argv: list[str] | None = None) -> int:
     # INSTALLED copy with no git repo — the skills-CLI lockfile's content hash as a
     # distinct `installed:` form. Never NULL, never a guessed remote sha (issue #2).
     # `_DIR` is `<skill_root>/scripts`, so `_DIR.parent` is the installed skill root.
-    skill_commit_sha = (args.skill_commit_sha or _git_short_sha(_DIR)
-                        or _skill_lock_provenance(_DIR.parent))
-    commit_sha = args.commit_sha or _git_short_sha(Path(args.root), short=False)
+    skill_commit_sha = (args.skill_commit_sha or skill_checkout_sha
+                        or _skill_lock_provenance(skill_root))
+    skill_release = latest_release(skill_root) if skill_commit_sha.startswith("installed:") else None
+    commit_sha = args.commit_sha or _git_short_sha(Path(scan_root), short=False)
     # NB the audited commit stays a CLEAN sha here. Uncommitted workflow edits are a real
     # provenance skew (collect_runs parses the working tree; the timings come from runs of
     # the committed branch) — but they are disclosed by the `workflows_tree_dirty` flag
@@ -265,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 1. Scan. stdout = findings JSON; stderr flows through. A non-zero exit is
     #    a coverage failure — propagate it, never write a partial findings file.
-    scan_cmd = [sys.executable, str(_DIR / "scan.py"), "--root", args.root]
+    scan_cmd = [sys.executable, str(_DIR / "scan.py"), "--root", scan_root]
     if args.repo:
         scan_cmd += ["--repo", args.repo]
     if args.catalog:
@@ -318,10 +658,21 @@ def main(argv: list[str] | None = None) -> int:
             # YAML from it rather than re-fetching it over the gh contents API —
             # cheaper, and it parses the same commit the report stamps as audited
             # (the API serves the default branch's HEAD, which can differ).
-            "--root", args.root,
+            "--root", scan_root,
         ]
         if args.repo:
             collect_cmd += ["--repo", args.repo]
+        plan = request_estimate.budget_plan if request_estimate is not None else None
+        if plan is not None:
+            collect_cmd += [
+                "--max-runs", str(plan.max_runs),
+                "--pr-job-list-read-cap", str(plan.pr_job_list_read_cap),
+                "--rest-request-budget", str(plan.request_budget),
+            ]
+        elif fallback_budget is not None:
+            collect_cmd += ["--rest-request-budget", str(fallback_budget)]
+        if args.min_sample_days is not None:
+            collect_cmd += ["--min-sample-days", str(args.min_sample_days)]
         if args.with_logs:
             collect_cmd.append("--with-logs")
             # Save the long-pole job logs alongside the FINAL findings JSON (not the
@@ -346,6 +697,46 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: post-collect findings JSON is unreadable ({e}); stopping.",
                   file=sys.stderr)
             return 1
+        ds = data.get("data_sources")
+        if isinstance(ds, dict) and request_probe.requests:
+            measured = ds.get("gh_query_count")
+            if isinstance(measured, int) and not isinstance(measured, bool):
+                ds["gh_query_count"] = measured + request_probe.requests
+        if request_estimate is not None and isinstance(ds, dict):
+            ds["request_estimate"] = {
+                "request_low": request_estimate.request_low,
+                "request_high": request_estimate.request_high,
+                "log_low": request_estimate.log_low,
+                "log_high": request_estimate.log_high,
+                "remaining_before_data_pass": request_estimate.remaining,
+                "probe_requests": request_estimate.probe_requests,
+                "request_ceiling": request_estimate.request_ceiling,
+                "log_ceiling": request_estimate.log_ceiling,
+                "graphql_high": request_estimate.graphql_high,
+                "search_high": request_estimate.search_high,
+            }
+        if plan is not None and isinstance(ds, dict):
+            ds["request_budget"] = {
+                **(ds.get("request_budget") if isinstance(ds.get("request_budget"), dict)
+                   else {}),
+                "rest_request_budget": plan.request_budget,
+                "estimated_rest_requests": plan.expected_requests,
+                "max_runs": plan.max_runs,
+                "pr_job_list_read_cap": plan.pr_job_list_read_cap,
+                "reduced": plan.reduced,
+            }
+        if isinstance(ds, dict) and isinstance(ds.get("api_usage"), dict):
+            usage = ds["api_usage"]
+            usage["preflight_rest_requests"] = request_probe.requests
+            if (request_estimate is not None and usage.get("graphql_remaining") is None
+                    and usage.get("graphql_requests") == 0):
+                usage["graphql_remaining"] = request_estimate.graphql_remaining
+        if account_weekly is not None:
+            data["account_weekly"] = account_weekly
+        if skill_release is not None:
+            data["skill_release"] = skill_release
+        if freshness is not None:
+            data["checkout_freshness"] = stamp(freshness)
         timings = data.get("timings") if isinstance(data.get("timings"), dict) else {}
         # `run_start_epoch` is set by scan.py (the always-runs anchor); don't
         # override it here. The driver only adds its own scripted-phase span.
@@ -377,7 +768,8 @@ def main(argv: list[str] | None = None) -> int:
         # whether --out was relative.
         try:
             print(build_summary(data, findings_path=str(args.out), out_path=report_path,
-                                root=args.root))
+                                root=args.root, bmf=args.bmf,
+                                minute_budget=args.minute_budget))
         except Exception as e:  # a summary failure must never fail the run
             print(f"(summary unavailable: {e}; findings at {args.out})", file=sys.stderr)
 
