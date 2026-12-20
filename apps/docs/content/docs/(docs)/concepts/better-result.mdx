@@ -34,8 +34,10 @@ const counts = await rdb.$rpc("customer_note_counts", { p_customer_ids: ids });
 ```
 
 The rows keep the types `select` and `include` give them. `db` itself is
-unchanged, and `rdb.$db` returns it. For a `db` with more context, wrap
-`db.$with(context)`. Plugin methods that return an `AsyncResult` are
+unchanged, and `rdb.$db` returns it. The view looks up only the repository
+you read. It also sees tables you register after creating it. A browser
+client can use the view without installing the server helpers. For a `db`
+with more context, wrap `db.$with(context)`. Plugin methods that return an `AsyncResult` are
 converted too; a generic plugin method loses its type parameters, so call it
 on `rdb.$db` and pass the result to `rdb.$from(result)`, which converts any
 `AsyncResult`.

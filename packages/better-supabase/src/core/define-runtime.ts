@@ -73,6 +73,7 @@ export function rewrapDb<T extends object>(
  */
 class Connector {
   readonly #truncatedTables = new Set<string>();
+  readonly #tableKeys = new Set<string>();
   /** One getter per table, shared by every db this instance connects. */
   #tables: object | undefined;
   readonly #errorMappers = new WeakMap<
@@ -299,15 +300,9 @@ class Connector {
           tuning,
         ),
       $table: (name: string) => {
-        // A table the server loads on first use (ADR 0611) is known by its loader.
-        const known = [
-          ...Object.keys(this.meta.tables),
-          ...Object.keys(this.meta.tableGetters ?? {}),
-        ];
-
-        if (!known.includes(name)) {
+        if (!this.#tableKeys.has(name)) {
           throw new TypeError(
-            `better-supabase: unknown table "${name}". Known: ${known.join(", ")}`,
+            `better-supabase: unknown table "${name}". Known: ${[...this.#tableKeys].join(", ")}`,
           );
         }
 
@@ -408,25 +403,19 @@ class Connector {
 
       repository = this.#repository(state.runner, key, table, state.plugins);
 
-      if (this.meta.tableGetters !== undefined) {
-        for (const [name, method] of Object.entries(repository)) {
-          if (typeof method === "function" && name !== "extend") {
-            // SAFETY: the typeof check above narrows method to a function.
-            repository[name] = withRelatedTables(
-              this.meta,
-              table,
-              method as AnyMethod,
-              register,
-            );
-          }
-        }
-      }
+      const lazy = this.meta.tableGetters !== undefined;
 
-      if (throwAs) {
+      if (lazy || throwAs) {
         for (const [name, method] of Object.entries(repository)) {
           if (typeof method === "function" && name !== "extend") {
             // SAFETY: the typeof check above narrows method to a function.
-            repository[name] = mapThrows(method as AnyMethod, throwAs);
+            const original = method as AnyMethod;
+
+            const run = lazy
+              ? withRelatedTables(this.meta, table, original, register)
+              : original;
+
+            repository[name] = throwAs ? mapThrows(run, throwAs) : run;
           }
         }
       }
@@ -438,12 +427,10 @@ class Connector {
 
     this.#build = build;
 
-    const keys = new Set([
+    for (const key of [
       ...Object.keys(this.meta.tables),
       ...Object.keys(this.meta.tableGetters ?? {}),
-    ]);
-
-    for (const key of keys) {
+    ]) {
       this.#defineTable(tables, key);
     }
 
@@ -452,7 +439,13 @@ class Connector {
     this.#tables =
       blocks === undefined
         ? tables
-        : blocksPrototype(blocks, tables, [...keys], this.events, temporal);
+        : blocksPrototype(
+            blocks,
+            tables,
+            [...this.#tableKeys],
+            this.events,
+            temporal,
+          );
 
     return this.#tables;
   }
@@ -462,6 +455,14 @@ class Connector {
     | undefined;
 
   #defineTable(tables: object, key: string): void {
+    // Loading a server table fills the metadata behind its existing getter.
+    // A browser registration can introduce a genuinely new key.
+    if (this.#tableKeys.has(key)) {
+      return;
+    }
+
+    this.#tableKeys.add(key);
+
     const build = this.#build;
 
     Object.defineProperty(tables, key, {

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -69,21 +70,24 @@ export async function schemasDirOf(config: ResolvedConfig): Promise<string> {
 }
 
 /**
- * Reads kept for the length of one `withLayoutSession`. A probe renders the
- * blocks hundreds of times over the same files; without the session each render
- * reads and scans every schema file and the snapshot again.
+ * One layout reads the same schemas for ownership, mappings and grants. A probe
+ * also shares the reads across its trial layouts. Independent runs can overlap,
+ * even for the same project, and must see their own files.
  */
-let session: Map<string, Promise<unknown>> | undefined;
+const sessions = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
 
 /** Runs `run` with the layout's file reads and scans shared between calls. */
 export async function withLayoutSession<T>(run: () => Promise<T>): Promise<T> {
-  const outer = session;
-  session ??= new Map();
+  if (sessions.getStore() !== undefined) {
+    return run();
+  }
+
+  const reads = new Map<string, Promise<unknown>>();
 
   try {
-    return await run();
+    return await sessions.run(reads, run);
   } finally {
-    session = outer;
+    reads.clear();
   }
 }
 
@@ -92,6 +96,8 @@ function shared<T>(
   root: string,
   read: () => Promise<T>,
 ): Promise<T> {
+  const session = sessions.getStore();
+
   if (session === undefined) {
     return read();
   }
@@ -104,7 +110,12 @@ function shared<T>(
     return hit;
   }
 
-  const made = read();
+  const made = read().catch((cause: unknown) => {
+    // Concurrent callers share the failure, but a later probe can retry.
+    session.delete(id);
+    throw cause;
+  });
+
   session.set(id, made);
 
   return made;
@@ -246,16 +257,19 @@ async function getDeclarativeTexts(
 ): Promise<{ readonly path: string; readonly text: string }[]> {
   const toml = await readSupabaseConfig(config.root);
   const workflow = sqlWorkflow(config, toml);
-  const { files } = await schemaPaths(config.root, toml, workflow);
 
   // Only pg-delta treats the schema files as the whole schema. Under migra the
   // app's tables stay in the migrations, so reading the schema files alone
   // would lose them once the modules' own files sit in that folder.
-  if (files.length === 0 || workflow !== "pg-delta") {
-    return schemaTexts(config);
+  if (workflow === "pg-delta") {
+    const files = await schemaFileTexts(config);
+
+    if (files.length > 0) {
+      return files;
+    }
   }
 
-  return schemaFileTexts(config);
+  return schemaTexts(config);
 }
 
 /**
@@ -308,7 +322,14 @@ export interface LayoutInput {
  * The layout `upgrade` and doctor render the module files with, so both see the
  * same grants, session policies, audit triggers and vector schema.
  */
-export async function moduleLayoutFor(
+export function moduleLayoutFor(
+  config: ResolvedConfig,
+  input: LayoutInput,
+): Promise<BlockSqlLayout> {
+  return withLayoutSession(() => readModuleLayout(config, input));
+}
+
+async function readModuleLayout(
   config: ResolvedConfig,
   input: LayoutInput,
 ): Promise<BlockSqlLayout> {
@@ -550,11 +571,11 @@ function uuidColumnsOf(
 }
 
 /** The schema files the app wrote, not the ones blocks did. */
-export async function appSchemaTexts(
-  config: ResolvedConfig,
-): Promise<Awaited<ReturnType<typeof declarativeTexts>>> {
-  return (await declarativeTexts(config)).filter(
-    (source) => !writtenByBlocks(source),
+export function appSchemaTexts(config: ResolvedConfig): Promise<SqlText[]> {
+  return shared("appSchemaTexts", config.root, async () =>
+    (await declarativeTexts(config)).filter(
+      (source) => !writtenByBlocks(source),
+    ),
   );
 }
 
@@ -576,9 +597,7 @@ export async function appMappingTags(
 export async function appColumnsFor(
   config: ResolvedConfig,
 ): Promise<ReturnType<typeof appColumnsOf>> {
-  const own = (await declarativeTexts(config)).filter(
-    (source) => !writtenByBlocks(source),
-  );
+  const own = await appSchemaTexts(config);
 
   await primeSchemaFacts(own, config.root);
 
@@ -604,10 +623,7 @@ export async function ownLayout(
   >
 > {
   const database = await databaseTables(config);
-
-  const own = (await declarativeTexts(config)).filter(
-    (source) => !writtenByBlocks(source),
-  );
+  const own = await appSchemaTexts(config);
 
   const columns: Record<string, string[]> = Object.fromEntries(
     [...declaredTableColumns(own, config.schemas)].map(([table, names]) => [
