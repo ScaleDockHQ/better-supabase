@@ -88,6 +88,7 @@ export function leaveOwner(ctx: BlockSqlContext): LeaveOwner {
     table: "requests",
     noun: "request",
     helper: "leave_is_mine",
+    key: ctx.permission("request", moduleOperations("leave").request),
   });
 }
 
