@@ -243,7 +243,7 @@ export function sessionMemo<T>(
       const now = clock();
       const known = entries.get(token);
 
-      if (known && known.until > now) {
+      if (known && known.until > now && !known.evicts) {
         hit();
         // Refresh the entry's place in the LRU order.
         store(token, known);
@@ -266,6 +266,7 @@ export function sessionMemo<T>(
               }
             } else {
               entry.value = value;
+              delete entry.evicts;
               entry.until = Math.min(
                 entry.until,
                 untilFor(entry.until - ttlMs, expiresAt(value)),

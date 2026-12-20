@@ -166,6 +166,119 @@ describe("sessionMemo", () => {
     expect(await memo.get("token", load)).toEqual({ user: "fresh", exp: null });
     expect(load).toHaveBeenCalledOnce();
   });
+
+  it("does not reuse an evicted in-flight load for a read started after evict and keeps the newer entry", async () => {
+    const memo = memoAt({ ms: 0 });
+    const first = Promise.withResolvers<Value>();
+    const second = Promise.withResolvers<Value>();
+
+    const firstRead = memo.get("token", () => first.promise);
+
+    memo.evict((value) => value.user === "a");
+
+    const secondLoad = vi.fn(() => second.promise);
+    const secondRead = memo.get("token", secondLoad);
+    // A third read after eviction coalesces with the fresh load.
+    const thirdLoad = vi.fn(async () => ({ user: "unused", exp: null }));
+    const thirdRead = memo.get("token", thirdLoad);
+
+    expect(secondLoad).toHaveBeenCalledOnce();
+    expect(thirdLoad).not.toHaveBeenCalled();
+
+    second.resolve({ user: "fresh", exp: null });
+
+    expect(await secondRead).toEqual({ user: "fresh", exp: null });
+    expect(await thirdRead).toEqual({ user: "fresh", exp: null });
+
+    // Late completion of the pre-eviction load cannot remove or overwrite the newer entry.
+    first.resolve({ user: "a", exp: null });
+
+    expect(await firstRead).toEqual({ user: "a", exp: null });
+
+    const fourthLoad = vi.fn(async () => ({ user: "reloaded", exp: null }));
+
+    expect(await memo.get("token", fourthLoad)).toEqual({
+      user: "fresh",
+      exp: null,
+    });
+    expect(fourthLoad).not.toHaveBeenCalled();
+    expect(memo.stats().size).toBe(1);
+  });
+
+  it("keeps a newer entry when an evicted pre-eviction load later rejects or returns null", async () => {
+    const memo = memoAt({ ms: 0 });
+    const failing = Promise.withResolvers<Value | null>();
+    const firstRead = memo.get("fail-tok", () => failing.promise);
+
+    memo.evict((value) => value.user === "a");
+
+    const freshRead = memo.get("fail-tok", async () => ({
+      user: "fresh",
+      exp: null,
+    }));
+
+    expect(await freshRead).toEqual({ user: "fresh", exp: null });
+
+    failing.reject(new Error("late failure"));
+
+    await expect(firstRead).rejects.toThrow("late failure");
+
+    const probe = vi.fn(async () => ({ user: "unexpected", exp: null }));
+
+    expect(await memo.get("fail-tok", probe)).toEqual({
+      user: "fresh",
+      exp: null,
+    });
+    expect(probe).not.toHaveBeenCalled();
+
+    const nullable = Promise.withResolvers<Value | null>();
+    const nullRead = memo.get("null-tok", () => nullable.promise);
+
+    memo.evict((value) => value.user === "a");
+
+    expect(
+      await memo.get("null-tok", async () => ({ user: "kept", exp: null })),
+    ).toEqual({ user: "kept", exp: null });
+
+    nullable.resolve(null);
+
+    expect(await nullRead).toBeNull();
+
+    const probe2 = vi.fn(async () => ({ user: "unexpected", exp: null }));
+
+    expect(await memo.get("null-tok", probe2)).toEqual({
+      user: "kept",
+      exp: null,
+    });
+    expect(probe2).not.toHaveBeenCalled();
+  });
+
+  it("preserves hits and coalescing for reads unaffected by an eviction", async () => {
+    const memo = memoAt({ ms: 0 });
+    const other = Promise.withResolvers<Value>();
+    const firstOther = memo.get("other-token", () => other.promise);
+
+    const coalescedOther = memo.get("other-token", async () => ({
+      user: "unused",
+      exp: null,
+    }));
+
+    memo.evict((value) => value.user === "a");
+
+    other.resolve({ user: "b", exp: null });
+
+    expect(await firstOther).toEqual({ user: "b", exp: null });
+    expect(await coalescedOther).toEqual({ user: "b", exp: null });
+
+    // Once the unaffected in-flight load resolves, later reads hit it.
+    const afterLoad = vi.fn(async () => ({ user: "reloaded", exp: null }));
+
+    expect(await memo.get("other-token", afterLoad)).toEqual({
+      user: "b",
+      exp: null,
+    });
+    expect(afterLoad).not.toHaveBeenCalled();
+  });
 });
 
 describe("processSessionMemo", () => {

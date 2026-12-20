@@ -184,6 +184,20 @@ up there before it reaches the rate limit. A rejected store call reaches
 `onError` and the log. A rejected `updateTag` does not reject anything you
 can catch: Next.js reports it only in the Vercel function logs.
 
+### Best-effort expiry and overlapping fills
+
+Within one `vercelRuntimeCacheAdapter` instance, `set()` compares an entry's
+`DurableCacheEnvelope.storedAt` timestamp against the adapter's recorded tag
+expiries, skips storing a fill whose tag expired while it ran, and serializes
+overlapping writes to the same key with zero added backend reads. Across
+separate serverless instances, the Vercel Runtime Cache does not enforce tag
+epochs on `set()` and `@vercel/functions` swallows `expireTag` failures rather
+than rejecting, so an instance that fills while another instance expires a tag
+can still write a stale entry until its `ttl` elapses. Always keep a bounded
+`ttl` on Runtime Cache entries, or use
+[`postgresDurableCacheStore`](/docs/concepts/cache-postgres) when cross-instance
+write-versus-fill ordering must be enforced by the store.
+
 ### Check a preview
 
 The Next.js example ships a probe route that answers which of the four

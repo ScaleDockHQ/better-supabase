@@ -5,6 +5,7 @@ import {
   vercelCdnCache,
   vercelRuntimeCacheAdapter,
 } from "../../src/core/cache-vercel.ts";
+import { createDurableCache } from "../../src/core/durable-cache.ts";
 import { testCacheAdapter } from "../../src/testing/index.ts";
 
 function fakeCache() {
@@ -221,6 +222,222 @@ describe("vercelRuntimeCacheAdapter", () => {
     );
 
     expect(report.checks.filter((check) => !check.ok)).toEqual([]);
+  });
+
+  it("skips storing a durable fill whose tag expired between fill start and store without adding cache calls", async () => {
+    let time = 1000;
+    const now = () => time;
+    const entries = new Map<string, { value: unknown; tags: string[] }>();
+
+    const backend = {
+      get: vi.fn(async (key: string) => entries.get(key)?.value),
+      set: vi.fn(
+        async (
+          key: string,
+          value: unknown,
+          options?: { name?: string; tags?: string[]; ttl?: number },
+        ) => {
+          entries.set(key, { value, tags: [...(options?.tags ?? [])] });
+        },
+      ),
+      delete: vi.fn(async (key: string) => {
+        entries.delete(key);
+      }),
+      expireTag: vi.fn(async (tag: string | string[]) => {
+        const set = new Set(Array.isArray(tag) ? tag : [tag]);
+
+        for (const [key, entry] of entries) {
+          if (entry.tags.some((t) => set.has(t))) {
+            entries.delete(key);
+          }
+        }
+      }),
+    };
+
+    const store = vercelRuntimeCacheAdapter(() => backend, {
+      now,
+      lease: { lease: async () => true, release: async () => undefined },
+    });
+
+    const cache = createDurableCache({ store, now });
+
+    // Baseline normal miss + hit: 0 extra backend calls.
+    const unrelatedFirst = await cache.serve({
+      name: "customers",
+      key: "kept:customers",
+      tags: ["bsb:customers"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "c1",
+    });
+
+    expect(unrelatedFirst).toMatchObject({ outcome: "miss", value: "c1" });
+    expect(backend.get).toHaveBeenCalledOnce();
+    expect(backend.set).toHaveBeenCalledOnce();
+    expect(backend.delete).toHaveBeenCalledTimes(0);
+
+    // Fill starts at t=1000, mutation expires bsb:invoices at t=1001 before fill returns.
+    const raced = await cache.serve({
+      name: "invoices",
+      key: "kept:invoices",
+      tags: ["bsb:invoices", "bsb:invoices@acme"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => {
+        time += 1;
+        await cache.adapter.invalidate({
+          table: "invoices",
+          tables: ["invoices"],
+          ids: [],
+          tenant: "acme",
+        });
+        time += 1;
+
+        return "stale";
+      },
+    });
+
+    expect(raced).toMatchObject({ outcome: "miss", value: "stale" });
+    // Stale write was skipped entirely (still only 1 set from the baseline customers entry).
+    expect(backend.set).toHaveBeenCalledOnce();
+    expect(entries.has("kept:invoices")).toBe(false);
+
+    // Next read misses and fills the fresh value, then hits.
+    time += 1;
+
+    const fresh = await cache.serve({
+      name: "invoices",
+      key: "kept:invoices",
+      tags: ["bsb:invoices", "bsb:invoices@acme"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "fresh",
+    });
+
+    expect(fresh).toMatchObject({ outcome: "miss", value: "fresh" });
+    expect(backend.set).toHaveBeenCalledTimes(2);
+
+    const hit = await cache.serve({
+      name: "invoices",
+      key: "kept:invoices",
+      tags: ["bsb:invoices", "bsb:invoices@acme"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "should-not-run",
+    });
+
+    expect(hit).toMatchObject({ outcome: "hit", value: "fresh" });
+
+    // Unrelated tag still hits without refilling.
+    const unrelatedHit = await cache.serve({
+      name: "customers",
+      key: "kept:customers",
+      tags: ["bsb:customers"],
+      revalidate: 60,
+      expire: 300,
+      fill: async () => "should-not-run",
+    });
+
+    expect(unrelatedHit).toMatchObject({ outcome: "hit", value: "c1" });
+    expect(backend.delete).toHaveBeenCalledTimes(0);
+  });
+
+  it("cleans up an in-flight set overtaken by tag expiry without disturbing a newer fill on the same adapter", async () => {
+    let time = 2000;
+    const now = () => time;
+    const entries = new Map<string, { value: unknown; tags: string[] }>();
+    const firstSetGate = Promise.withResolvers<void>();
+    let setCalls = 0;
+
+    const backend = {
+      get: vi.fn(async (key: string) => entries.get(key)?.value),
+      set: vi.fn(
+        async (
+          key: string,
+          value: unknown,
+          options?: { name?: string; tags?: string[]; ttl?: number },
+        ) => {
+          setCalls += 1;
+
+          if (setCalls === 1) {
+            await firstSetGate.promise;
+          }
+
+          entries.set(key, { value, tags: [...(options?.tags ?? [])] });
+        },
+      ),
+      delete: vi.fn(async (key: string) => {
+        entries.delete(key);
+      }),
+      expireTag: vi.fn(async (tag: string | string[]) => {
+        const set = new Set(Array.isArray(tag) ? tag : [tag]);
+
+        for (const [key, entry] of entries) {
+          if (entry.tags.some((t) => set.has(t))) {
+            entries.delete(key);
+          }
+        }
+      }),
+    };
+
+    const adapter = vercelRuntimeCacheAdapter(() => backend, { now });
+
+    // Case 1: set starts at t=2000, tag expires at t=2001 while set is in flight -> deleted after set finishes.
+    const staleWrite = adapter.set(
+      "kept:race",
+      { storedAt: 2000, revalidate: 60, value: "stale" },
+      { ttl: 300, tags: ["bsb:orders"] },
+    );
+
+    time = 2001;
+    await adapter.expireTags(["bsb:orders"]);
+
+    firstSetGate.resolve();
+    await staleWrite;
+
+    expect(entries.has("kept:race")).toBe(false);
+    expect(backend.delete).toHaveBeenCalledExactlyOnceWith("kept:race");
+
+    // Case 2: overlapping newer fill starts while an older set is in flight -> newer fill wins and survives.
+    const olderGate = Promise.withResolvers<void>();
+    setCalls = 0;
+    backend.set.mockImplementation(async (key, value, options) => {
+      setCalls += 1;
+
+      if (setCalls === 1) {
+        await olderGate.promise;
+      }
+
+      entries.set(key, { value, tags: [...(options?.tags ?? [])] });
+    });
+
+    time = 2010;
+
+    const olderWrite = adapter.set(
+      "kept:overlap",
+      { storedAt: 2010, revalidate: 60, value: "old" },
+      { ttl: 300, tags: ["bsb:orders"] },
+    );
+
+    time = 2011;
+    await adapter.expireTags(["bsb:orders"]);
+
+    time = 2012;
+
+    const newerWrite = adapter.set(
+      "kept:overlap",
+      { storedAt: 2012, revalidate: 60, value: "new" },
+      { ttl: 300, tags: ["bsb:orders"] },
+    );
+
+    olderGate.resolve();
+    await Promise.all([olderWrite, newerWrite]);
+
+    expect(await adapter.get("kept:overlap")).toEqual({
+      storedAt: 2012,
+      revalidate: 60,
+      value: "new",
+    });
   });
 });
 
