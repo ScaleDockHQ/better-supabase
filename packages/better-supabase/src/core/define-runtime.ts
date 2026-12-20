@@ -299,19 +299,25 @@ class Connector {
           tuning,
         ),
       $table: (name: string) => {
-        // A table the server loads on first use (ADR 0611) is known by its loader.
-        const known = [
-          ...Object.keys(this.meta.tables),
-          ...Object.keys(this.meta.tableGetters ?? {}),
-        ];
+        const { tables, tableGetters } = this.meta;
 
-        if (!known.includes(name)) {
-          throw new TypeError(
-            `better-supabase: unknown table "${name}". Known: ${known.join(", ")}`,
-          );
+        // A lazy table is known by its loader before registration. Neither
+        // catalogue is fixed at connect time.
+        if (
+          Object.hasOwn(tables, name) ||
+          (tableGetters && Object.hasOwn(tableGetters, name))
+        ) {
+          return db[name];
         }
 
-        return db[name];
+        const known = new Set([
+          ...Object.keys(tables),
+          ...Object.keys(tableGetters ?? {}),
+        ]);
+
+        throw new TypeError(
+          `better-supabase: unknown table "${name}". Known: ${[...known].join(", ")}`,
+        );
       },
       $run: (spec: unknown, options?: { signal?: AbortSignal }) =>
         runSpec(db, spec, options?.signal),

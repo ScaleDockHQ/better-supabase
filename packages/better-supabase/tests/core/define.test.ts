@@ -194,6 +194,26 @@ describe("connect", () => {
     );
   });
 
+  it("only enumerates the table catalog for unknown-name diagnostics", () => {
+    const ownKeys = vi.fn(Reflect.ownKeys);
+
+    const tables = new Proxy<typeof schema.meta.tables>(schema.meta.tables, {
+      ownKeys,
+    });
+
+    const app = createSupabase({ ...schema, meta: { ...schema.meta, tables } });
+
+    const db = app.connect(fake());
+    ownKeys.mockClear();
+    expect(db.$table("customers")).toBe(db.customers);
+    expect(db.$table("tags")).toBe(db.tags);
+    expect(ownKeys).not.toHaveBeenCalled();
+
+    for (const key of ["toString", "constructor", "__proto__", "$rpc"]) {
+      expect(() => db.$table(key as never)).toThrow(`unknown table "${key}"`);
+    }
+  });
+
   it("extends a repository with methods built on it", async () => {
     const db = betterSupabase.connect(
       fake({ answer: () => ok({ rows: [], count: 9 }) }),

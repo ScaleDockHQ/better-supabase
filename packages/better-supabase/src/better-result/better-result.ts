@@ -301,8 +301,6 @@ export type BetterResultDb<
 
 type Convert = (result: AsyncResult<unknown>) => unknown;
 
-type Callable = (...args: unknown[]) => unknown;
-
 const HELPERS = ["$rpc", "$run", "$many", "$search"] as const;
 
 function isSettledDbResult(value: unknown): value is Result<unknown> {
@@ -424,12 +422,17 @@ function view(db: DbLike, convert: Convert): object {
     return value;
   };
 
-  const call = (target: object, method: unknown, name: string): Callable => {
+  const call = (
+    target: object,
+    method: unknown,
+    name: string,
+    args: unknown[],
+  ): unknown => {
     if (typeof method !== "function") {
       throw new TypeError(`better-supabase: ${name} is not a function`);
     }
 
-    return (...args) => wrap(method.apply(target, args));
+    return wrap(method.apply(target, args));
   };
 
   const repositories = new WeakMap<object, object>();
@@ -453,7 +456,7 @@ function view(db: DbLike, convert: Convert): object {
         const value = (source as Record<PropertyKey, unknown>)[prop];
 
         return typeof prop === "string" && typeof value === "function"
-          ? call(source, value, prop)
+          ? (...args: unknown[]) => call(source, value, prop, args)
           : value;
       },
     });
@@ -475,18 +478,32 @@ function view(db: DbLike, convert: Convert): object {
   };
 
   for (const key of HELPERS) {
-    result[key] = call(db, db[key], `db.${key}`);
+    // A lean client has no $many or $search. It can still use the other methods.
+    result[key] = (...args: unknown[]) => call(db, db[key], `db.${key}`, args);
   }
 
-  const tables = tableKeysOf(db);
+  // Tables are enumerable getters, possibly behind a prototype of block
+  // clients. A lazy schema can register more tables after this view was used.
+  const isTable = (prop: PropertyKey): prop is string => {
+    if (typeof prop !== "string" || prop.startsWith("$")) {
+      return false;
+    }
 
-  const isTable = (prop: PropertyKey): prop is string =>
-    typeof prop === "string" &&
-    !Object.hasOwn(result, prop) &&
-    tables().has(prop);
+    let source: object | null = db;
 
-  // A proxy instead of one getter per table, so a view costs the same for a
-  // schema of 5 tables or 300; the table keys are read on first use.
+    while (source !== null) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(source, prop);
+
+      if (descriptor) {
+        return descriptor.enumerable === true;
+      }
+
+      source = Reflect.getPrototypeOf(source);
+    }
+
+    return false;
+  };
+
   return new Proxy(result, {
     get(target, prop) {
       return isTable(prop) ? repository(db.$table(prop), prop) : target[prop];
@@ -495,7 +512,15 @@ function view(db: DbLike, convert: Convert): object {
       return Reflect.has(target, prop) || isTable(prop);
     },
     ownKeys(target) {
-      return [...Reflect.ownKeys(target), ...tables()];
+      const keys = Reflect.ownKeys(target);
+
+      for (const key in db) {
+        if (!key.startsWith("$")) {
+          keys.push(key);
+        }
+      }
+
+      return keys;
     },
     getOwnPropertyDescriptor(target, prop) {
       if (!isTable(prop)) {
@@ -509,31 +534,6 @@ function view(db: DbLike, convert: Convert): object {
       };
     },
   });
-}
-
-const tableKeys = new WeakMap<object, ReadonlySet<string>>();
-
-/** The table keys of `db`, read once per db and shared by its views. */
-function tableKeysOf(db: DbLike): () => ReadonlySet<string> {
-  return () => {
-    const cached = tableKeys.get(db);
-
-    if (cached) {
-      return cached;
-    }
-
-    const keys = new Set<string>();
-
-    for (const key in db) {
-      if (!key.startsWith("$")) {
-        keys.add(key);
-      }
-    }
-
-    tableKeys.set(db, keys);
-
-    return keys;
-  };
 }
 
 /**
