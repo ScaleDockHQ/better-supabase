@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:78315de937479b4d6a9afd4c6f031ed1013b57f72147e92fca078189ee301f52
+-- @bsb-hash sha256:115c956daa5d85e578c36ef1e107396ff3972b61e6c4579adf443eb638b6e84d
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1486,54 +1486,13 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
@@ -1543,37 +1502,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -1593,108 +1522,17 @@ begin
       else 'ok' end))::text end) as v
       from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     )
@@ -1710,108 +1548,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -1836,116 +1583,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1963,108 +1613,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -2084,116 +1643,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2211,108 +1673,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -2332,116 +1703,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2459,108 +1733,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2575,108 +1758,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -2730,27 +1822,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -2764,58 +1836,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'botMode' then (x."bot_mode")::text end) as v
       from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2831,58 +1854,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2907,58 +1881,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -2978,66 +1903,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3055,58 +1925,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -3126,66 +1947,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3203,58 +1969,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3274,66 +1991,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3346,58 +2008,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3459,17 +2072,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3483,51 +2086,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'language' then (x."language")::text end) as v
       from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3543,51 +2104,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3612,51 +2131,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -3676,59 +2153,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3746,51 +2175,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -3810,59 +2197,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3880,51 +2219,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3944,59 +2241,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4009,51 +2258,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5138,7 +3345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:93317cd26569a638987fa5621937529b6025032ba6724452c81a0199825e8531
+-- @bsb-hash sha256:e95c3784fcf189ac5f6db8468949d562e9df8274167db55626edf603cc55381e
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5856,25 +4063,11 @@ begin
     if v_reopened then
       insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
   values (v_conv."tenant_id", v_conv."id", 'reopened', (select auth.uid()), jsonb_build_object('by', 'contact'));
-      perform "better_supabase".emit_event(
-    'inbox_conversation.reopened',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+      perform "better_supabase".emit_event('inbox_conversation.reopened', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
     end if;
   end if;
   if v_kind = 'message' and inbox_add_message.direction = 'inbound' then
-    perform "better_supabase".emit_event(
-    'inbox_message.received',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'messageId', v_id, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    'inbox_message.received:' || v_id::text,
-    'better-supabase/inbox'
-  );
+    perform "better_supabase".emit_event('inbox_message.received', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'messageId', v_id, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, 'inbox_message.received:' || v_id::text, 'better-supabase/inbox');
     if v_conv."bot_mode" = 'bot' then
       perform "better_supabase"."enqueue_job"(queue => 'inbox_bot', payload => jsonb_build_object('conversation_id', v_conv."id", 'message_id', v_id, 'thread_id', v_conv."thread_id", 'inbox_id', v_conv."inbox_id"), dedupe_key => 'inbox:' || v_conv."id"::text, dedupe_running => false);
     end if;
@@ -6005,14 +4198,7 @@ begin
   end if;
   insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
   values (v_conv."tenant_id", v_conv."id", 'opened', (select auth.uid()), '{}'::jsonb);
-  perform "better_supabase".emit_event(
-    'inbox_conversation.opened',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+  perform "better_supabase".emit_event('inbox_conversation.opened', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
   if input ? 'message' then
     perform "better_supabase"."inbox_add_message"(
       v_conv."id",
@@ -6192,14 +4378,7 @@ begin
     v_created := true;
     insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
   values (v_conv."tenant_id", v_conv."id", 'opened', (select auth.uid()), jsonb_build_object('by', 'channel'));
-    perform "better_supabase".emit_event(
-    'inbox_conversation.opened',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+    perform "better_supabase".emit_event('inbox_conversation.opened', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
   end if;
   if v_input ? 'external_id' then
     v_duplicate := exists (select 1 from "better_supabase"."inbox_message_details" d where d."conversation_id" = v_conv."id" and d."external_id" = v_input ->> 'external_id');
@@ -6270,14 +4449,7 @@ begin
   if v_before is distinct from assignee then
     insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
   values (v_conv."tenant_id", v_conv."id", 'assigned', (select auth.uid()), jsonb_build_object('from', v_before, 'to', assign_conversation.assignee));
-    perform "better_supabase".emit_event(
-    'inbox_conversation.assigned',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status", 'previousAssigneeId', v_before),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+    perform "better_supabase".emit_event('inbox_conversation.assigned', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status", 'previousAssigneeId', v_before), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
     if assignee is not null then
       insert into "better_supabase"."conversation_members" ("conversation_id", "tenant_id", "user_id")
     values (v_conv."id", v_conv."tenant_id", assign_conversation.assignee)
@@ -6365,23 +4537,9 @@ begin
     insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
   values (v_conv."tenant_id", v_conv."id", 'status', (select auth.uid()), jsonb_build_object('from', v_before, 'to', set_conversation_status.status));
     if status = 'resolved' then
-      perform "better_supabase".emit_event(
-    'inbox_conversation.resolved',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+      perform "better_supabase".emit_event('inbox_conversation.resolved', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
     elsif v_before = 'resolved' then
-      perform "better_supabase".emit_event(
-    'inbox_conversation.reopened',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+      perform "better_supabase".emit_event('inbox_conversation.reopened', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
     end if;
   end if;
   declare
@@ -6787,67 +4945,16 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'tagId') = 'array' then v_filters -> 'tagId'
-          when jsonb_typeof(v_filters -> 'tagId') in ('string', 'number') then jsonb_build_array(v_filters -> 'tagId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'tagId') = 'array' then v_filters -> 'tagId' when jsonb_typeof(v_filters -> 'tagId') in ('string', 'number') then jsonb_build_array(v_filters -> 'tagId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'tagId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     v_tags := array(select jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'tagId') = 'array' then v_filters -> 'tagId' else jsonb_build_array(v_filters -> 'tagId') end))::uuid[];
   end if;
   v_sla_minutes := 60;
@@ -6857,37 +4964,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -6907,108 +4984,17 @@ begin
       else 'ok' end))::text end) as v
       from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
       limit v_total_cap + 1
     )
@@ -7024,108 +5010,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
       limit v_total_cap + 1
     ) c;
@@ -7150,116 +5045,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7277,108 +5075,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -7398,116 +5105,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7525,108 +5135,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -7646,116 +5165,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7773,108 +5195,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -7889,108 +5220,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
       limit v_total_cap + 1
     ) c;
@@ -8044,27 +5284,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -8078,58 +5298,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'botMode' then (x."bot_mode")::text end) as v
       from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8145,58 +5316,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8221,58 +5343,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -8292,66 +5365,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8369,58 +5387,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -8440,66 +5409,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8517,58 +5431,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8588,66 +5453,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8660,58 +5470,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8773,17 +5534,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -8797,51 +5548,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'language' then (x."language")::text end) as v
       from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8857,51 +5566,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8926,51 +5593,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -8990,59 +5615,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9060,51 +5637,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -9124,59 +5659,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9194,51 +5681,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9258,59 +5703,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9323,51 +5720,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9848,14 +6203,7 @@ begin
     returning * into v_conv;
     insert into "better_supabase"."inbox_conversation_events" ("tenant_id", "conversation_id", "type", "actor_id", "data")
     values (v_conv."tenant_id", v_conv."id", 'unsnoozed', null, jsonb_build_object('snooze_expires_at', v_until));
-    perform "better_supabase".emit_event(
-    'inbox_conversation.unsnoozed',
-    jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id")::text,
-    null,
-    'better-supabase/inbox'
-  );
+    perform "better_supabase".emit_event('inbox_conversation.unsnoozed', jsonb_build_object('conversationId', v_conv."id", 'organizationId', v_conv."tenant_id"::text, 'inboxId', v_conv."inbox_id", 'contactId', v_conv."contact_id", 'assigneeId', v_conv."assignee_id", 'status', v_conv."status"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id")::text, null, 'better-supabase/inbox');
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
       perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -10504,7 +6852,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:2f4099396f2276118c0fb4fdd0df271e7408f52fc9dcbd84baac9dbf138ad267
+-- @bsb-hash sha256:2ac1f5c7cc067b8bdb594aacc59a9ed09f26a55c8f28d6dd1a0e48f958af759a
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11994,54 +8342,13 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
@@ -12051,37 +8358,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -12101,108 +8378,17 @@ begin
       else 'ok' end))::text end) as v
       from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     )
@@ -12218,108 +8404,17 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -12344,116 +8439,19 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12471,108 +8469,17 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -12592,116 +8499,19 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12719,108 +8529,17 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -12840,116 +8559,19 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12967,108 +8589,17 @@ begin
     from (
       select * from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -13083,108 +8614,17 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "app_private"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -13238,27 +8678,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -13272,58 +8692,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'botMode' then (x."bot_mode")::text end) as v
       from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -13339,58 +8710,9 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -13415,58 +8737,9 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -13486,66 +8759,11 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13563,58 +8781,9 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -13634,66 +8803,11 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13711,58 +8825,9 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -13782,66 +8847,11 @@ begin
     from (
       select * from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13854,58 +8864,9 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -13967,17 +8928,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -13991,51 +8942,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'language' then (x."language")::text end) as v
       from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -14051,51 +8960,9 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -14120,51 +8987,9 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -14184,59 +9009,11 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14254,51 +9031,9 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -14318,59 +9053,11 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14388,51 +9075,9 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -14452,59 +9097,11 @@ begin
     from (
       select * from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14517,51 +9114,9 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -15646,7 +10201,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:ce0e43d1f1bb1befd80a146b753fd274bf6eedb18c6cb8bd30bbb02a761dbe57
+-- @bsb-hash sha256:0e8008b3ec84f1d5db8e01e7b575f1e76afa8d08ddb253c198263ddd18e842f5
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17131,54 +11686,13 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
@@ -17188,37 +11702,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -17238,108 +11722,17 @@ begin
       else 'ok' end))::text end) as v
       from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     )
@@ -17355,108 +11748,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -17481,116 +11783,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -17608,108 +11813,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -17729,116 +11843,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -17856,108 +11873,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -17977,116 +11903,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -18104,108 +11933,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -18220,108 +11958,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -18375,27 +12022,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -18409,58 +12036,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'botMode' then (x."bot_mode")::text end) as v
       from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -18476,58 +12054,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -18552,58 +12081,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -18623,66 +12103,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18700,58 +12125,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -18771,66 +12147,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18848,58 +12169,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -18919,66 +12191,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18991,58 +12208,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -19104,17 +12272,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -19128,51 +12286,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'language' then (x."language")::text end) as v
       from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -19188,51 +12304,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -19257,51 +12331,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -19321,59 +12353,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -19391,51 +12375,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -19455,59 +12397,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -19525,51 +12419,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -19589,59 +12441,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -19654,51 +12458,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -21255,7 +14017,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:5ae03ec4caf55edc29d394a3230855ef6cc6cb7f999aa12edfbb8864faef669b
+-- @bsb-hash sha256:4d71f64124ec498a3d3dc8b7c8c0d93d4732cfd3b0bcb9807aac5b1a4961e08c
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22728,54 +15490,13 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
@@ -22785,37 +15506,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -22835,108 +15526,17 @@ begin
       else 'ok' end))::text end) as v
       from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     )
@@ -22952,108 +15552,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -23078,116 +15587,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23205,108 +15617,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -23326,116 +15647,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23453,108 +15677,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -23574,116 +15707,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -23701,108 +15737,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -23817,108 +15762,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."tenant_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status"::text = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status"::text = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -23972,27 +15826,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -24006,58 +15840,9 @@ begin
       select (case v_facet when 'channel' then (x."channel"::text)::text when 'botMode' then (x."bot_mode"::text)::text end) as v
       from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -24073,58 +15858,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -24149,58 +15885,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -24220,66 +15907,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -24297,58 +15929,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -24368,66 +15951,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -24445,58 +15973,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -24516,66 +15995,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -24588,58 +16012,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."tenant_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or x."bot_mode"::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or x."bot_mode"::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -24701,17 +16076,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -24725,51 +16090,9 @@ begin
       select (case v_facet when 'channel' then (x."channel"::text)::text when 'language' then (x."language")::text end) as v
       from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -24785,51 +16108,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -24854,51 +16135,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -24918,59 +16157,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -24988,51 +16179,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -25052,59 +16201,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -25122,51 +16223,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -25186,59 +16245,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -25251,51 +16262,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."tenant_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or x."channel"::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or x."channel"::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -26385,7 +17354,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_046_inbox.sql
 -- better-supabase module: inbox
 -- @bsb-block inbox@12 managed
--- @bsb-hash sha256:6015244992a7cbbf1429e0ebb3a9fdbc4f3299593f023d8d7f7c652255d6c0c4
+-- @bsb-hash sha256:6eb48531fd3bc128b47d8a0b366be61e5c5c01d68cf2baa0f75a84e22e9e5e24
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27870,54 +18839,13 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority'
-          when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('low', 'normal', 'high', 'urgent')
-    ) then
+  if (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'priority') = 'array' then v_filters -> 'priority' when jsonb_typeof(v_filters -> 'priority') in ('string', 'number') then jsonb_build_array(v_filters -> 'priority') else '[]'::jsonb end) s where s not in ('low', 'normal', 'high', 'urgent')) then
     raise exception 'priority is low, normal, high or urgent' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      ) and exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla'
-          when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('ok', 'due', 'breached', 'met')
-    ) then
+  if (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'sla') = 'array' then v_filters -> 'sla' when jsonb_typeof(v_filters -> 'sla') in ('string', 'number') then jsonb_build_array(v_filters -> 'sla') else '[]'::jsonb end) s where s not in ('ok', 'due', 'breached', 'met')) then
     raise exception 'sla is ok, due, breached or met' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if (
-        v_filters -> 'tagId' is not null
-        and jsonb_typeof(v_filters -> 'tagId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tagId') = 'array'
-          and jsonb_array_length(v_filters -> 'tagId') = 0
-        )
-      ) then
+  if (v_filters -> 'tagId' is not null and jsonb_typeof(v_filters -> 'tagId') <> 'null' and not (jsonb_typeof(v_filters -> 'tagId') = 'array' and jsonb_array_length(v_filters -> 'tagId') = 0)) then
     raise exception 'install the tags block to filter conversations by tag' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   v_sla_minutes := 60;
@@ -27927,37 +18855,7 @@ begin
     end if;
     v_sla_minutes := nullif(case when jsonb_typeof(v_filters -> 'slaMinutes') = 'array' then v_filters #>> '{slaMinutes,0}' else v_filters ->> 'slaMinutes' end, '')::integer;
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId'
-          when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId'
-          when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'teamId') = 'array' then v_filters -> 'teamId' when jsonb_typeof(v_filters -> 'teamId') in ('string', 'number') then jsonb_build_array(v_filters -> 'teamId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'contactId') = 'array' then v_filters -> 'contactId' when jsonb_typeof(v_filters -> 'contactId') in ('string', 'number') then jsonb_build_array(v_filters -> 'contactId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId, teamId and contactId are uuids' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
@@ -27977,108 +18875,17 @@ begin
       else 'ok' end))::text end) as v
       from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     )
@@ -28094,108 +18901,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -28220,116 +18936,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -28347,108 +18966,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -28468,116 +18996,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."last_message_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_message_at" > (v_after ->> 0)::timestamptz)
-            or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -28595,108 +19026,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
@@ -28716,116 +19056,19 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -28843,108 +19086,17 @@ begin
     from (
       select * from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -28959,108 +19111,17 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_conversations" x
       where (page_inbox_conversations.tenant is null or x."org_id" = page_inbox_conversations.tenant)
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'contactId' is not null
-        and jsonb_typeof(v_filters -> 'contactId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'contactId') = 'array'
-          and jsonb_array_length(v_filters -> 'contactId') = 0
-        )
-      )
-      or x."contact_id" = any((case
-        when jsonb_typeof(v_filters -> 'contactId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'contactId'))
-        else array[v_filters ->> 'contactId']
-      end)::uuid[])
-    )
-        and (case when not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      ) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    ) end)
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'contactId' is not null and jsonb_typeof(v_filters -> 'contactId') <> 'null' and not (jsonb_typeof(v_filters -> 'contactId') = 'array' and jsonb_array_length(v_filters -> 'contactId') = 0)) or x."contact_id" = any((case when jsonb_typeof(v_filters -> 'contactId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'contactId')) else array[v_filters ->> 'contactId'] end)::uuid[]))
+        and (case when not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) then x."status" = 'open' when v_filters -> 'status' ? 'all' then true else (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[])) end)
         and (case v_assignee when 'me' then x."assignee_id" = (select auth.uid()) when 'unassigned' then x."assignee_id" is null else v_assignee is null or x."assignee_id" = v_assignee::uuid end)
         and (v_search is null or x."subject" ilike v_search or x."last_message_preview" ilike v_search or x."id" in (select m.conversation from "better_supabase"."inbox_contacts_json"(null, page_inbox_conversations.tenant, v_filters ->> 'search') m))
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or (x."priority")::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sla' is not null
-        and jsonb_typeof(v_filters -> 'sla') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sla') = 'array'
-          and jsonb_array_length(v_filters -> 'sla') = 0
-        )
-      )
-      or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or (x."priority")::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'sla' is not null and jsonb_typeof(v_filters -> 'sla') <> 'null' and not (jsonb_typeof(v_filters -> 'sla') = 'array' and jsonb_array_length(v_filters -> 'sla') = 0)) or ((case when x."first_response_at" is not null or x."last_inbound_at" is null or x."status" = 'resolved' then 'met'
       when now() - x."last_inbound_at" >= make_interval(mins => v_sla_minutes) then 'breached'
       when now() - x."last_inbound_at" >= make_interval(secs => v_sla_minutes * 30) then 'due'
-      else 'ok' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'sla') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sla'))
-        else array[v_filters ->> 'sla']
-      end)::text[])
-    )
+      else 'ok' end))::text = any((case when jsonb_typeof(v_filters -> 'sla') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sla')) else array[v_filters ->> 'sla'] end)::text[]))
         and true
       limit v_total_cap + 1
     ) c;
@@ -29114,27 +19175,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel'
-          when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode'
-          when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('bot', 'human', 'paused')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -29148,58 +19189,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'botMode' then (x."bot_mode")::text end) as v
       from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     )
@@ -29215,58 +19207,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -29291,58 +19234,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -29362,66 +19256,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -29439,58 +19278,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -29510,66 +19300,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -29587,58 +19322,9 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -29658,66 +19344,11 @@ begin
     from (
       select * from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -29730,58 +19361,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inboxes" x
       where x."org_id" = page_inboxes.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'botMode' is not null
-        and jsonb_typeof(v_filters -> 'botMode') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'botMode') = 'array'
-          and jsonb_array_length(v_filters -> 'botMode') = 0
-        )
-      )
-      or (x."bot_mode")::text = any((case
-        when jsonb_typeof(v_filters -> 'botMode') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'botMode'))
-        else array[v_filters ->> 'botMode']
-      end)::text[])
-    )
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'botMode' is not null and jsonb_typeof(v_filters -> 'botMode') <> 'null' and not (jsonb_typeof(v_filters -> 'botMode') = 'array' and jsonb_array_length(v_filters -> 'botMode') = 0)) or (x."bot_mode")::text = any((case when jsonb_typeof(v_filters -> 'botMode') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'botMode')) else array[v_filters ->> 'botMode'] end)::text[]))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -29843,17 +19425,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId'
-          when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -29867,51 +19439,9 @@ begin
       select (case v_facet when 'channel' then (x."channel")::text when 'language' then (x."language")::text end) as v
       from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -29927,51 +19457,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -29996,51 +19484,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -30060,59 +19506,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30130,51 +19528,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -30194,59 +19550,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30264,51 +19572,9 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -30328,59 +19594,11 @@ begin
     from (
       select * from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -30393,51 +19611,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."inbox_message_templates" x
       where x."org_id" = page_message_templates.tenant
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (x."language")::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'inboxId' is not null
-        and jsonb_typeof(v_filters -> 'inboxId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'inboxId') = 'array'
-          and jsonb_array_length(v_filters -> 'inboxId') = 0
-        )
-      )
-      or x."inbox_id" = any((case
-        when jsonb_typeof(v_filters -> 'inboxId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'inboxId'))
-        else array[v_filters ->> 'inboxId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (x."language")::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'inboxId' is not null and jsonb_typeof(v_filters -> 'inboxId') <> 'null' and not (jsonb_typeof(v_filters -> 'inboxId') = 'array' and jsonb_array_length(v_filters -> 'inboxId') = 0)) or x."inbox_id" = any((case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'inboxId')) else array[v_filters ->> 'inboxId'] end)::uuid[]))
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
     ) c;

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:9aeef7c9ca847f6226ec0e70b4aa36414a0f66c36e74cc92844f6359bc7c53dc
+-- @bsb-hash sha256:7ca5c7f9a45e185786c4ff71e377708535100feba651eec09764cdb0e67d6376
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -427,21 +427,7 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -457,21 +443,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -496,29 +468,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -536,21 +488,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -570,29 +508,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -610,21 +528,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -644,21 +548,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -678,29 +568,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -713,21 +583,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -872,7 +728,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:549dbca86813f0d4ecc07d1dfae7464f43746ea01c70e034b7795cb1e0618f89
+-- @bsb-hash sha256:f3933f999ab01c7fabec85ace50309cd01209af9108eba7b5ffcfe3e38de2ada
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1052,14 +908,7 @@ begin
     values (invite_guest.tenant, v_email, invite_guest.name, invite_guest.party_type, invite_guest.party_id, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), auth.uid(), invite_guest.expires_at)
     returning * into v_row;
   end if;
-  perform "better_supabase".emit_event(
-    'guest.invited',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'email', v_row."email", 'partyType', v_row."party_type", 'partyId', v_row."party_id"),
-    'guests/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/guests'
-  );
+  perform "better_supabase".emit_event('guest.invited', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'email', v_row."email", 'partyType', v_row."party_type", 'partyId', v_row."party_id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
   perform better_supabase.audit_event(
     event_type => 'guest.invited',
     category => 'access',
@@ -1122,14 +971,7 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'guest.accepted',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'userId', v_row."user_id"),
-    'guests/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/guests'
-  );
+  perform "better_supabase".emit_event('guest.accepted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'userId', v_row."user_id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
   perform better_supabase.audit_event(
     event_type => 'guest.accepted',
     category => 'access',
@@ -1173,14 +1015,7 @@ begin
       "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'guest.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"),
-    'guests/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/guests'
-  );
+    perform "better_supabase".emit_event('guest.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id"), 'guests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
   perform better_supabase.audit_event(
     event_type => 'guest.revoked',
     category => 'access',
@@ -1246,14 +1081,7 @@ begin
     "expires_at" = excluded."expires_at",
     "updated_at" = now()
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'guest_grant.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")),
-    'guest-grants/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/guests'
-  );
+  perform "better_supabase".emit_event('guest_grant.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")), 'guest-grants/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
   perform better_supabase.audit_event(
     event_type => 'guest_grant.created',
     category => 'access',
@@ -1287,14 +1115,7 @@ begin
     return false;
   end if;
   delete from "better_supabase"."guest_grants" y where y."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'guest_grant.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")),
-    'guest-grants/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/guests'
-  );
+  perform "better_supabase".emit_event('guest_grant.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'guestId', v_row."guest_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'actions', to_jsonb(v_row."actions")), 'guest-grants/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/guests');
   perform better_supabase.audit_event(
     event_type => 'guest_grant.revoked',
     category => 'access',
@@ -1385,21 +1206,7 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1415,21 +1222,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1454,29 +1247,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1494,21 +1267,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1528,29 +1287,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1568,21 +1307,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1602,21 +1327,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -1636,29 +1347,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1671,21 +1362,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1838,7 +1515,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:a63f95f2dcce59ed692fca8ec00efd3b6b717c1d296323562e65fe68ad627584
+-- @bsb-hash sha256:32d009e6a17a1ab282a9c886f7f902228c6fa2cb0da592cd72e0da01d3c4a5fc
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2269,21 +1946,7 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2299,21 +1962,7 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2338,29 +1987,9 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2378,21 +2007,7 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2412,29 +2027,9 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2452,21 +2047,7 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2486,21 +2067,7 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -2520,29 +2087,9 @@ begin
     from (
       select * from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2555,21 +2102,7 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2714,7 +2247,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:7455c5744d323137668fc3e1b821854c07730a07522cde57a903e2974572eb32
+-- @bsb-hash sha256:6e2eaaaf3e55e2ff66f7bd34f0c936fda3ebec79c6a29ee95938b2429e34b5ac
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3140,21 +2673,7 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3170,21 +2689,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3209,29 +2714,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3249,21 +2734,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3283,29 +2754,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3323,21 +2774,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -3357,21 +2794,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -3391,29 +2814,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3426,21 +2829,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3714,7 +3103,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:23b1ead69f29c3cd43fda7209f47120fa7759e4e2430d32c1d0cb8ddde5ccc65
+-- @bsb-hash sha256:8a7bbef27c406713defc83ec620b7d379fdf4b9704413c96bf7ebfa05300eda1
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4137,21 +3526,7 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4167,21 +3542,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4206,29 +3567,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4246,21 +3587,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4280,29 +3607,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4320,21 +3627,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4354,21 +3647,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -4388,29 +3667,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4423,21 +3682,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."tenant_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4582,7 +3827,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_guests.sql
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:9c0ff53dad3cb74e8a8f2e683a661aad6bfdb221965fd724653fb4bb7b514ecd
+-- @bsb-hash sha256:af021b98415acdf9cee72aa6bcf3db536f8cbf0872f5a0d29f7e5ba64594e38a
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5008,21 +4253,7 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5038,21 +4269,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5077,29 +4294,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5117,21 +4314,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -5151,29 +4334,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5191,21 +4354,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -5225,21 +4374,7 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
@@ -5259,29 +4394,9 @@ begin
     from (
       select * from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."email" <= (v_after ->> 0)::text
-          and (
-            (x."email" < (v_after ->> 0)::text)
-            or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5294,21 +4409,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."guests" x
       where x."org_id" = page_guests.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;

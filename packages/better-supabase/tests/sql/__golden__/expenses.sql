@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:c84d4d8739ba168f77b62b3599da0bf27324f2f3989f686f34539309de743232
+-- @bsb-hash sha256:8494086e4a06d950870fbb8d4d8b561380477ed0c61c37717424e214511273ca
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -259,43 +259,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -311,43 +276,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -372,43 +302,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -428,51 +323,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -490,43 +344,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -546,51 +365,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -608,43 +386,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -664,51 +407,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -721,43 +423,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1452,51 +1119,9 @@ begin
       from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1513,51 +1138,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1584,51 +1167,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1650,59 +1191,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1722,51 +1215,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1788,59 +1239,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1860,51 +1263,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -1926,59 +1287,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1992,51 +1305,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2129,7 +1400,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:86cf353faf86d17c4eb7ac4a2d3efff6ee9138b068cefa91443280de635f4150
+-- @bsb-hash sha256:4cdb8aded54fa070509f0335603cb635759bdcac16ada9aa313f0a5b2f67cc88
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2284,14 +1555,7 @@ begin
   update "better_supabase"."expense_categories" c set "archived_at" = coalesce(c."archived_at", now()), "updated_at" = now()
     where c."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'expense_category.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
-    'expense-categories/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_category.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'expense-categories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_category.archived',
     category => 'data',
@@ -2326,14 +1590,7 @@ begin
   update "better_supabase"."expense_categories" c set "archived_at" = null, "updated_at" = now()
     where c."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'expense_category.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
-    'expense-categories/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_category.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'expense-categories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_category.restored',
     category => 'data',
@@ -2416,43 +1673,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2468,43 +1690,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2529,43 +1716,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -2585,51 +1737,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -2647,43 +1758,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -2703,51 +1779,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -2765,43 +1800,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -2821,51 +1821,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -2878,43 +1837,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3086,14 +2010,7 @@ begin
   values (create_expense_report.tenant, auth.uid(), trim(create_expense_report.title), create_expense_report.currency,
     nullif(trim(create_expense_report.note), ''))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'expense_report.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency"),
-    'expense-reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_report.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency"), 'expense-reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_report.created',
     category => 'data',
@@ -3364,14 +2281,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   select * into v_approval from "better_supabase"."approval_requests" p where p."id" = v_row."approval_id";
-  perform "better_supabase".emit_event(
-    'expense_report.submitted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'approvalId', v_row."approval_id"),
-    'expense-reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_report.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'approvalId', v_row."approval_id"), 'expense-reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_report.submitted',
     category => 'data',
@@ -3428,14 +2338,7 @@ begin
   if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('expense_report', v_row."id"::text);
   end if;
-  perform "better_supabase".emit_event(
-    'expense_report.approved',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'transactionId', v_tx),
-    'expense-reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_report.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'transactionId', v_tx), 'expense-reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_report.approved',
     category => 'billing',
@@ -3498,14 +2401,7 @@ begin
   if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('expense_reimbursement', v_row."id"::text);
   end if;
-  perform "better_supabase".emit_event(
-    'expense_report.reimbursed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'transactionId', v_tx),
-    'expense-reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_report.reimbursed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency", 'transactionId', v_tx), 'expense-reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_report.reimbursed',
     category => 'billing',
@@ -3558,14 +2454,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   select * into v_approval from "better_supabase"."approval_requests" p where p."id" = v_row."approval_id";
-  perform "better_supabase".emit_event(
-    'expense_report.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency"),
-    'expense-reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/expenses'
-  );
+  perform "better_supabase".emit_event('expense_report.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'status', (case when v_row."cancelled_at" is not null then 'cancelled' when v_row."reimbursed_at" is not null then 'reimbursed' when v_row."approved_at" is not null then 'approved' when v_approval."status" = 'pending' then 'submitted' when v_approval."status" in ('rejected', 'expired') then 'rejected' else 'draft' end), 'total', coalesce((select sum(y."amount") from "better_supabase"."expense_lines" y where y."report_id" = v_row."id"), 0)::text, 'currency', v_row."currency"), 'expense-reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/expenses');
   perform better_supabase.audit_event(
     event_type => 'expense_report.cancelled',
     category => 'data',
@@ -3698,51 +2587,9 @@ begin
       from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3759,51 +2606,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3830,51 +2635,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3896,59 +2659,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3968,51 +2683,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4034,59 +2707,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4106,51 +2731,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -4172,59 +2755,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4238,51 +2773,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4429,7 +2922,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:248f6cd7c6c47fec0b9cd3eaf80231568d701f7dac1f582f99002cc7601bc4d1
+-- @bsb-hash sha256:d404b8308b3990b2cc1a1c1efc5e63bd8e85d075894427d1dcf3a227896cca6d
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4692,43 +3185,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4744,43 +3202,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4805,43 +3228,8 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -4861,51 +3249,10 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -4923,43 +3270,8 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -4979,51 +3291,10 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -5041,43 +3312,8 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -5097,51 +3333,10 @@ begin
     from (
       select * from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -5154,43 +3349,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5885,51 +4045,9 @@ begin
       from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5946,51 +4064,9 @@ begin
       select 1 from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6017,51 +4093,9 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6083,59 +4117,11 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6155,51 +4141,9 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6221,59 +4165,11 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6293,51 +4189,9 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -6359,59 +4213,11 @@ begin
       select * from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6425,51 +4231,9 @@ begin
       select 1 from "app_private"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6562,7 +4326,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:4d31d65b42afd209bbb5fda65a6f7d3ad100d205a29b59790a8d3512020f5448
+-- @bsb-hash sha256:f9987b0eeac093faf27927295f22c6360cd67c74fb4cd054c417b452eaf09484
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6820,43 +4584,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -6872,43 +4601,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6933,43 +4627,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -6989,51 +4648,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -7051,43 +4669,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -7107,51 +4690,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -7169,43 +4711,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -7225,51 +4732,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -7282,43 +4748,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8013,51 +5444,9 @@ begin
       from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8074,51 +5463,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8145,51 +5492,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8211,59 +5516,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8283,51 +5540,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -8349,59 +5564,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8421,51 +5588,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -8487,59 +5612,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8553,51 +5630,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8847,7 +5882,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:63a9dbf392482a6b35c5036f508a10b457b8e8134f90103d12c9bcfa3b735f5d
+-- @bsb-hash sha256:93293f5fab9f3183aa74013e95be71bc9b486a23ee950109d28d4fcadbf92735
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9100,43 +6135,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9152,43 +6152,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9213,43 +6178,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -9269,51 +6199,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -9331,43 +6220,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -9387,51 +6241,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -9449,43 +6262,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -9505,51 +6283,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -9562,43 +6299,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."tenant_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10293,51 +6995,9 @@ begin
       from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -10354,51 +7014,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10425,51 +7043,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -10491,59 +7067,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10563,51 +7091,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -10629,59 +7115,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10701,51 +7139,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -10767,59 +7163,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10833,51 +7181,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."tenant_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10970,7 +7276,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_121_expenses.sql
 -- better-supabase module: expenses
 -- @bsb-block expenses@2 managed
--- @bsb-hash sha256:023be77b382fa674da394652831b1e25c8d63f87c400d9224a3029f31ffdb9e8
+-- @bsb-hash sha256:8eb23be66ef23d4d9362fc084c8e5ae8e4048f8ed9e3258aecf53e51e6f24d8c
 -- Expense reports with lines in categories and receipts as attachments, spend policies (a limit per category, a receipt threshold) checked on submit, approval through the approvals block, and the approved total and its reimbursement posted on the ledger in bigint minor units. Without reports, each expense is one row a member or an employee submits and the app decides.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11228,43 +7534,8 @@ begin
       select (case v_facet when 'currency' then (coalesce(c."currency", ''))::text end) as v
       from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -11280,43 +7551,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11341,43 +7577,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -11397,51 +7598,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -11459,43 +7619,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (lower(c."name"), c."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(c."name") asc, c."id" asc
@@ -11515,51 +7640,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          lower(c."name") <= (v_after ->> 0)::text
-          and (
-            (lower(c."name") < (v_after ->> 0)::text)
-            or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(c."name") <= (v_after ->> 0)::text and ((lower(c."name") < (v_after ->> 0)::text) or (lower(c."name") = (v_after ->> 0)::text and c."id" > (v_after ->> 1)::uuid))))
       order by lower(c."name") desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -11577,43 +7661,8 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
         and (v_after is null or (c."created_at", c."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by c."created_at" asc, c."id" asc
@@ -11633,51 +7682,10 @@ begin
     from (
       select * from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
-        and (v_after is null or (
-          c."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (c."created_at" < (v_after ->> 0)::timestamptz)
-            or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (c."created_at" <= (v_after ->> 0)::timestamptz and ((c."created_at" < (v_after ->> 0)::timestamptz) or (c."created_at" = (v_after ->> 0)::timestamptz and c."id" > (v_after ->> 1)::uuid))))
       order by c."created_at" desc, c."id" asc
       limit v_limit + 1
     ) c
@@ -11690,43 +7698,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."expense_categories" c
       where c."org_id" = page_expense_categories.tenant
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (c."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else c."archived_at" is null end)
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (c."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (c."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else c."archived_at" is null end)
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (c."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or c."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12421,51 +8394,9 @@ begin
       from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -12482,51 +8413,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12553,51 +8442,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -12619,59 +8466,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12691,51 +8490,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -12757,59 +8514,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12829,51 +8538,9 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -12895,59 +8562,11 @@ begin
       select * from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12961,51 +8580,9 @@ begin
       select 1 from "better_supabase"."expense_reports" x
       where x."org_id" = page_expense_reports.tenant
         and ((v_reader and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((select (case when x."cancelled_at" is not null then 'cancelled' when x."reimbursed_at" is not null then 'reimbursed' when x."approved_at" is not null then 'approved' when ap."status" = 'pending' then 'submitted' when ap."status" in ('rejected', 'expired') then 'rejected' else 'draft' end) from (values (1)) d(n) left join "better_supabase"."approval_requests" ap on ap."id" = x."approval_id"))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;

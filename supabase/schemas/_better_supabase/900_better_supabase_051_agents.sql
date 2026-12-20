@@ -1,6 +1,6 @@
 -- better-supabase module: agents
 -- @bsb-block agents@3 managed
--- @bsb-hash sha256:1e9fd955beaeb6f5a908bce1c33e1707bd764dd4451cf97e4a113b9c749ad090
+-- @bsb-hash sha256:8866d0b32352d02583888fadedf4c7ec305563695a2755ef0c7fa87f22f2c792
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -253,14 +253,7 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if upsert_agent.id is null then
-    perform "better_supabase".emit_event(
-    'agent.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+    perform "better_supabase".emit_event('agent.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.created',
     category => 'ai',
@@ -271,14 +264,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug")
   );
   else
-    perform "better_supabase".emit_event(
-    'agent.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+    perform "better_supabase".emit_event('agent.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.updated',
     category => 'ai',
@@ -352,14 +338,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'agent.published',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility, 'version', v_version),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+  perform "better_supabase".emit_event('agent.published', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility, 'version', v_version), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.published',
     category => 'ai',
@@ -404,14 +383,7 @@ begin
   update "better_supabase"."agents" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'agent.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+  perform "better_supabase".emit_event('agent.archived', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.archived',
     category => 'ai',
@@ -454,14 +426,7 @@ begin
   update "better_supabase"."agents" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'agent.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+  perform "better_supabase".emit_event('agent.restored', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.restored',
     category => 'ai',
@@ -505,14 +470,7 @@ begin
     raise exception 'you may not purge agents here' using errcode = '42501', hint = 'AGENT_FORBIDDEN';
   end if;
   delete from "better_supabase"."agents" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'agent.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"),
-    'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agents'
-  );
+  perform "better_supabase".emit_event('agent.purged', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug"), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.purged',
     category => 'ai',
@@ -665,17 +623,7 @@ begin
   if v_mode not in ('store', 'mine', 'installed') then
     raise exception 'mode is store, mine or installed' using errcode = '22023', hint = 'AGENT_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'visibility') = 'array' then v_filters -> 'visibility'
-          when jsonb_typeof(v_filters -> 'visibility') in ('string', 'number') then jsonb_build_array(v_filters -> 'visibility')
-          else '[]'::jsonb
-        end
-      ) s
-      where s not in ('private', 'organization', 'public')
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'visibility') = 'array' then v_filters -> 'visibility' when jsonb_typeof(v_filters -> 'visibility') in ('string', 'number') then jsonb_build_array(v_filters -> 'visibility') else '[]'::jsonb end) s where s not in ('private', 'organization', 'public')) then
     raise exception 'visibility is private, organization or public' using errcode = '22023', hint = 'AGENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -694,21 +642,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -729,21 +663,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -781,21 +701,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."updated_at"), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."updated_at") asc, x."id" asc
@@ -828,29 +734,9 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."updated_at") <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."updated_at") < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."updated_at") = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."updated_at") <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."updated_at") < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."updated_at") = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."updated_at") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -881,21 +767,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -928,29 +800,9 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -981,21 +833,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1028,29 +866,9 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1081,21 +899,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1128,29 +932,9 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1181,21 +965,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."install_count", 0), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."install_count", 0) asc, x."id" asc
@@ -1228,29 +998,9 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."install_count", 0) <= (v_after ->> 0)::integer
-          and (
-            (coalesce(x."install_count", 0) < (v_after ->> 0)::integer)
-            or (coalesce(x."install_count", 0) = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."install_count", 0) <= (v_after ->> 0)::integer and ((coalesce(x."install_count", 0) < (v_after ->> 0)::integer) or (coalesce(x."install_count", 0) = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."install_count", 0) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1268,21 +1018,7 @@ begin
         else x."published_at" is not null and (x."visibility" = 'public' or x."tenant_id" = page_agents.tenant)
       end
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1329,14 +1065,7 @@ begin
     get diagnostics v_count = row_count;
     update "better_supabase"."agents" x set "install_count" = greatest(x."install_count" - v_count, 0) where x."id" = install_agent.agent_id;
     if v_count > 0 then
-      perform "better_supabase".emit_event(
-    'agent.uninstalled',
-    jsonb_build_object('organizationId', install_agent.tenant::text, 'agentId', install_agent.agent_id, 'userId', auth.uid()),
-    'organizations/' || install_agent.tenant::text || '/agents/' || install_agent.agent_id::text,
-    (install_agent.tenant)::text,
-    null,
-    'better-supabase/agents'
-  );
+      perform "better_supabase".emit_event('agent.uninstalled', jsonb_build_object('organizationId', install_agent.tenant::text, 'agentId', install_agent.agent_id, 'userId', auth.uid()), 'organizations/' || install_agent.tenant::text || '/agents/' || install_agent.agent_id::text, (install_agent.tenant)::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.uninstalled',
     category => 'ai',
@@ -1363,14 +1092,7 @@ begin
   v_new := coalesce(v_new, false);
   update "better_supabase"."agents" x set "install_count" = x."install_count" + (case when v_new then 1 else 0 end) where x."id" = install_agent.agent_id;
   if v_new then
-    perform "better_supabase".emit_event(
-    'agent.installed',
-    jsonb_build_object('organizationId', install_agent.tenant::text, 'agentId', install_agent.agent_id, 'userId', auth.uid()),
-    'organizations/' || install_agent.tenant::text || '/agents/' || install_agent.agent_id::text,
-    (install_agent.tenant)::text,
-    null,
-    'better-supabase/agents'
-  );
+    perform "better_supabase".emit_event('agent.installed', jsonb_build_object('organizationId', install_agent.tenant::text, 'agentId', install_agent.agent_id, 'userId', auth.uid()), 'organizations/' || install_agent.tenant::text || '/agents/' || install_agent.agent_id::text, (install_agent.tenant)::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.installed',
     category => 'ai',

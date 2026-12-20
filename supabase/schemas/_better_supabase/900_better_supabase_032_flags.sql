@@ -1,6 +1,6 @@
 -- better-supabase module: flags
 -- @bsb-block flags@5 managed
--- @bsb-hash sha256:015116c9dd0bf7ae9c2e81f5ff2768e70686709c752c636c1258affed1cce791
+-- @bsb-hash sha256:081f08463f138aa5018adbf6a0193296e8038c725de6948afc46acf911f1cb3b
 -- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -473,14 +473,7 @@ begin
     (select u.id from auth.users u where u.id = auth.uid())
   );
   if v_inserted then
-    perform "better_supabase".emit_event(
-    'flag.created',
-    jsonb_build_object('key', upsert_flag.key),
-    'flags/' || upsert_flag.key,
-    null,
-    null,
-    'better-supabase/flags'
-  );
+    perform "better_supabase".emit_event('flag.created', jsonb_build_object('key', upsert_flag.key), 'flags/' || upsert_flag.key, null, null, 'better-supabase/flags');
   perform better_supabase.audit_event(
     event_type => 'flag.created',
     category => 'configuration',
@@ -489,14 +482,7 @@ begin
     metadata => jsonb_build_object('key', upsert_flag.key)
   );
   else
-    perform "better_supabase".emit_event(
-    'flag.updated',
-    jsonb_build_object('key', upsert_flag.key),
-    'flags/' || upsert_flag.key,
-    null,
-    null,
-    'better-supabase/flags'
-  );
+    perform "better_supabase".emit_event('flag.updated', jsonb_build_object('key', upsert_flag.key), 'flags/' || upsert_flag.key, null, null, 'better-supabase/flags');
   perform better_supabase.audit_event(
     event_type => 'flag.updated',
     category => 'configuration',
@@ -642,14 +628,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'flag.deleted',
-    jsonb_build_object('key', delete_flag.key),
-    'flags/' || delete_flag.key,
-    null,
-    null,
-    'better-supabase/flags'
-  );
+  perform "better_supabase".emit_event('flag.deleted', jsonb_build_object('key', delete_flag.key), 'flags/' || delete_flag.key, null, null, 'better-supabase/flags');
   perform better_supabase.audit_event(
     event_type => 'flag.deleted',
     category => 'configuration',
@@ -698,14 +677,7 @@ begin
     if not found then
       return false;
     end if;
-    perform "better_supabase".emit_event(
-    'flag.override_changed',
-    jsonb_build_object('key', set_flag_override.key, 'variant', set_flag_override.variant, 'organizationId', set_flag_override.tenant::text, 'userId', set_flag_override.member, 'context', set_flag_override.context, 'contextKey', set_flag_override.context_key),
-    'flags/' || set_flag_override.key,
-    (set_flag_override.tenant)::text,
-    null,
-    'better-supabase/flags'
-  );
+    perform "better_supabase".emit_event('flag.override_changed', jsonb_build_object('key', set_flag_override.key, 'variant', set_flag_override.variant, 'organizationId', set_flag_override.tenant::text, 'userId', set_flag_override.member, 'context', set_flag_override.context, 'contextKey', set_flag_override.context_key), 'flags/' || set_flag_override.key, (set_flag_override.tenant)::text, null, 'better-supabase/flags');
   perform better_supabase.audit_event(
     event_type => 'flag.override_changed',
     category => 'configuration',
@@ -719,14 +691,7 @@ begin
   insert into "better_supabase"."flag_overrides" ("flag_key", "tenant_id", "user_id", "context", "context_key", "variant")
   values (set_flag_override.key, set_flag_override.tenant, set_flag_override.member, set_flag_override.context, set_flag_override.context_key, set_flag_override.variant)
   on conflict on constraint flag_overrides_key do update set "variant" = excluded."variant";
-  perform "better_supabase".emit_event(
-    'flag.override_changed',
-    jsonb_build_object('key', set_flag_override.key, 'variant', set_flag_override.variant, 'organizationId', set_flag_override.tenant::text, 'userId', set_flag_override.member, 'context', set_flag_override.context, 'contextKey', set_flag_override.context_key),
-    'flags/' || set_flag_override.key,
-    (set_flag_override.tenant)::text,
-    null,
-    'better-supabase/flags'
-  );
+  perform "better_supabase".emit_event('flag.override_changed', jsonb_build_object('key', set_flag_override.key, 'variant', set_flag_override.variant, 'organizationId', set_flag_override.tenant::text, 'userId', set_flag_override.member, 'context', set_flag_override.context, 'contextKey', set_flag_override.context_key), 'flags/' || set_flag_override.key, (set_flag_override.tenant)::text, null, 'better-supabase/flags');
   perform better_supabase.audit_event(
     event_type => 'flag.override_changed',
     category => 'configuration',

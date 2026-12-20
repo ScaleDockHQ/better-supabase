@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:50cc2aed5395c7e7d35b7750ba57766d4a6a2d1248a55f73923821b0841b032e
+-- @bsb-hash sha256:986ddbf732138ee208392035abc3c3ee63662d97ed528c52e39e400ec2e68486
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,14 +17,7 @@ create or replace function "better_supabase"."drive_node_purging"()
 declare
   v_objects jsonb := '[]'::jsonb;
 begin
-  perform "better_supabase".emit_event(
-    'drive_node.purged',
-    jsonb_build_object('organizationId', old."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects),
-    'drive-nodes/' || old."id"::text,
-    (old."organization_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('drive_node.purged', jsonb_build_object('organizationId', old."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects), 'drive-nodes/' || old."id"::text, (old."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.purged',
     category => 'data',

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:d1a2e5fb314f3bdd0c1d6ac6adcbe5e9cbc89e181fa221b1cf9d22d6cfeeee9f
+-- @bsb-hash sha256:b827bc74241c7b703dc2630e47b2d35bcae09fdd93c257cfb46b64719506f91c
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1342,81 +1342,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -1434,81 +1364,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -1549,81 +1409,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -1659,91 +1449,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1775,81 +1489,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -1885,91 +1529,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2001,81 +1569,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -2111,91 +1609,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2208,81 +1630,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -2555,7 +1907,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:03781af496e7ddf8eaa19ee8ee558a5298a1f161273f6923c5ba8ee96118502e
+-- @bsb-hash sha256:2ccf440e40c2b14531d13391143abe317f53db2c07d201cae5f32e461d5bcd29
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2826,14 +2178,7 @@ begin
     raise exception 'a rate names an asset or an asset kind' using errcode = '22023', hint = 'RENTAL_RATE_INVALID';
   end if;
   if v_created then
-    perform "better_supabase".emit_event(
-    'rental_rate.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'assetKind', v_row."asset_kind", 'unit', v_row."unit", 'price', v_row."price"::text, 'currency', v_row."currency", 'active', v_row."active"),
-    'rental-rates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental_rate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'assetKind', v_row."asset_kind", 'unit', v_row."unit", 'price', v_row."price"::text, 'currency', v_row."currency", 'active', v_row."active"), 'rental-rates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental_rate.created',
     category => 'billing',
@@ -2845,14 +2190,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'assetKind', v_row."asset_kind", 'unit', v_row."unit", 'price', v_row."price"::text, 'currency', v_row."currency", 'active', v_row."active")
   );
   else
-    perform "better_supabase".emit_event(
-    'rental_rate.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'assetKind', v_row."asset_kind", 'unit', v_row."unit", 'price', v_row."price"::text, 'currency', v_row."currency", 'active', v_row."active"),
-    'rental-rates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental_rate.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'assetKind', v_row."asset_kind", 'unit', v_row."unit", 'price', v_row."price"::text, 'currency', v_row."currency", 'active', v_row."active"), 'rental-rates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental_rate.updated',
     category => 'billing',
@@ -3129,14 +2467,7 @@ begin
     coalesce((v_options ->> 'deposit')::bigint, (v_quote ->> 'deposit')::bigint), v_billing, v_anchor,
     coalesce(v_options -> 'metadata', '{}'::jsonb), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.created',
     category => 'billing',
@@ -3150,14 +2481,7 @@ begin
   insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'base', (v_quote ->> 'rateName'), v_row."units", v_row."unit_price", v_row."units" * v_row."unit_price", v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'assetId', v_row."asset_id", 'kind', v_row."kind",
       'partyType', v_row."party_type", 'partyId', v_row."party_id", 'title', v_row."title", 'status', v_row."status",
       'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'turnoverMinutes', v_row."turnover_minutes", 'blockedUntil', v_row."blocked_until",
@@ -3215,14 +2539,7 @@ begin
   values (block_rental_asset.tenant, block_rental_asset.asset_id, 'block', coalesce(left(nullif(trim(block_rental_asset.reason), ''), 200), 'Blocked'),
     'reserved', block_rental_asset.starts_at, block_rental_asset.ends_at, block_rental_asset.ends_at, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.created',
     category => 'billing',
@@ -3289,14 +2606,7 @@ begin
   update "better_supabase"."rentals" x set "status" = 'reserved', "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.confirmed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.confirmed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.confirmed',
     category => 'billing',
@@ -3387,14 +2697,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.extended',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.extended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.extended',
     category => 'billing',
@@ -3489,14 +2792,7 @@ begin
         jsonb_build_object('rentalId', v_row."id"),
         memo_key => 'rental.deposit', memo_params => '{}'::jsonb);
   end if;
-  perform "better_supabase".emit_event(
-    'rental.started',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.started',
     category => 'billing',
@@ -3603,41 +2899,20 @@ begin
     insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'late', 'Late return: ' || v_hours || ' h', v_hours, v_row."late_price", v_hours * v_row."late_price", v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   end if;
   v_over := v_row."in_meter" - v_row."out_meter" - coalesce(v_row."included_usage", 0);
   if v_row."overage_price" > 0 and v_row."included_usage" is not null and v_over > 0 then
     insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'usage', 'Usage past the allowance: ' || v_over || ' ' || coalesce(v_row."usage_unit", ''), v_over, v_row."overage_price", round(v_over * v_row."overage_price")::bigint, v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   end if;
   if v_row."fuel_price" > 0 and v_row."in_fuel" < v_row."out_fuel" then
     insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'fuel', 'Refuel: ' || (v_row."out_fuel" - v_row."in_fuel") || ' points', v_row."out_fuel" - v_row."in_fuel", v_row."fuel_price", (v_row."out_fuel" - v_row."in_fuel") * v_row."fuel_price", v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   end if;
   for v_damage in select * from jsonb_array_elements(case when jsonb_typeof(v_handover -> 'damages') = 'array' then v_handover -> 'damages' else '[]'::jsonb end) loop
     if nullif(trim(v_damage ->> 'description'), '') is null or coalesce((v_damage ->> 'amount')::bigint, -1) < 0 then
@@ -3646,23 +2921,9 @@ begin
     insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'damage', left(trim(v_damage ->> 'description'), 500), 1, (v_damage ->> 'amount')::bigint, (v_damage ->> 'amount')::bigint, v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   end loop;
-  perform "better_supabase".emit_event(
-    'rental.returned',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.returned', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.returned',
     category => 'billing',
@@ -3742,14 +3003,7 @@ begin
   insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", add_rental_line.kind, left(trim(add_rental_line.description), 500), v_quantity, v_price, round(v_quantity * v_price)::bigint, v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
   return jsonb_build_object('id', v_line."id", 'organizationId', v_line."tenant_id", 'rentalId', v_line."rental_id", 'kind', v_line."kind",
       'description', v_line."description", 'quantity', v_line."quantity"::text, 'unitPrice', v_line."unit_price"::text,
       'amount', v_line."amount"::text, 'currency', v_line."currency", 'transactionId', v_line."transaction_id", 'invoiceId', v_line."invoice_id",
@@ -3852,14 +3106,7 @@ begin
   update "better_supabase"."rentals" x set "status" = 'closed', "closed_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.closed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.closed',
     category => 'billing',
@@ -3922,14 +3169,7 @@ begin
     insert into "better_supabase"."rental_lines" ("tenant_id", "rental_id", "kind", "description", "quantity", "unit_price", "amount", "currency", "created_by")
     values (v_row."tenant_id", v_row."id", 'fee', 'Cancellation fee', 1, v_fee, v_fee, v_row."currency", auth.uid())
     returning * into v_line;
-    perform "better_supabase".emit_event(
-    'rental.line_added',
-    jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"),
-    'rentals/' || v_line."rental_id"::text,
-    (v_line."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.line_added', jsonb_build_object('organizationId', v_line."tenant_id", 'id', v_line."rental_id", 'rentalId', v_line."rental_id", 'lineId', v_line."id", 'kind', v_line."kind", 'amount', v_line."amount"::text, 'currency', v_line."currency"), 'rentals/' || v_line."rental_id"::text, (v_line."tenant_id")::text, null, 'better-supabase/rentals');
     v_tx := "better_supabase"."ledger_post"(v_row."tenant_id", 'rental.charge',
         jsonb_build_array(
           jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_row."tenant_id", 'rental_receivable', 'rentals.receivable:' || v_row."id"::text, 'Rental' || ' ' || v_row."title",
@@ -3946,14 +3186,7 @@ begin
       "cancel_reason" = nullif(trim(cancel_rental.reason), ''), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'rental.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+  perform "better_supabase".emit_event('rental.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'kind', v_row."kind", 'partyType', v_row."party_type", 'partyId', v_row."party_id", 'status', v_row."status", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.cancelled',
     category => 'billing',
@@ -4023,14 +3256,7 @@ begin
       'rentals', v_row."id"::text, 'Rental payment', v_key, record_rental_payment.paid_at,
       jsonb_strip_nulls(jsonb_build_object('rentalId', v_row."id", 'reference', nullif(trim(record_rental_payment.reference), ''))),
       memo_key => 'rental.payment', memo_params => '{}'::jsonb);
-    perform "better_supabase".emit_event(
-    'rental.paid',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'transactionId', v_tx, 'amount', record_rental_payment.amount::text, 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.paid', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'transactionId', v_tx, 'amount', record_rental_payment.amount::text, 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.paid',
     category => 'billing',
@@ -4137,81 +3363,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -4229,81 +3385,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -4344,81 +3430,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -4454,91 +3470,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4570,81 +3510,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -4680,91 +3550,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4796,81 +3590,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -4906,91 +3630,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5003,81 +3651,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -5289,14 +3867,7 @@ begin
   select coalesce(sum(round((o.value ->> 'quantity')::numeric * (o.value ->> 'unitAmount')::bigint)), 0)::bigint into v_total
     from jsonb_array_elements(v_lines) o;
   if v_invoice_id is not null then
-    perform "better_supabase".emit_event(
-    'rental.invoiced',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'invoiceId', v_invoice_id, 'periodStart', v_first, 'periodEnd', v_last, 'billedThrough', v_row."billed_until", 'amount', v_total::text, 'currency', v_row."currency"),
-    'rentals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.invoiced', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'invoiceId', v_invoice_id, 'periodStart', v_first, 'periodEnd', v_last, 'billedThrough', v_row."billed_until", 'amount', v_total::text, 'currency', v_row."currency"), 'rentals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/rentals');
   perform better_supabase.audit_event(
     event_type => 'rental.invoiced',
     category => 'billing',
@@ -5515,14 +4086,7 @@ begin
       returning x."id" as id, x."tenant_id" as tenant
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event(
-    'rental.became_overdue',
-    jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id),
-    'rentals/' || v_row.id::text,
-    (v_row.tenant)::text,
-    'rental.became_overdue:' || v_row.id::text,
-    'better-supabase/rentals'
-  );
+    perform "better_supabase".emit_event('rental.became_overdue', jsonb_build_object('organizationId', v_row.tenant, 'id', v_row.id), 'rentals/' || v_row.id::text, (v_row.tenant)::text, 'rental.became_overdue:' || v_row.id::text, 'better-supabase/rentals');
   end loop;
   return v_count;
 end;
@@ -5626,7 +4190,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:b0be6f58c9d25b5d7dbaf49c2ad3eede7a6843382e21af7aa6c5e1480b0d6de1
+-- @bsb-hash sha256:b22528119d98cdc8213d7a26d1a8ed53ae8faf2951962af4f5cc8308c446d5b6
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6972,81 +5536,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -7064,81 +5558,11 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -7179,81 +5603,11 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -7289,91 +5643,15 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7405,81 +5683,11 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -7515,91 +5723,15 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7631,81 +5763,11 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -7741,91 +5803,15 @@ begin
     from (
       select * from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7838,81 +5824,11 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -8185,7 +6101,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:0a09454976aebe1eeb4a154b5dbf2828828e051c8d38ce9c4c56ae6c3941eaf6
+-- @bsb-hash sha256:f10d56bf6bd54b59f35590ab4d5196f03288f553ebd829300d5506307fd30bd5
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9526,81 +7442,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -9618,81 +7464,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -9733,81 +7509,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -9843,91 +7549,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9959,81 +7589,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -10069,91 +7629,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10185,81 +7669,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -10295,91 +7709,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10392,81 +7730,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -10960,7 +8228,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:c4bb18f4a761ff4ed00c5226a1181d2bc9eb01c473c5cb8b497a283b289142df
+-- @bsb-hash sha256:6770a94be865dc88459abc48f922bda0753058e9e41c48ac13dd01fde08eef9e
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12267,81 +9535,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -12359,81 +9557,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -12474,81 +9602,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -12584,91 +9642,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12700,81 +9682,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -12810,91 +9722,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12926,81 +9762,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -13036,91 +9802,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13133,81 +9823,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."tenant_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -13480,7 +10100,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@2 managed
--- @bsb-hash sha256:10b4540e1f3375ec909ce8461d37c9c5aee97628270fd4af49d3c283cad31812
+-- @bsb-hash sha256:84deb3132139500efea43682d024fbe3c893ff0c83af266f13d2a90e68580225
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied, or invoiced every day, week or month through the invoices block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14821,81 +11441,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text when 'assetId' then (x."asset_id")::text end) as v
       from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -14913,81 +11463,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -15028,81 +11508,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -15138,91 +11548,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15254,81 +11588,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -15364,91 +11628,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15480,81 +11668,11 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
@@ -15590,91 +11708,15 @@ begin
     from (
       select * from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -15687,81 +11729,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."rentals" x
       where x."org_id" = list_rentals.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assetId' is not null
-        and jsonb_typeof(v_filters -> 'assetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assetId') = 'array'
-          and jsonb_array_length(v_filters -> 'assetId') = 0
-        )
-      )
-      or x."asset_id" = any((case
-        when jsonb_typeof(v_filters -> 'assetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assetId'))
-        else array[v_filters ->> 'assetId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'partyType' is not null
-        and jsonb_typeof(v_filters -> 'partyType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyType') = 'array'
-          and jsonb_array_length(v_filters -> 'partyType') = 0
-        )
-      )
-      or (x."party_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyType'))
-        else array[v_filters ->> 'partyType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'partyId' is not null
-        and jsonb_typeof(v_filters -> 'partyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'partyId') = 'array'
-          and jsonb_array_length(v_filters -> 'partyId') = 0
-        )
-      )
-      or (x."party_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'partyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'partyId'))
-        else array[v_filters ->> 'partyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'assetId' is not null and jsonb_typeof(v_filters -> 'assetId') <> 'null' and not (jsonb_typeof(v_filters -> 'assetId') = 'array' and jsonb_array_length(v_filters -> 'assetId') = 0)) or x."asset_id" = any((case when jsonb_typeof(v_filters -> 'assetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assetId')) else array[v_filters ->> 'assetId'] end)::uuid[]))
+        and (not (v_filters -> 'partyType' is not null and jsonb_typeof(v_filters -> 'partyType') <> 'null' and not (jsonb_typeof(v_filters -> 'partyType') = 'array' and jsonb_array_length(v_filters -> 'partyType') = 0)) or (x."party_type")::text = any((case when jsonb_typeof(v_filters -> 'partyType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyType')) else array[v_filters ->> 'partyType'] end)::text[]))
+        and (not (v_filters -> 'partyId' is not null and jsonb_typeof(v_filters -> 'partyId') <> 'null' and not (jsonb_typeof(v_filters -> 'partyId') = 'array' and jsonb_array_length(v_filters -> 'partyId') = 0)) or (x."party_id")::text = any((case when jsonb_typeof(v_filters -> 'partyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'partyId')) else array[v_filters ->> 'partyId'] end)::text[]))
         and (v_from is null or x."blocked_until" > v_from)
         and (v_to is null or x."starts_at" < v_to)
         and (v_search is null or x."title" ilike v_search)

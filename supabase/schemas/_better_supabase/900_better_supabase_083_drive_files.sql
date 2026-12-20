@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:854acd6b413c0df34d382b7dc7c4a86123ae55c493e1726563b545fa1b2351af
+-- @bsb-hash sha256:db3d6b78dd753b57864b99fe519ce48212837ad3a042f0540689a1343c391d43
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -71,14 +71,7 @@ create or replace function "better_supabase"."drive_node_purging"()
 declare
   v_objects jsonb := (select coalesce(jsonb_agg(jsonb_build_object('bucket', pa."bucket", 'path', pa."object_path")), '[]'::jsonb) from "better_supabase"."attachments" pa where pa."subject_type" = 'drive_node' and pa."subject_id" = old."id"::text and pa."uploaded_at" is not null);
 begin
-  perform "better_supabase".emit_event(
-    'drive_node.purged',
-    jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects),
-    'drive-nodes/' || old."id"::text,
-    (old."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.purged', jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects), 'drive-nodes/' || old."id"::text, (old."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.purged',
     category => 'data',
@@ -1442,14 +1435,7 @@ begin
     perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'draft', null);
     select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
   end if;
-  perform "better_supabase".emit_event(
-    'drive_node.document_updated',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'documentType', v_node."document_type", 'ownerId', v_node."document_owner_id"),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.document_updated', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'documentType', v_node."document_type", 'ownerId', v_node."document_owner_id"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.document_updated',
     category => 'data',
@@ -1534,14 +1520,7 @@ begin
   v_request := "better_supabase"."request_approval"(v_node."tenant_id", 'drive_node', v_node."id"::text, 'release',
     drive_document_submit.reason, jsonb_build_object('attachmentId', v_file."id", 'revision', v_revision, 'name', v_file."name"));
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event(
-    'drive_node.submitted',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'attachmentId', v_file."id", 'requestId', v_request ->> 'id'),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.submitted', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'attachmentId', v_file."id", 'requestId', v_request ->> 'id'), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.submitted',
     category => 'data',
@@ -1631,14 +1610,7 @@ begin
     perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'effective', 'released');
   end if;
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event(
-    'drive_node.released',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'versionId', v_version, 'attachmentId', v_file."id"),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.released', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'versionId', v_version, 'attachmentId', v_file."id"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.released',
     category => 'data',
@@ -1731,14 +1703,7 @@ begin
   end if;
   perform "better_supabase"."transition"('drive_node', v_node."id"::text, 'obsolete', drive_document_obsolete.reason);
   select * into v_node from "better_supabase"."drive_nodes" x where x."id" = v_node."id";
-  perform "better_supabase".emit_event(
-    'drive_node.obsoleted',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'reason', drive_document_obsolete.reason),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.obsoleted', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'reason', drive_document_obsolete.reason), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.obsoleted',
     category => 'data',
@@ -1798,14 +1763,7 @@ begin
     where x."id" = v_node."id"
     returning * into v_node;
   end if;
-  perform "better_supabase".emit_event(
-    'drive_node.reviewed',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'outcome', drive_document_review.outcome, 'note', drive_document_review.note, 'nextReviewOn', v_node."next_review_on"),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.reviewed', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'outcome', drive_document_review.outcome, 'note', drive_document_review.note, 'nextReviewOn', v_node."next_review_on"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.reviewed',
     category => 'data',
@@ -1877,66 +1835,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -1956,66 +1858,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -2044,66 +1890,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2127,75 +1917,13 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."document_number" <= (v_after ->> 0)::text
-          and (
-            (x."document_number" < (v_after ->> 0)::text)
-            or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."document_number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2216,66 +1944,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2299,75 +1971,13 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."document_number" <= (v_after ->> 0)::text
-          and (
-            (x."document_number" < (v_after ->> 0)::text)
-            or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."document_number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2388,66 +1998,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2471,75 +2025,13 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2560,66 +2052,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -2643,75 +2079,13 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_review_on", date '9999-12-31') <= (v_after ->> 0)::date
-          and (
-            (coalesce(x."next_review_on", date '9999-12-31') < (v_after ->> 0)::date)
-            or (coalesce(x."next_review_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."next_review_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."next_review_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_review_on", date '9999-12-31') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2727,66 +2101,10 @@ begin
         and x."document_status" is not null
         and x."archived_at" is null
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."document_status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."document_owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'review' is not null
-        and jsonb_typeof(v_filters -> 'review') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'review') = 'array'
-          and jsonb_array_length(v_filters -> 'review') = 0
-        )
-      )
-      or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'review') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'review'))
-        else array[v_filters ->> 'review']
-      end)::text[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."document_status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."document_owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'review' is not null and jsonb_typeof(v_filters -> 'review') <> 'null' and not (jsonb_typeof(v_filters -> 'review') = 'array' and jsonb_array_length(v_filters -> 'review') = 0)) or (case when x."document_status" = 'effective' and x."next_review_on" <= current_date then 'due' else 'ok' end)::text = any((case when jsonb_typeof(v_filters -> 'review') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'review')) else array[v_filters ->> 'review'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'reviewDue') = 'array' then v_filters #>> '{reviewDue,0}' else v_filters ->> 'reviewDue' end, '') = 'true', false) or (x."document_status" = 'effective' and x."next_review_on" <= current_date))
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -2865,14 +2183,7 @@ begin
       and x."review_notified_for" is distinct from x."next_review_on" and x."archived_at" is null
     for update skip locked
   loop
-    perform "better_supabase".emit_event(
-    'drive_node.review_requested',
-    jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'ownerId', v_node."document_owner_id", 'nextReviewOn', v_node."next_review_on"),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+    perform "better_supabase".emit_event('drive_node.review_requested', jsonb_build_object('organizationId', v_node."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'documentNumber', v_node."document_number", 'ownerId', v_node."document_owner_id", 'nextReviewOn', v_node."next_review_on"), 'drive-nodes/' || v_node."id"::text, (v_node."tenant_id")::text, null, 'better-supabase/drive-files');
     if v_node."document_owner_id" is not null then
       if better_supabase.import_run() is null then
         v_claims := current_setting('request.jwt.claims', true);

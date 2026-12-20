@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:49a919d71b0bf28515d9232afaa18d3edffa0eca102bb8919a0cce2e546156b1
+-- @bsb-hash sha256:8657aeca23e799315a671896c1038b81ec61d8f2eee39ea79e71c7a8abb841b9
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -894,51 +894,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -953,51 +911,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -1036,51 +952,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -1114,59 +988,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -1198,51 +1024,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -1276,59 +1060,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -1360,51 +1096,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -1438,59 +1132,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -1502,51 +1148,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -1741,7 +1345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:4a9b874a81bafbd43b1f9963f588c6e24668e5f0a8c42727de1acf27b29a184d
+-- @bsb-hash sha256:c801e0d971ea8832540afa3424f2d08323ada0580c8bda07ef5ccae982222567
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2313,14 +1917,7 @@ begin
         using session_id;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'support_session.started',
-    jsonb_build_object('sessionId', started ->> 'id', 'adminId', started ->> 'admin_id', 'targetUserId', started ->> 'target_user_id', 'reason', started ->> 'reason', 'readOnly', (started ->> 'read_only')::boolean, 'expiresAt', started ->> 'expires_at', 'organizationId', started ->> 'tenant', 'kind', coalesce(started ->> 'kind', 'support'), 'tenantScoped', coalesce((started ->> 'tenant_scoped')::boolean, false)),
-    'support-sessions/' || session_id,
-    (tenant)::text,
-    'support_session.started:' || session_id,
-    'better-supabase/impersonation'
-  );
+  perform "better_supabase".emit_event('support_session.started', jsonb_build_object('sessionId', started ->> 'id', 'adminId', started ->> 'admin_id', 'targetUserId', started ->> 'target_user_id', 'reason', started ->> 'reason', 'readOnly', (started ->> 'read_only')::boolean, 'expiresAt', started ->> 'expires_at', 'organizationId', started ->> 'tenant', 'kind', coalesce(started ->> 'kind', 'support'), 'tenantScoped', coalesce((started ->> 'tenant_scoped')::boolean, false)), 'support-sessions/' || session_id, (tenant)::text, 'support_session.started:' || session_id, 'better-supabase/impersonation');
   perform better_supabase.audit_event(
     event_type => 'support_session.started',
     category => 'security',
@@ -2396,14 +1993,7 @@ begin
         using session_id;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'support_session.ended',
-    jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by),
-    'support-sessions/' || session_id,
-    ((ended ->> 'tenant')::uuid)::text,
-    'support_session.ended:' || session_id,
-    'better-supabase/impersonation'
-  );
+  perform "better_supabase".emit_event('support_session.ended', jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by), 'support-sessions/' || session_id, ((ended ->> 'tenant')::uuid)::text, 'support_session.ended:' || session_id, 'better-supabase/impersonation');
   perform better_supabase.audit_event(
     event_type => 'support_session.ended',
     category => 'security',
@@ -2462,14 +2052,7 @@ begin
         using session_id;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'support_session.ended',
-    jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by),
-    'support-sessions/' || session_id,
-    ((ended ->> 'tenant')::uuid)::text,
-    'support_session.ended:' || session_id,
-    'better-supabase/impersonation'
-  );
+  perform "better_supabase".emit_event('support_session.ended', jsonb_build_object('sessionId', ended ->> 'id', 'adminId', ended ->> 'admin_id', 'targetUserId', ended ->> 'target_user_id', 'reason', ended ->> 'reason', 'readOnly', (ended ->> 'read_only')::boolean, 'expiresAt', ended ->> 'expires_at', 'organizationId', ended ->> 'tenant', 'kind', coalesce(ended ->> 'kind', 'support'), 'tenantScoped', coalesce((ended ->> 'tenant_scoped')::boolean, false), 'endedBy', ended_by), 'support-sessions/' || session_id, ((ended ->> 'tenant')::uuid)::text, 'support_session.ended:' || session_id, 'better-supabase/impersonation');
   perform better_supabase.audit_event(
     event_type => 'support_session.ended',
     category => 'security',
@@ -2697,51 +2280,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -2756,51 +2297,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -2839,51 +2338,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -2917,59 +2374,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -3001,51 +2410,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -3079,59 +2446,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -3163,51 +2482,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -3241,59 +2518,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -3305,51 +2534,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -3544,7 +2731,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:39f0bc525312adb286ae65105c3d3552b1e830e4a3e6243dc98977623278cc43
+-- @bsb-hash sha256:2f77e7f776d2f1d9a166063332aea78694c406da568076e213d479e5d2660990
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4443,51 +3630,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -4502,51 +3647,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -4585,51 +3688,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -4663,59 +3724,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -4747,51 +3760,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -4825,59 +3796,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -4909,51 +3832,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -4987,59 +3868,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -5051,51 +3884,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "app_private"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -5290,7 +4081,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:595dc49768a6b5ccab20a4b43e08ccb2f0a21be6b4c7a1c34c29c2dc3b038d29
+-- @bsb-hash sha256:55151e3449d55929baa4fd89af889e1d4331252d20b835e5839e04b04c068360
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6183,51 +4974,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -6242,51 +4991,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -6325,51 +5032,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -6403,59 +5068,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -6487,51 +5104,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -6565,59 +5140,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -6649,51 +5176,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -6727,59 +5212,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -6791,51 +5228,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -7167,7 +5562,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:34099dca354287f415639e990462b226f8ca871fd15ffafff23c1c46f45a884c
+-- @bsb-hash sha256:446ee280a7763a037413981a3b87c73b0d617bf3f1b3c464ed460223fb358a25
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8048,51 +6443,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -8107,51 +6460,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -8190,51 +6501,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -8268,59 +6537,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -8352,51 +6573,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -8430,59 +6609,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -8514,51 +6645,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -8592,59 +6681,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -8656,51 +6697,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."tenant_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."tenant_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -8895,7 +6894,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:13d4c9de75a8f041cf2bd16dfac68abfb563a2156732831e283024b21a94a32a
+-- @bsb-hash sha256:f73b937c9e7545039cc7a43296ba7809e39a399e3947512f2feb00cfb106e7dd
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9788,51 +7787,9 @@ begin
     with s as (
       select (case v_facet when 'readOnly' then (s."read_only"::text)::text end) as v
       from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     )
@@ -9847,51 +7804,9 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;
@@ -9930,51 +7845,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -10008,59 +7881,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -10092,51 +7917,9 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
@@ -10170,59 +7953,11 @@ begin
   ) as j, jsonb_build_array((s."started_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."started_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."started_at" < (v_after ->> 0)::timestamptz)
-            or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -10254,51 +7989,9 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
@@ -10332,59 +8025,11 @@ begin
   ) as j, jsonb_build_array((s."expires_at")::text, (s."id")::text) as k
     from (
       select * from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
-        and (v_after is null or (
-          s."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (s."expires_at" < (v_after ->> 0)::timestamptz)
-            or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
       limit v_limit + 1
     ) s
@@ -10396,51 +8041,9 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."support_sessions" s
-      where (
-      not (
-        v_filters -> 'adminId' is not null
-        and jsonb_typeof(v_filters -> 'adminId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'adminId') = 'array'
-          and jsonb_array_length(v_filters -> 'adminId') = 0
-        )
-      )
-      or s."admin_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'adminId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'adminId'))
-        else array[v_filters ->> 'adminId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetUserId' is not null
-        and jsonb_typeof(v_filters -> 'targetUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetUserId') = 0
-        )
-      )
-      or s."target_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetUserId'))
-        else array[v_filters ->> 'targetUserId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'tenant' is not null
-        and jsonb_typeof(v_filters -> 'tenant') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tenant') = 'array'
-          and jsonb_array_length(v_filters -> 'tenant') = 0
-        )
-      )
-      or s."org_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tenant') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tenant'))
-        else array[v_filters ->> 'tenant']
-      end)::text[])
-    )
+      where (not (v_filters -> 'adminId' is not null and jsonb_typeof(v_filters -> 'adminId') <> 'null' and not (jsonb_typeof(v_filters -> 'adminId') = 'array' and jsonb_array_length(v_filters -> 'adminId') = 0)) or s."admin_id"::text = any((case when jsonb_typeof(v_filters -> 'adminId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'adminId')) else array[v_filters ->> 'adminId'] end)::text[]))
+        and (not (v_filters -> 'targetUserId' is not null and jsonb_typeof(v_filters -> 'targetUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetUserId') = 'array' and jsonb_array_length(v_filters -> 'targetUserId') = 0)) or s."target_id"::text = any((case when jsonb_typeof(v_filters -> 'targetUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetUserId')) else array[v_filters ->> 'targetUserId'] end)::text[]))
+        and (not (v_filters -> 'tenant' is not null and jsonb_typeof(v_filters -> 'tenant') <> 'null' and not (jsonb_typeof(v_filters -> 'tenant') = 'array' and jsonb_array_length(v_filters -> 'tenant') = 0)) or s."org_id"::text = any((case when jsonb_typeof(v_filters -> 'tenant') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tenant')) else array[v_filters ->> 'tenant'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
       limit v_total_cap + 1
     ) c;

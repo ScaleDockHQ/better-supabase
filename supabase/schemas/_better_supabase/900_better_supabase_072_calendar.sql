@@ -1,6 +1,6 @@
 -- better-supabase module: calendar
 -- @bsb-block calendar@2 managed
--- @bsb-hash sha256:9d33c95fa00832f96bc46b74c3349112024de95c47bc450ee693b17c2417bc1b
+-- @bsb-hash sha256:6b2334cf960416adbd80b2d20f4b563ec6657d51ec8cc94d12312c8c6c3b1fcb
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -249,14 +249,7 @@ begin
   insert into "better_supabase"."calendars" ("tenant_id", "name", "tz", "owner_type", "owner_id")
   values (create_calendar.tenant, create_calendar.name, coalesce(create_calendar.tz, 'UTC'), create_calendar.owner_type, create_calendar.owner_id)
   returning "id" into v_id;
-  perform "better_supabase".emit_event(
-    'calendar.created',
-    jsonb_build_object('organizationId', create_calendar.tenant, 'id', v_id, 'name', create_calendar.name),
-    'calendars/' || v_id::text,
-    (create_calendar.tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+  perform "better_supabase".emit_event('calendar.created', jsonb_build_object('organizationId', create_calendar.tenant, 'id', v_id, 'name', create_calendar.name), 'calendars/' || v_id::text, (create_calendar.tenant)::text, null, 'better-supabase/calendar');
   return jsonb_build_object('id', v_id);
 end;
 $$;
@@ -436,23 +429,9 @@ begin
   on conflict ("tenant_id", "subject_type", "subject_id")
   do update set "dtstart" = excluded."dtstart", "tzid" = excluded."tzid", "rrule" = excluded."rrule";
   if v_created then
-    perform "better_supabase".emit_event(
-    'calendar_event.created',
-    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', upsert_calendar_event.calendar_id),
-    'calendar-events/' || v_id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+    perform "better_supabase".emit_event('calendar_event.created', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', upsert_calendar_event.calendar_id), 'calendar-events/' || v_id::text, (v_tenant)::text, null, 'better-supabase/calendar');
   else
-    perform "better_supabase".emit_event(
-    'calendar_event.updated',
-    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', upsert_calendar_event.calendar_id),
-    'calendar-events/' || v_id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+    perform "better_supabase".emit_event('calendar_event.updated', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', upsert_calendar_event.calendar_id), 'calendar-events/' || v_id::text, (v_tenant)::text, null, 'better-supabase/calendar');
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_calendar_event_save"(uuid)');
@@ -500,14 +479,7 @@ begin
   end if;
   delete from "better_supabase"."calendar_events" where "id" = v_id;
   delete from "better_supabase"."recurrence_rules" where "subject_type" = 'calendar_event' and "subject_id" = v_id::text;
-  perform "better_supabase".emit_event(
-    'calendar_event.purged',
-    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar),
-    'calendar-events/' || v_id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+  perform "better_supabase".emit_event('calendar_event.purged', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar), 'calendar-events/' || v_id::text, (v_tenant)::text, null, 'better-supabase/calendar');
   return true;
 end;
 $$;
@@ -550,14 +522,7 @@ begin
     ), "updated_at" = now()
   where "id" = v_id;
   delete from "better_supabase"."calendar_events" where "recurrence_id" = v_id and "original_starts_at" = cancel_calendar_occurrence.original_starts_at;
-  perform "better_supabase".emit_event(
-    'calendar_event.updated',
-    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar),
-    'calendar-events/' || v_id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+  perform "better_supabase".emit_event('calendar_event.updated', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar), 'calendar-events/' || v_id::text, (v_tenant)::text, null, 'better-supabase/calendar');
   return true;
 end;
 $$;
@@ -628,14 +593,7 @@ begin
   v_new_id := (v_new ->> 'id')::uuid;
   update "better_supabase"."calendar_events" set "recurrence_id" = v_new_id, "uid" = v_new_uid, "updated_at" = now()
   where "recurrence_id" = v_id and "original_starts_at" >= split_calendar_event.split_at;
-  perform "better_supabase".emit_event(
-    'calendar_event.updated',
-    jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar),
-    'calendar-events/' || v_id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/calendar'
-  );
+  perform "better_supabase".emit_event('calendar_event.updated', jsonb_build_object('organizationId', v_tenant, 'id', v_id, 'calendarId', v_calendar), 'calendar-events/' || v_id::text, (v_tenant)::text, null, 'better-supabase/calendar');
   return jsonb_build_object('id', v_new_id, 'uid', v_new_uid);
 end;
 $$;
@@ -802,66 +760,10 @@ begin
     with s as (
       select (case v_facet when 'status' then (e."status")::text when 'calendarId' then (e."calendar_id"::text)::text end) as v
       from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -878,66 +780,10 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -963,66 +809,10 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."starts_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -1043,76 +833,14 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."starts_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
-        and (v_after is null or (
-          e."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (e."starts_at" < (v_after ->> 0)::timestamptz)
-            or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
       limit v_limit + 1
     ) e
@@ -1129,66 +857,10 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."starts_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -1209,76 +881,14 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."starts_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
-        and (v_after is null or (
-          e."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (e."starts_at" < (v_after ->> 0)::timestamptz)
-            or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
       limit v_limit + 1
     ) e
@@ -1295,66 +905,10 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((lower(e."title"))::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -1375,76 +929,14 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((lower(e."title"))::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
-        and (v_after is null or (
-          lower(e."title") <= (v_after ->> 0)::text
-          and (
-            (lower(e."title") < (v_after ->> 0)::text)
-            or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
       limit v_limit + 1
     ) e
@@ -1461,66 +953,10 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."updated_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -1541,76 +977,14 @@ begin
     select row_number() over () as n, jsonb_build_object('id', e."id", 'calendarId', e."calendar_id", 'uid', e."uid", 'title', e."title", 'startsAt', e."starts_at", 'endsAt', e."ends_at", 'allDay', e."all_day", 'tz', e."tz", 'status', e."status", 'rrule', e."rrule", 'exdates', to_jsonb(e."exdates"), 'recurrenceId', e."recurrence_id", 'originalStart', e."original_starts_at", 'description', e."description", 'location', e."location", 'color', e."color", 'subjectType', e."subject_type", 'subjectId', e."subject_id") || jsonb_build_object('updatedAt', e."updated_at", 'kind', e."kind", 'transparency', e."transparency", 'autoDecline', e."auto_decline", 'attendees', coalesce((select jsonb_agg(jsonb_build_object('email', a."email", 'name', a."name", 'userId', a."user_id", 'role', a."role", 'response', a."response") order by a."email") from "better_supabase"."calendar_attendees" a where a."event_id" = e."id"), '[]'::jsonb), 'alarms', coalesce((select jsonb_agg(jsonb_build_object('id', l."id", 'method', l."method", 'offsetMinutes', l."offset_minutes", 'related', l."related_to", 'at', l."trigger_at", 'repeat', l."repeat_count", 'repeatMinutes', l."repeat_minutes", 'description', l."description", 'summary', l."summary") order by l."offset_minutes" nulls last, l."trigger_at", l."id") from "better_supabase"."calendar_event_alarms" l where l."event_id" = e."id" and (l."user_id" is null or l."user_id" = (select auth.uid()))), '[]'::jsonb)) as j, jsonb_build_array((e."updated_at")::text, (e."id")::text) as k
     from (
       select * from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
-        and (v_after is null or (
-          e."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (e."updated_at" < (v_after ->> 0)::timestamptz)
-            or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
       limit v_limit + 1
     ) e
@@ -1622,66 +996,10 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."calendar_events" e
-      where (
-      not (
-        v_filters -> 'calendarId' is not null
-        and jsonb_typeof(v_filters -> 'calendarId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'calendarId') = 'array'
-          and jsonb_array_length(v_filters -> 'calendarId') = 0
-        )
-      )
-      or e."calendar_id" = any((case
-        when jsonb_typeof(v_filters -> 'calendarId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'calendarId'))
-        else array[v_filters ->> 'calendarId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (e."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (e."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (e."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
+      where (not (v_filters -> 'calendarId' is not null and jsonb_typeof(v_filters -> 'calendarId') <> 'null' and not (jsonb_typeof(v_filters -> 'calendarId') = 'array' and jsonb_array_length(v_filters -> 'calendarId') = 0)) or e."calendar_id" = any((case when jsonb_typeof(v_filters -> 'calendarId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'calendarId')) else array[v_filters ->> 'calendarId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (e."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (e."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (e."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or e."ends_at" > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or e."starts_at" < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
@@ -1760,21 +1078,7 @@ begin
       select (case v_facet when 'ownerType' then (k."owner_type")::text end) as v
       from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1790,21 +1094,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1829,21 +1119,7 @@ begin
     from (
       select * from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
@@ -1863,29 +1139,9 @@ begin
     from (
       select * from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
-        and (v_after is null or (
-          lower(k."name") <= (v_after ->> 0)::text
-          and (
-            (lower(k."name") < (v_after ->> 0)::text)
-            or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
       limit v_limit + 1
     ) k
@@ -1903,21 +1159,7 @@ begin
     from (
       select * from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
@@ -1937,29 +1179,9 @@ begin
     from (
       select * from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
-        and (v_after is null or (
-          lower(k."name") <= (v_after ->> 0)::text
-          and (
-            (lower(k."name") < (v_after ->> 0)::text)
-            or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
       limit v_limit + 1
     ) k
@@ -1972,21 +1194,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."calendars" k
       where k."tenant_id" = page_calendars.tenant
-        and (
-      not (
-        v_filters -> 'ownerType' is not null
-        and jsonb_typeof(v_filters -> 'ownerType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerType') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerType') = 0
-        )
-      )
-      or (k."owner_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerType'))
-        else array[v_filters ->> 'ownerType']
-      end)::text[])
-    )
+        and (not (v_filters -> 'ownerType' is not null and jsonb_typeof(v_filters -> 'ownerType') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerType') = 'array' and jsonb_array_length(v_filters -> 'ownerType') = 0)) or (k."owner_type")::text = any((case when jsonb_typeof(v_filters -> 'ownerType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerType')) else array[v_filters ->> 'ownerType'] end)::text[]))
         and (v_search is null or k."name" ilike v_search)
       limit v_total_cap + 1
     ) c;

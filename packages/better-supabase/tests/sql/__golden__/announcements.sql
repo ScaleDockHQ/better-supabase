@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:c2fb8c6efdc870ba9f03b970773641ae99e8b30a240ffa0cc8b23c40634fa084
+-- @bsb-hash sha256:266a35ca602147fa078a093fdab3a478117630571cbc793a74aef2b4cc9a0267
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -186,36 +186,8 @@ begin
     with s as (
       select (case v_facet when 'severity' then (x."severity")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -231,36 +203,8 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -285,36 +229,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -334,45 +250,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -389,36 +271,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -438,45 +292,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -493,36 +313,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -542,45 +334,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -597,36 +355,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -646,45 +376,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -696,36 +392,8 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -960,7 +628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:d6a7dd654eba4b377f7f6e8b9b97ca2d33aacf7daef81bd9f2e8e0cdd641b7e4
+-- @bsb-hash sha256:61d09ddf185c0ec6df66ee733915c209ca9694c92d7dcadc3ac4b5c5e4754787
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1145,36 +813,8 @@ begin
     with s as (
       select (case v_facet when 'severity' then (x."severity")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -1190,36 +830,8 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -1244,36 +856,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1293,45 +877,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1348,36 +898,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1397,45 +919,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1452,36 +940,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1501,45 +961,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1556,36 +982,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1605,45 +1003,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1655,36 +1019,8 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -1758,14 +1094,7 @@ begin
     returning * into v_row;
   end if;
   if upsert_announcement.id is null then
-    perform "better_supabase".emit_event(
-    'announcement.created',
-    jsonb_build_object('announcementId', v_row."id"),
-    'announcements/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/announcements'
-  );
+    perform "better_supabase".emit_event('announcement.created', jsonb_build_object('announcementId', v_row."id"), 'announcements/' || v_row."id"::text, null, null, 'better-supabase/announcements');
   perform better_supabase.audit_event(
     event_type => 'announcement.created',
     category => 'configuration',
@@ -1774,14 +1103,7 @@ begin
     metadata => jsonb_build_object('announcementId', v_row."id")
   );
   else
-    perform "better_supabase".emit_event(
-    'announcement.updated',
-    jsonb_build_object('announcementId', v_row."id"),
-    'announcements/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/announcements'
-  );
+    perform "better_supabase".emit_event('announcement.updated', jsonb_build_object('announcementId', v_row."id"), 'announcements/' || v_row."id"::text, null, null, 'better-supabase/announcements');
   perform better_supabase.audit_event(
     event_type => 'announcement.updated',
     category => 'configuration',
@@ -1820,14 +1142,7 @@ begin
   update "better_supabase"."announcements" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'announcement.archived',
-    jsonb_build_object('announcementId', v_row."id"),
-    'announcements/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/announcements'
-  );
+  perform "better_supabase".emit_event('announcement.archived', jsonb_build_object('announcementId', v_row."id"), 'announcements/' || v_row."id"::text, null, null, 'better-supabase/announcements');
   perform better_supabase.audit_event(
     event_type => 'announcement.archived',
     category => 'configuration',
@@ -1865,14 +1180,7 @@ begin
   update "better_supabase"."announcements" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'announcement.restored',
-    jsonb_build_object('announcementId', v_row."id"),
-    'announcements/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/announcements'
-  );
+  perform "better_supabase".emit_event('announcement.restored', jsonb_build_object('announcementId', v_row."id"), 'announcements/' || v_row."id"::text, null, null, 'better-supabase/announcements');
   perform better_supabase.audit_event(
     event_type => 'announcement.restored',
     category => 'configuration',
@@ -1903,14 +1211,7 @@ begin
   delete from "better_supabase"."announcements" x where x."id" = purge_announcement.id;
   get diagnostics v_count = row_count;
   if v_count > 0 then
-    perform "better_supabase".emit_event(
-    'announcement.purged',
-    jsonb_build_object('announcementId', purge_announcement.id),
-    'announcements/' || purge_announcement.id::text,
-    null,
-    null,
-    'better-supabase/announcements'
-  );
+    perform "better_supabase".emit_event('announcement.purged', jsonb_build_object('announcementId', purge_announcement.id), 'announcements/' || purge_announcement.id::text, null, null, 'better-supabase/announcements');
   perform better_supabase.audit_event(
     event_type => 'announcement.purged',
     category => 'configuration',
@@ -1992,7 +1293,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:0d3ab63795205dce62f41de00025d13996a4f7a398d2b73c6b31a3b8dcd9f21e
+-- @bsb-hash sha256:6585fdc1689b638995ae92fbf785d4c649f2759ab23592789356aed965783704
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2182,36 +1483,8 @@ begin
     with s as (
       select (case v_facet when 'severity' then (x."severity")::text when 'audience' then (x."audience")::text end) as v
       from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -2227,36 +1500,8 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -2281,36 +1526,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2330,45 +1547,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2385,36 +1568,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2434,45 +1589,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2489,36 +1610,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2538,45 +1631,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2593,36 +1652,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2642,45 +1673,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2692,36 +1689,8 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "app_private"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -2956,7 +1925,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:003b8109b76880dad4128c3061749925539795211c4b1b07b56d8acba98ed0aa
+-- @bsb-hash sha256:2e961716f3eb6575681c980522ca8de29473fdc31dbacab147b994489fcfad12
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3141,36 +2110,8 @@ begin
     with s as (
       select (case v_facet when 'severity' then (x."severity")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -3186,36 +2127,8 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -3240,36 +2153,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3289,45 +2174,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3344,36 +2195,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3393,45 +2216,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3448,36 +2237,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -3497,45 +2258,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3552,36 +2279,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -3601,45 +2300,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3651,36 +2316,8 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -4004,7 +2641,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_039_announcements.sql
 -- better-supabase module: announcements
 -- @bsb-block announcements@1 managed
--- @bsb-hash sha256:77d1301727935c7f97177063ca599778b65f37127f281ca4f341a151f9bee9e1
+-- @bsb-hash sha256:b0e9da5dee3adc5669c2bf3197e1de7ece53dc66471edb4914a9b87308b532e6
 -- In-app announcements for everyone, tenants, roles or plans within a time window, with per-user dismissals and a Realtime broadcast when they change. Staff manage them with announcements.manage on the platform.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4182,36 +2819,8 @@ begin
     with s as (
       select (case v_facet when 'severity' then (x."severity")::text when 'audience' then (x."audience")::text end) as v
       from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -4227,36 +2836,8 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1
@@ -4281,36 +2862,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -4330,45 +2883,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4385,36 +2904,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -4434,45 +2925,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."starts_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4489,36 +2946,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -4538,45 +2967,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4593,36 +2988,8 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -4642,45 +3009,11 @@ begin
     select row_number() over () as n, to_jsonb(x) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4692,36 +3025,8 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."announcements" x
-      where (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'audience' is not null
-        and jsonb_typeof(v_filters -> 'audience') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'audience') = 'array'
-          and jsonb_array_length(v_filters -> 'audience') = 0
-        )
-      )
-      or (x."audience")::text = any((case
-        when jsonb_typeof(v_filters -> 'audience') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'audience'))
-        else array[v_filters ->> 'audience']
-      end)::text[])
-    )
+      where (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'audience' is not null and jsonb_typeof(v_filters -> 'audience') <> 'null' and not (jsonb_typeof(v_filters -> 'audience') = 'array' and jsonb_array_length(v_filters -> 'audience') = 0)) or (x."audience")::text = any((case when jsonb_typeof(v_filters -> 'audience') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'audience')) else array[v_filters ->> 'audience'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
       limit v_total_cap + 1

@@ -1,6 +1,6 @@
 -- better-supabase module: bookings
 -- @bsb-block bookings@3 managed
--- @bsb-hash sha256:b7452a45bcd725769a6b89c51fd99bac370c1da08a89ea00853a7a4b53e41b25
+-- @bsb-hash sha256:937e91c683d7df8de60b23c40f03a8bda1ff3cde2a3856b69a77d8b73bdf98c5
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1146,14 +1146,7 @@ begin
     returning bk.*
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event(
-    'booking.expired',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.expired', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     update "better_supabase"."booking_charges" x set "status" = 'void', "settled_at" = now()
     where x."booking_id" = v_booking."id" and x."kind" = 'deposit' and x."status" = 'due';
     for v_entry in
@@ -1161,14 +1154,7 @@ begin
       where x."booking_id" = v_booking."id" and x."status" = 'offered'
       returning x.*
     loop
-      perform "better_supabase".emit_event(
-    'booking_waitlist_entry.expired',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+      perform "better_supabase".emit_event('booking_waitlist_entry.expired', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
     end loop;
     perform "better_supabase"."offer_booking_slot"(v_booking."service_id", v_booking."resource_id", lower(v_booking."during"));
   end loop;
@@ -1350,26 +1336,12 @@ begin
   if v_id is null then
     raise exception 'that time was just taken' using errcode = '23P01', hint = 'BOOKING_SLOT_UNAVAILABLE';
   end if;
-  perform "better_supabase".emit_event(
-    'booking.reserved',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_id::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking.reserved', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_id::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   if v_awaiting = 'deposit' then
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'deposit', v_policy."deposit_amount", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event(
-    'booking.charge_added',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
   if v_status = 'confirmed' then
     select r."calendar_id", r."tz", sv."name" into v_calendar, v_tz, v_title
@@ -1391,14 +1363,7 @@ begin
   select v_booking."tenant_id", 'booking', v_booking."id"::text, v_booking."customer_id", o
   from "better_supabase"."booking_services" sv, unnest(sv."reminder_offsets") o
   where sv."id" = v_booking."service_id";
-    perform "better_supabase".emit_event(
-    'booking.confirmed',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_id::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.confirmed', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_id::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_booking_confirm"(uuid)');
   begin
@@ -1568,14 +1533,7 @@ begin
   select v_booking."tenant_id", 'booking', v_booking."id"::text, v_booking."customer_id", o
   from "better_supabase"."booking_services" sv, unnest(sv."reminder_offsets") o
   where sv."id" = v_booking."service_id";
-    perform "better_supabase".emit_event(
-    'booking.confirmed',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_id::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.confirmed', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_id::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_booking_confirm"(uuid)');
   begin
@@ -1604,42 +1562,21 @@ begin
       insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'late_cancel', v_policy."late_cancel_fee", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event(
-    'booking.charge_added',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     end if;
     for v_entry in
       update "better_supabase"."booking_waitlist_entries" x set "status" = 'withdrawn', "offer_hash" = null, "updated_at" = now()
       where x."booking_id" = v_booking."id" and x."status" = 'offered'
       returning x.*
     loop
-      perform "better_supabase".emit_event(
-    'booking_waitlist_entry.withdrawn',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+      perform "better_supabase".emit_event('booking_waitlist_entry.withdrawn', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
     end loop;
     if v_booking."calendar_event_id" is not null then
     delete from "better_supabase"."calendar_events" where "id" = v_booking."calendar_event_id";
   end if;
     delete from "better_supabase"."reminders" where "subject_type" = 'booking' and "subject_id" = v_booking."id"::text;
   delete from "better_supabase"."recurrence_rules" where "subject_type" = 'booking' and "subject_id" = v_booking."id"::text;
-    perform "better_supabase".emit_event(
-    'booking.cancelled',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_id::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.cancelled', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_id, 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_id::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     declare
     v_hook regprocedure := to_regprocedure('"public"."after_booking_cancel"(uuid)');
   begin
@@ -1754,14 +1691,7 @@ begin
   end if;
   update "better_supabase"."bookings" bk set "archived_at" = now(), "updated_at" = now()
   where bk."id" = v_booking."id" returning * into v_booking;
-  perform "better_supabase".emit_event(
-    'booking.archived',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking.archived', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'seriesId', v_booking."series_id", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
 end;
 $$;
@@ -1795,14 +1725,7 @@ begin
   end if;
   update "better_supabase"."bookings" bk set "archived_at" = null, "updated_at" = now()
   where bk."id" = v_booking."id" returning * into v_booking;
-  perform "better_supabase".emit_event(
-    'booking.restored',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking.restored', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'seriesId', v_booking."series_id", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
 end;
 $$;
@@ -1988,23 +1911,9 @@ begin
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'no_show', v_policy."no_show_fee", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event(
-    'booking.charge_added',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
-  perform "better_supabase".emit_event(
-    'booking.no_show_recorded',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking.no_show_recorded', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'seriesId', v_booking."series_id", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
 end;
 $$;
@@ -2081,23 +1990,9 @@ begin
   where x."id" = v_charge."id" returning * into v_charge;
   select * into v_booking from "better_supabase"."bookings" bk where bk."id" = v_charge."booking_id" for update;
   if settle_booking_charge.to_status = 'paid' then
-    perform "better_supabase".emit_event(
-    'booking.charge_paid',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_paid', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   else
-    perform "better_supabase".emit_event(
-    'booking.charge_waived',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_waived', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
   if v_charge."kind" = 'deposit' and v_booking."status" = 'hold' and v_booking."awaiting" = 'deposit' and v_booking."hold_expires_at" > now() then
     select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = v_booking."service_id";
@@ -2170,14 +2065,7 @@ begin
   values (v_service."tenant_id", add_booking_waitlist_entry.service, add_booking_waitlist_entry.resource, add_booking_waitlist_entry.starts_at, v_party,
     add_booking_waitlist_entry.customer ->> 'name', lower(add_booking_waitlist_entry.customer ->> 'email'), add_booking_waitlist_entry.customer_user)
   returning * into v_entry;
-  perform "better_supabase".emit_event(
-    'booking_waitlist_entry.created',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_waitlist_entry.created', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_entry."id", 'serviceId', v_entry."service_id", 'resourceId', v_entry."resource_id", 'startsAt', v_entry."starts_at", 'partySize', v_entry."party_size", 'customerName', v_entry."customer_name", 'customerEmail', v_entry."customer_email", 'customerUserId', v_entry."customer_id", 'status', v_entry."status", 'offerExpiresAt', v_entry."offer_expires_at", 'bookingId', v_entry."booking_id", 'createdAt', v_entry."created_at");
 end;
 $$;
@@ -2263,14 +2151,7 @@ begin
   end if;
   update "better_supabase"."booking_waitlist_entries" x set "status" = 'withdrawn', "offer_hash" = null, "updated_at" = now()
   where x."id" = v_entry."id" returning * into v_entry;
-  perform "better_supabase".emit_event(
-    'booking_waitlist_entry.withdrawn',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_waitlist_entry.withdrawn', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
   if v_entry."booking_id" is not null and exists (
     select 1 from "better_supabase"."bookings" bk where bk."id" = v_entry."booking_id" and bk."status" = 'hold' and bk."awaiting" = 'offer'
   ) then
@@ -2304,14 +2185,7 @@ begin
   where bk."id" = release_booking_offer.booking and bk."status" = 'hold' and bk."awaiting" = 'offer'
   returning * into v_booking;
   if found then
-    perform "better_supabase".emit_event(
-    'booking.cancelled',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.cancelled', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     perform "better_supabase"."offer_booking_slot"(v_booking."service_id", v_booking."resource_id", lower(v_booking."during"));
   end if;
 end;
@@ -2402,14 +2276,7 @@ begin
     end;
     update "better_supabase"."booking_waitlist_entries" x set "status" = 'offered', "booking_id" = (v_placed ->> 'id')::uuid, "offer_expires_at" = v_until, "updated_at" = now()
     where x."id" = v_entry."id" returning * into v_entry;
-    perform "better_supabase".emit_event(
-    'booking_waitlist_entry.offered',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking_waitlist_entry.offered', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -2502,14 +2369,7 @@ begin
   end if;
   update "better_supabase"."booking_waitlist_entries" x set "status" = 'claimed', "offer_hash" = null, "updated_at" = now()
   where x."id" = v_entry."id" returning * into v_entry;
-  perform "better_supabase".emit_event(
-    'booking_waitlist_entry.claimed',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"),
-    'booking-waitlist-entries/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_waitlist_entry.claimed', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'serviceId', v_entry."service_id", 'startsAt', v_entry."starts_at", 'bookingId', v_entry."booking_id"), 'booking-waitlist-entries/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/bookings');
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = v_booking."service_id";
   if found and v_policy."deposit_amount" > 0 then
     update "better_supabase"."bookings" bk set "awaiting" = 'deposit', "hold_expires_at" = least(now() + v_policy."unpaid_hold_for", lower(bk."during")),
@@ -2518,14 +2378,7 @@ begin
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'deposit', v_policy."deposit_amount", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event(
-    'booking.charge_added',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     perform "better_supabase"."enqueue_job"(queue => 'bookings.expire-holds', payload => jsonb_build_object('bookingId', v_booking."id"), delay => greatest(ceil(extract(epoch from (v_booking."hold_expires_at" - now())))::integer + 1, 1), dedupe_key => 'bookings:expire:' || v_booking."id"::text || ':' || extract(epoch from v_booking."hold_expires_at")::bigint::text, dedupe_running => false);
     v_result := jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'seriesId', v_booking."series_id", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
   elsif found and v_policy."confirmation" = 'manual' then
@@ -2588,14 +2441,7 @@ begin
   select count(*) into v_overlaps from "better_supabase"."bookings" bk
   where bk."resource_id" = v_row."resource_id" and (bk."status" = 'confirmed' or (bk."status" = 'hold' and bk."hold_expires_at" > now()))
     and tstzrange(v_row."starts_at", v_row."ends_at") && bk."during";
-  perform "better_supabase".emit_event(
-    'booking_pencil.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"),
-    'booking-pencils/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_pencil.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('overlaps', v_overlaps);
 end;
 $$;
@@ -2640,14 +2486,7 @@ begin
     jsonb_build_object('name', v_row."customer_name", 'email', v_row."customer_email"), true, auth.uid(), confirm_booking_pencil.party);
   update "better_supabase"."booking_pencils" x set "status" = 'confirmed', "decided_at" = now(), "booking_id" = (v_booking ->> 'id')::uuid
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'booking_pencil.confirmed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"),
-    'booking-pencils/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_pencil.confirmed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at") || jsonb_build_object('booking', v_booking);
 end;
 $$;
@@ -2684,14 +2523,7 @@ begin
     raise exception 'the pencil was already decided' using errcode = 'PT409', hint = 'BOOKING_PENCIL_CLOSED';
   end if;
   update "better_supabase"."booking_pencils" x set "status" = 'released', "decided_at" = now() where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'booking_pencil.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"),
-    'booking-pencils/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_pencil.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."resource_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id"), 'booking-pencils/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'resourceId', v_row."resource_id", 'serviceId', v_row."service_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'customerName', v_row."customer_name", 'customerEmail', v_row."customer_email", 'note', v_row."note", 'expiresAt', v_row."expires_at", 'bookingId', v_row."booking_id", 'decidedAt', v_row."decided_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
@@ -2806,14 +2638,7 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or foreign_key_violation then
     raise exception 'a reservation needs a start before its end, and a subject with both its type and id' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'booking_loan_car.reserved',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
-    'booking-loan-cars/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking_loan_car.reserved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
 $$;
@@ -2868,14 +2693,7 @@ begin
     raise exception 'mileage is zero or more, and a car returns with at least the mileage it left with' using errcode = '22023', hint = 'BOOKING_LOAN_CAR_INVALID';
   end;
   if v_to = 'returned' then
-    perform "better_supabase".emit_event(
-    'booking_loan_car.returned',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"),
-    'booking-loan-cars/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/bookings'
-  );
+    perform "better_supabase".emit_event('booking_loan_car.returned', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'resourceId', v_row."car_resource_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id"), 'booking-loan-cars/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/bookings');
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'carId', v_row."car_resource_id", 'bookingId', v_row."booking_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status", 'mileageOut', v_row."mileage_out", 'mileageIn', v_row."mileage_in", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
 end;
@@ -3071,66 +2889,10 @@ begin
       select (case v_facet when 'status' then (bk."status"::text)::text when 'resourceId' then (bk."resource_id"::text)::text end) as v
       from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3149,66 +2911,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3236,77 +2942,15 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
-        and (v_after is null or (
-          lower(bk."during") >= (v_after ->> 0)::timestamptz
-          and (
-            (lower(bk."during") > (v_after ->> 0)::timestamptz)
-            or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
       limit v_limit + 1
     ) bk
@@ -3324,66 +2968,10 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3406,77 +2994,15 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
-        and (v_after is null or (
-          lower(bk."during") >= (v_after ->> 0)::timestamptz
-          and (
-            (lower(bk."during") > (v_after ->> 0)::timestamptz)
-            or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
       limit v_limit + 1
     ) bk
@@ -3494,66 +3020,10 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3576,77 +3046,15 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
-        and (v_after is null or (
-          bk."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (bk."created_at" > (v_after ->> 0)::timestamptz)
-            or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
       limit v_limit + 1
     ) bk
@@ -3664,66 +3072,10 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3746,77 +3098,15 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
-        and (v_after is null or (
-          lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text
-          and (
-            (lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text)
-            or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
       limit v_limit + 1
     ) bk
@@ -3834,66 +3124,10 @@ begin
     from (
       select * from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -3911,66 +3145,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."bookings" bk
       where bk."tenant_id" = page_bookings.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or bk."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'resourceId' is not null
-        and jsonb_typeof(v_filters -> 'resourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'resourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'resourceId') = 0
-        )
-      )
-      or bk."resource_id" = any((case
-        when jsonb_typeof(v_filters -> 'resourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'resourceId'))
-        else array[v_filters ->> 'resourceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'serviceId' is not null
-        and jsonb_typeof(v_filters -> 'serviceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'serviceId') = 'array'
-          and jsonb_array_length(v_filters -> 'serviceId') = 0
-        )
-      )
-      or bk."service_id" = any((case
-        when jsonb_typeof(v_filters -> 'serviceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'serviceId'))
-        else array[v_filters ->> 'serviceId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'customerId' is not null
-        and jsonb_typeof(v_filters -> 'customerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'customerId') = 'array'
-          and jsonb_array_length(v_filters -> 'customerId') = 0
-        )
-      )
-      or bk."customer_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'customerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'customerId'))
-        else array[v_filters ->> 'customerId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or bk."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'resourceId' is not null and jsonb_typeof(v_filters -> 'resourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'resourceId') = 'array' and jsonb_array_length(v_filters -> 'resourceId') = 0)) or bk."resource_id" = any((case when jsonb_typeof(v_filters -> 'resourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'resourceId')) else array[v_filters ->> 'resourceId'] end)::uuid[]))
+        and (not (v_filters -> 'serviceId' is not null and jsonb_typeof(v_filters -> 'serviceId') <> 'null' and not (jsonb_typeof(v_filters -> 'serviceId') = 'array' and jsonb_array_length(v_filters -> 'serviceId') = 0)) or bk."service_id" = any((case when jsonb_typeof(v_filters -> 'serviceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'serviceId')) else array[v_filters ->> 'serviceId'] end)::uuid[]))
+        and (not (v_filters -> 'customerId' is not null and jsonb_typeof(v_filters -> 'customerId') <> 'null' and not (jsonb_typeof(v_filters -> 'customerId') = 'array' and jsonb_array_length(v_filters -> 'customerId') = 0)) or bk."customer_id"::text = any((case when jsonb_typeof(v_filters -> 'customerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'customerId')) else array[v_filters ->> 'customerId'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or upper(bk."during") > (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, ''))::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or lower(bk."during") < (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, ''))::timestamptz)
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or bk."archived_at" is null)
@@ -4572,14 +3750,7 @@ begin
   from "better_supabase"."booking_services" sv, unnest(sv."reminder_offsets") o
   where sv."id" = v_booking."service_id";
   end if;
-  perform "better_supabase".emit_event(
-    'booking.rescheduled',
-    jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"),
-    'bookings/' || v_booking."id"::text,
-    (v_booking."tenant_id")::text,
-    null,
-    'better-supabase/bookings'
-  );
+  perform "better_supabase".emit_event('booking.rescheduled', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'seriesId', v_booking."series_id", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
 end;
 $$;

@@ -1,6 +1,6 @@
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:eaab70f24bae47e410b897c17898a2ffac7e3340827f2771311aacc670a4ade4
+-- @bsb-hash sha256:76ad8831998f0b21409c51ab13a90661ca17300e1e7c0ba152957c7280ca57ed
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -406,14 +406,7 @@ begin
       end loop;
     end loop;
   end if;
-  perform "better_supabase".emit_event(
-    'care_plan.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"),
-    'care-plans/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"), 'care-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.created',
     category => 'data',
@@ -501,14 +494,7 @@ begin
   if v_plan."review_on" < v_plan."starts_on" then
     raise exception 'reviewOn can''t be before startsOn' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
-  perform "better_supabase".emit_event(
-    'care_plan.updated',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.updated', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.updated',
     category => 'data',
@@ -862,14 +848,7 @@ begin
   where z."id" = v_row."id"
   returning * into v_row;
   if v_status is distinct from v_previous then
-    perform "better_supabase".emit_event(
-    'care_plan_goal.status_changed',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('goalId', v_row."id", 'title', v_row."title", 'status', v_row."status", 'previousStatus', v_previous),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan_goal.status_changed', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('goalId', v_row."id", 'title', v_row."title", 'status', v_row."status", 'previousStatus', v_previous), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_goal.status_changed',
     category => 'data',
@@ -1238,51 +1217,9 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
@@ -1299,51 +1236,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
@@ -1369,60 +1264,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1440,51 +1287,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1505,60 +1310,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1576,51 +1333,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1641,60 +1356,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") >= (v_after ->> 0)::text
-          and (
-            (lower(x."title") > (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1712,51 +1379,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -1777,60 +1402,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."version" >= (v_after ->> 0)::integer
-          and (
-            (x."version" > (v_after ->> 0)::integer)
-            or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1848,51 +1425,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
@@ -1913,60 +1448,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1984,51 +1471,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2049,60 +1494,12 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2120,51 +1517,9 @@ begin
     from (
       select * from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2180,51 +1535,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."care_plans" x
       where ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (x."tenant_id" is not null and coalesce(better_supabase.can('tenant', x."tenant_id", 'care_plans.read'), false))) and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce("better_supabase"."can_subject"(x."subject_type", x."subject_id", 'read'), false)))
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (x."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."status" <> 'archived')
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
@@ -2304,14 +1617,7 @@ begin
       case when v_plan."owner_id" is null then '{}'::uuid[] else array[v_plan."owner_id"] end);
     update "better_supabase"."care_plan_actions" w set "task_id" = (v_task ->> 'id')::uuid where w."id" = v_row."id";
   end if;
-  perform "better_supabase".emit_event(
-    'care_plan_action.started',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan_action.started', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_action.started',
     category => 'data',
@@ -2352,14 +1658,7 @@ begin
     return;
   end if;
   select * into v_plan from "better_supabase"."care_plans" x where x."id" = v_row."plan_id";
-  perform "better_supabase".emit_event(
-    'care_plan_action.ended',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'reason', v_row."end_reason"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan_action.ended', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'reason', v_row."end_reason"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_action.ended',
     category => 'data',
@@ -2559,14 +1858,7 @@ begin
   update "better_supabase"."care_plan_actions" w set "reviewed_at" = now(), "updated_at" = now()
   where w."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'care_plan_action.reviewed',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'note', review_care_plan_action.note),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan_action.reviewed', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'note', review_care_plan_action.note), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_action.reviewed',
     category => 'data',
@@ -2651,14 +1943,7 @@ begin
     loop
       perform "better_supabase"."care_plan_action_end"(v_action."id", 'superseded');
     end loop;
-    perform "better_supabase".emit_event(
-    'care_plan.archived',
-    jsonb_build_object('organizationId', v_previous."tenant_id", 'id', v_previous."id", 'subjectType', v_previous."subject_type", 'subjectId', v_previous."subject_id", 'title', v_previous."title", 'status', v_previous."status", 'version', v_previous."version"),
-    'care-plans/' || v_previous."id"::text,
-    (v_previous."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan.archived', jsonb_build_object('organizationId', v_previous."tenant_id", 'id', v_previous."id", 'subjectType', v_previous."subject_type", 'subjectId', v_previous."subject_id", 'title', v_previous."title", 'status', v_previous."status", 'version', v_previous."version"), 'care-plans/' || v_previous."id"::text, (v_previous."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.archived',
     category => 'data',
@@ -2688,14 +1973,7 @@ begin
       perform "better_supabase"."care_plan_action_start"(v_action."id");
     end if;
   end loop;
-  perform "better_supabase".emit_event(
-    'care_plan.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version", 'previousPlanId', v_previous."id", 'versionId', v_version),
-    'care-plans/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version", 'previousPlanId', v_previous."id", 'versionId', v_version), 'care-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.published',
     category => 'data',
@@ -2764,14 +2042,7 @@ begin
     loop
       perform "better_supabase"."care_plan_action_end"(v_action."id", 'plan archived');
     end loop;
-  perform "better_supabase".emit_event(
-    'care_plan.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"),
-    'care-plans/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"), 'care-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.archived',
     category => 'data',
@@ -2826,14 +2097,7 @@ begin
   update "better_supabase"."care_plans" x set "status" = 'draft', "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'care_plan.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"),
-    'care-plans/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version"), 'care-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.restored',
     category => 'data',
@@ -2916,14 +2180,7 @@ begin
     update "better_supabase"."care_plan_goals" z set "status" = record_care_plan_evaluation.status, "updated_at" = now()
     where z."id" = v_goal."id"
     returning * into v_goal;
-    perform "better_supabase".emit_event(
-    'care_plan_goal.status_changed',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('goalId', v_goal."id", 'title', v_goal."title", 'status', v_goal."status", 'previousStatus', v_previous),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan_goal.status_changed', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('goalId', v_goal."id", 'title', v_goal."title", 'status', v_goal."status", 'previousStatus', v_previous), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_goal.status_changed',
     category => 'data',
@@ -2935,14 +2192,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('goalId', v_goal."id", 'title', v_goal."title", 'status', v_goal."status", 'previousStatus', v_previous)
   );
   end if;
-  perform "better_supabase".emit_event(
-    'care_plan_evaluation.created',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('evaluationId', v_row."id", 'goalId', v_goal."id", 'status', v_row."status"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan_evaluation.created', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('evaluationId', v_row."id", 'goalId', v_goal."id", 'status', v_row."status"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_evaluation.created',
     category => 'data',
@@ -3051,14 +2301,7 @@ begin
   update "better_supabase"."care_plans" x set "signature_id" = v_request, "agreed_at" = null, "updated_at" = now()
   where x."id" = v_plan."id"
   returning * into v_plan;
-  perform "better_supabase".emit_event(
-    'care_plan.updated',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+  perform "better_supabase".emit_event('care_plan.updated', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.updated',
     category => 'data',
@@ -3096,14 +2339,7 @@ begin
     where x."signature_id" = new."id"
     returning *
   loop
-    perform "better_supabase".emit_event(
-    'care_plan.agreed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version", 'signatureRequestId', v_row."signature_id"),
-    'care-plans/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan.agreed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'title', v_row."title", 'status', v_row."status", 'version', v_row."version", 'signatureRequestId', v_row."signature_id"), 'care-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.agreed',
     category => 'data',
@@ -3152,14 +2388,7 @@ begin
       and x."review_notified_for" is distinct from x."review_on"
     for update skip locked
   loop
-    perform "better_supabase".emit_event(
-    'care_plan.review_date_reached',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version", 'ownerId', v_plan."owner_id", 'reviewOn', v_plan."review_on"),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan.review_date_reached', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id", 'title', v_plan."title", 'status', v_plan."status", 'version', v_plan."version", 'ownerId', v_plan."owner_id", 'reviewOn', v_plan."review_on"), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan.review_date_reached',
     category => 'data',
@@ -3201,14 +2430,7 @@ begin
   loop
     v_due := coalesce(v_row."reviewed_at", v_row."started_at") + v_row."review_every";
     select * into v_plan from "better_supabase"."care_plans" x where x."id" = v_row."plan_id";
-    perform "better_supabase".emit_event(
-    'care_plan_action.review_date_reached',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'ownerId', v_plan."owner_id", 'dueAt', v_due),
-    'care-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/care-plans'
-  );
+    perform "better_supabase".emit_event('care_plan_action.review_date_reached', jsonb_build_object('organizationId', v_plan."tenant_id", 'planId', v_plan."id", 'subjectType', v_plan."subject_type", 'subjectId', v_plan."subject_id") || jsonb_build_object('actionId', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'ownerId', v_plan."owner_id", 'dueAt', v_due), 'care-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/care-plans');
   perform better_supabase.audit_event(
     event_type => 'care_plan_action.review_date_reached',
     category => 'data',

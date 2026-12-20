@@ -556,7 +556,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:fd7cdaf050076a828c2fe3a3000c7b3f962a61535cef4774778a19cadd4f9507
+-- @bsb-hash sha256:53b9ac8bcfd79b80ac5da02950b0731f5653c8d963114c4a8f429487cff4f90d
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -716,14 +716,7 @@ begin
   if previous is not null and previous is distinct from assign_tenant_partner.partner then
     perform "better_supabase"."apply_support_grant_end"('partners/' || previous::text);
   end if;
-  perform "better_supabase".emit_event(
-    'partner.assigned',
-    jsonb_build_object('partnerId', assign_tenant_partner.partner, 'organizationId', assign_tenant_partner.tenant),
-    'partners/' || assign_tenant_partner.partner::text,
-    (assign_tenant_partner.tenant)::text,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.assigned', jsonb_build_object('partnerId', assign_tenant_partner.partner, 'organizationId', assign_tenant_partner.tenant), 'partners/' || assign_tenant_partner.partner::text, (assign_tenant_partner.tenant)::text, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.assigned',
     category => 'configuration',
@@ -764,14 +757,7 @@ begin
   end if;
   update "better_supabase"."organizations" set partner_id = null where "id" = detach_tenant_partner.tenant;
   perform "better_supabase"."apply_support_grant_end"('partners/' || previous::text);
-  perform "better_supabase".emit_event(
-    'partner.detached',
-    jsonb_build_object('partnerId', previous, 'organizationId', detach_tenant_partner.tenant),
-    'partners/' || previous::text,
-    (detach_tenant_partner.tenant)::text,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.detached', jsonb_build_object('partnerId', previous, 'organizationId', detach_tenant_partner.tenant), 'partners/' || previous::text, (detach_tenant_partner.tenant)::text, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.detached',
     category => 'configuration',
@@ -811,14 +797,7 @@ begin
     return;
   end if;
   perform "better_supabase"."apply_support_grant_end"('partners/' || disable_partner.partner::text);
-  perform "better_supabase".emit_event(
-    'partner.disabled',
-    jsonb_build_object('partnerId', disable_partner.partner),
-    'partners/' || disable_partner.partner::text,
-    null,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.disabled', jsonb_build_object('partnerId', disable_partner.partner), 'partners/' || disable_partner.partner::text, null, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.disabled',
     category => 'configuration',
@@ -907,14 +886,7 @@ begin
     (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
   );
   perform better_supabase.bump_authz_versions(array[add_partner_member.subject]::uuid[]);
-  perform "better_supabase".emit_event(
-    'partner.member_added',
-    jsonb_build_object('partnerId', add_partner_member.partner, 'userId', add_partner_member.subject, 'role', add_partner_member.role),
-    'partners/' || add_partner_member.partner::text,
-    null,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.member_added', jsonb_build_object('partnerId', add_partner_member.partner, 'userId', add_partner_member.subject, 'role', add_partner_member.role), 'partners/' || add_partner_member.partner::text, null, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.member_added',
     category => 'membership',
@@ -990,14 +962,7 @@ begin
     (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
   );
   perform better_supabase.bump_authz_versions(array[set_partner_member_role.subject]::uuid[]);
-  perform "better_supabase".emit_event(
-    'partner.member_role_changed',
-    jsonb_build_object('partnerId', set_partner_member_role.partner, 'userId', set_partner_member_role.subject, 'role', set_partner_member_role.role, 'previousRole', previous),
-    'partners/' || set_partner_member_role.partner::text,
-    null,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.member_role_changed', jsonb_build_object('partnerId', set_partner_member_role.partner, 'userId', set_partner_member_role.subject, 'role', set_partner_member_role.role, 'previousRole', previous), 'partners/' || set_partner_member_role.partner::text, null, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.member_role_changed',
     category => 'membership',
@@ -1070,14 +1035,7 @@ begin
     (coalesce(nullif(better_supabase.memo_get('partner_tenants_gen'), ''), '0')::integer + 1)::text
   );
   perform better_supabase.bump_authz_versions(array[remove_partner_member.subject]::uuid[]);
-  perform "better_supabase".emit_event(
-    'partner.member_removed',
-    jsonb_build_object('partnerId', remove_partner_member.partner, 'userId', remove_partner_member.subject, 'role', previous),
-    'partners/' || remove_partner_member.partner::text,
-    null,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.member_removed', jsonb_build_object('partnerId', remove_partner_member.partner, 'userId', remove_partner_member.subject, 'role', previous), 'partners/' || remove_partner_member.partner::text, null, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.member_removed',
     category => 'membership',
@@ -1139,14 +1097,7 @@ begin
     from "better_supabase"."partner_members" m
     where m."partner_id" = create_partner_tenant.partner and m."disabled_at" is null
   ));
-  perform "better_supabase".emit_event(
-    'partner.tenant_created',
-    jsonb_build_object('partnerId', create_partner_tenant.partner, 'organizationId', organization),
-    'partners/' || create_partner_tenant.partner::text,
-    (organization)::text,
-    null,
-    'better-supabase/partners'
-  );
+  perform "better_supabase".emit_event('partner.tenant_created', jsonb_build_object('partnerId', create_partner_tenant.partner, 'organizationId', organization), 'partners/' || create_partner_tenant.partner::text, (organization)::text, null, 'better-supabase/partners');
   perform better_supabase.audit_event(
     event_type => 'partner.tenant_created',
     category => 'configuration',

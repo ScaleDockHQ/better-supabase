@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:9b7d5398db88c3b1d4b316c6c02acd591ea84145486095b988baac74b61c1155
+-- @bsb-hash sha256:befbc2cdb11e16fea8b7766b24112a79c5e820f9586e4062d78f239230aba2a6
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1746,111 +1746,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -1867,111 +1769,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -1997,111 +1801,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -2122,121 +1828,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -2254,111 +1855,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -2379,121 +1882,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -2511,120 +1909,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -2642,111 +1936,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2762,111 +1958,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -3078,7 +2176,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:45cc16f41ec739f76b856f16daff0a124fc887d6e20cb28bd7ce366cfbd3c83c
+-- @bsb-hash sha256:862cb56eae974bc3d8279299d2bef816aa4711d351a6c9d5989a3cf721ff50ad
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4530,14 +3628,7 @@ begin
       "deadline" = excluded."deadline", "citation" = excluded."citation", "as_of" = excluded."as_of",
       "computed_at" = now()
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'deadline.computed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional"),
-    'deadlines/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/deadlines'
-  );
+    perform "better_supabase".emit_event('deadline.computed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional"), 'deadlines/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/deadlines');
   perform better_supabase.audit_event(
     event_type => 'deadline.computed',
     category => 'data',
@@ -4748,14 +3839,7 @@ begin
   update "better_supabase"."deadlines" x set "state" = 'satisfied', "satisfied_at" = now(), "satisfied_by" = auth.uid(),
     "satisfied_action" = nullif(btrim(satisfy_deadline.action), '')
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'deadline.satisfied',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional"),
-    'deadlines/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/deadlines'
-  );
+  perform "better_supabase".emit_event('deadline.satisfied', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'groupKey', v_row."group_key", 'ruleKey', v_row."rule_key", 'period', v_row."period", 'result', v_row."result", 'dueOn', v_row."due_on", 'provisional', v_row."provisional"), 'deadlines/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/deadlines');
   perform better_supabase.audit_event(
     event_type => 'deadline.satisfied',
     category => 'data',
@@ -4866,111 +3950,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -4987,111 +3973,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -5117,111 +4005,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -5242,121 +4032,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -5374,111 +4059,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -5499,121 +4086,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -5631,120 +4113,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -5762,111 +4140,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5882,111 +4162,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -6201,7 +4383,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:da99fd8da915b8327f317aa664567888be99edb71e76a51edc38d94b6f4b42d3
+-- @bsb-hash sha256:348ab4d962c0932f277c43c2ae79796c915437156f82a05e8033a68562c85244
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7951,111 +6133,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -8072,111 +6156,13 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -8202,111 +6188,13 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -8327,121 +6215,16 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -8459,111 +6242,13 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -8584,121 +6269,16 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -8716,120 +6296,16 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -8847,111 +6323,13 @@ begin
     from (
       select * from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -8967,111 +6345,13 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -9283,7 +6563,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:2ee85331fcc09f1b71f5a8d5c9e27e6c0ce0371616f22e94271a0d7486e2f304
+-- @bsb-hash sha256:e63fad743edfe09ac4163e0bcbb82531ba30f9943b19fc8b22ba93a77177b35f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11028,111 +8308,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -11149,111 +8331,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -11279,111 +8363,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -11404,121 +8390,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -11536,111 +8417,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -11661,121 +8444,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -11793,120 +8471,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -11924,111 +8498,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -12044,111 +8520,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -12490,7 +8868,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:b65b9038582dfab81c4bda2fb361032760872aafed84465562eb6639ca0f45f9
+-- @bsb-hash sha256:5c441307ad68f7b90bf9ddcf1f9c85e37c990819a15b056fa79b5f278236cc10
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14227,111 +10605,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -14348,111 +10628,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -14478,111 +10660,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -14603,121 +10687,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -14735,111 +10714,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -14860,121 +10741,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -14992,120 +10768,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -15123,111 +10795,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -15243,111 +10817,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."tenant_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -15559,7 +11035,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_172_deadlines.sql
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:1246f5614a2dd3fd5c4479ee0261ae93374550ce11b8ffe800a128276dcef33d
+-- @bsb-hash sha256:cd49ab26f96e64c80616dc731ae04bb3413ecef89cb73559dd942fc65a6c125f
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17304,111 +12780,13 @@ begin
       select (case v_facet when 'state' then (z."state"::text)::text when 'result' then (z."result"::text)::text when 'groupKey' then (z."group_key")::text end) as v
       from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -17425,111 +12803,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1
@@ -17555,111 +12835,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -17680,121 +12862,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -17812,111 +12889,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
@@ -17937,121 +12916,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz)
-            or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
       limit v_limit + 1
     ) z
@@ -18069,120 +12943,16 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
-        and (v_after is null or (
-          z."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (z."created_at" > (v_after ->> 0)::timestamptz)
-            or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
       limit v_limit + 1
     ) z
@@ -18200,111 +12970,13 @@ begin
     from (
       select * from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -18320,111 +12992,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."deadlines" z
       where z."org_id" = page_deadlines.tenant
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (z."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectId' is not null
-        and jsonb_typeof(v_filters -> 'subjectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectId') = 0
-        )
-      )
-      or (z."subject_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectId'))
-        else array[v_filters ->> 'subjectId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'groupKey' is not null
-        and jsonb_typeof(v_filters -> 'groupKey') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'groupKey') = 'array'
-          and jsonb_array_length(v_filters -> 'groupKey') = 0
-        )
-      )
-      or (z."group_key")::text = any((case
-        when jsonb_typeof(v_filters -> 'groupKey') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'groupKey'))
-        else array[v_filters ->> 'groupKey']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'period' is not null
-        and jsonb_typeof(v_filters -> 'period') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'period') = 'array'
-          and jsonb_array_length(v_filters -> 'period') = 0
-        )
-      )
-      or (z."period")::text = any((case
-        when jsonb_typeof(v_filters -> 'period') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'period'))
-        else array[v_filters ->> 'period']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or z."state"::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'result' is not null
-        and jsonb_typeof(v_filters -> 'result') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'result') = 'array'
-          and jsonb_array_length(v_filters -> 'result') = 0
-        )
-      )
-      or z."result"::text = any((case
-        when jsonb_typeof(v_filters -> 'result') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'result'))
-        else array[v_filters ->> 'result']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provisional' is not null
-        and jsonb_typeof(v_filters -> 'provisional') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provisional') = 'array'
-          and jsonb_array_length(v_filters -> 'provisional') = 0
-        )
-      )
-      or z."provisional"::text = any((case
-        when jsonb_typeof(v_filters -> 'provisional') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provisional'))
-        else array[v_filters ->> 'provisional']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (z."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (z."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
+        and (not (v_filters -> 'groupKey' is not null and jsonb_typeof(v_filters -> 'groupKey') <> 'null' and not (jsonb_typeof(v_filters -> 'groupKey') = 'array' and jsonb_array_length(v_filters -> 'groupKey') = 0)) or (z."group_key")::text = any((case when jsonb_typeof(v_filters -> 'groupKey') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'groupKey')) else array[v_filters ->> 'groupKey'] end)::text[]))
+        and (not (v_filters -> 'period' is not null and jsonb_typeof(v_filters -> 'period') <> 'null' and not (jsonb_typeof(v_filters -> 'period') = 'array' and jsonb_array_length(v_filters -> 'period') = 0)) or (z."period")::text = any((case when jsonb_typeof(v_filters -> 'period') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'period')) else array[v_filters ->> 'period'] end)::text[]))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or z."state"::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'result' is not null and jsonb_typeof(v_filters -> 'result') <> 'null' and not (jsonb_typeof(v_filters -> 'result') = 'array' and jsonb_array_length(v_filters -> 'result') = 0)) or z."result"::text = any((case when jsonb_typeof(v_filters -> 'result') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'result')) else array[v_filters ->> 'result'] end)::text[]))
+        and (not (v_filters -> 'provisional' is not null and jsonb_typeof(v_filters -> 'provisional') <> 'null' and not (jsonb_typeof(v_filters -> 'provisional') = 'array' and jsonb_array_length(v_filters -> 'provisional') = 0)) or z."provisional"::text = any((case when jsonb_typeof(v_filters -> 'provisional') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provisional')) else array[v_filters ->> 'provisional'] end)::text[]))
         and (v_before is null or z."due_on" < v_before)
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
       limit v_total_cap + 1

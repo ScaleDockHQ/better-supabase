@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:bbd0ac9f0911f3c4e29a56ed8aa5b151cd89050750c62b630f647c410d5e8629
+-- @bsb-hash sha256:7a11d408bfb19f86c686295d4aa0af898e89e021f9e02b173f33294020295b6c
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -223,21 +223,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -253,21 +239,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -292,21 +264,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -326,30 +284,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -367,21 +304,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -401,30 +324,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -442,21 +344,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -476,29 +364,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -516,21 +384,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -550,29 +404,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -585,21 +419,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -968,27 +788,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1003,37 +803,9 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1052,37 +824,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1110,37 +854,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1163,47 +879,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1222,37 +904,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1275,47 +929,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1334,37 +954,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -1387,47 +979,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1441,37 +999,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -2328,7 +1858,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:f52093905552874184c611d3004a67db8d9f31bf02d63f56a26f1ca4c29f131f
+-- @bsb-hash sha256:e38318a0e5b8f93cfc6a23e1ed0de2386d96b548abc6351bf20c61c61f42505d
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2550,21 +2080,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2580,21 +2096,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2619,21 +2121,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -2653,30 +2141,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2694,21 +2161,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -2728,30 +2181,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2769,21 +2201,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2803,29 +2221,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2843,21 +2241,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2877,29 +2261,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2912,21 +2276,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3305,27 +2655,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -3340,37 +2670,9 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -3389,37 +2691,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -3447,37 +2721,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -3500,47 +2746,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3559,37 +2771,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -3612,47 +2796,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3671,37 +2821,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -3724,47 +2846,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3778,37 +2866,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -4707,7 +3767,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:0317cfdb78052802e451e4e8b4efd9c63ac7d325ed5acf3ec03f0c51339dc8a3
+-- @bsb-hash sha256:3328215e036af814a6718622ddbba840f72c8116273f3274f62318aabc031535
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4934,21 +3994,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4964,21 +4010,7 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5003,21 +4035,7 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -5037,30 +4055,9 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5078,21 +4075,7 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -5112,30 +4095,9 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5153,21 +4115,7 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5187,29 +4135,9 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5227,21 +4155,7 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5261,29 +4175,9 @@ begin
     from (
       select * from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5296,21 +4190,7 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5679,27 +4559,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -5714,37 +4574,9 @@ begin
       from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -5763,37 +4595,9 @@ begin
       select 1 from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -5821,37 +4625,9 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -5874,47 +4650,13 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5933,37 +4675,9 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -5986,47 +4700,13 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6045,37 +4725,9 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -6098,47 +4750,13 @@ begin
       select * from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6152,37 +4770,9 @@ begin
       select 1 from "app_private"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -7039,7 +5629,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:132a039ea0babdd192cf53b8dc1d992fbee066ff498f0b8e2e46341292c62a17
+-- @bsb-hash sha256:5f6c3abec7d4310a3f9336cde0a2a5287055191ba8cf246aa89262388a7422ac
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7261,21 +5851,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7291,21 +5867,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7330,21 +5892,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -7364,30 +5912,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7405,21 +5932,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -7439,30 +5952,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7480,21 +5972,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -7514,29 +5992,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7554,21 +6012,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -7588,29 +6032,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7623,21 +6047,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8006,27 +6416,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -8041,37 +6431,9 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -8090,37 +6452,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -8148,37 +6482,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -8201,47 +6507,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8260,37 +6532,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -8313,47 +6557,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8372,37 +6582,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -8425,47 +6607,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8479,37 +6627,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -9636,7 +7756,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:9b9805f91184507a3b1fb92581710e4bef295ec332687cd92fd5a4e0ab256263
+-- @bsb-hash sha256:d4438ebe1f006c1bc179ea7e66a1cb19e4aad364280ec259c6c2fdd9926d6917
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9854,21 +7974,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility"::text)::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9884,21 +7990,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9923,21 +8015,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -9957,30 +8035,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9998,21 +8055,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -10032,30 +8075,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10073,21 +8095,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -10107,29 +8115,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10147,21 +8135,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -10181,29 +8155,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10216,21 +8170,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."tenant_id" = page_knowledge_collections.tenant or x."tenant_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or x."visibility"::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or x."visibility"::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -10589,27 +8529,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -10624,37 +8544,9 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -10673,37 +8565,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -10731,37 +8595,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -10784,47 +8620,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10843,37 +8645,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -10896,47 +8670,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10955,37 +8695,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -11008,47 +8720,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -11062,37 +8740,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."tenant_id" = page_knowledge_documents.tenant or (x."tenant_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or x."scope"::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or x."scope"::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -11945,7 +9595,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block knowledge@10 managed
--- @bsb-hash sha256:5e0ae72c24c50562c88d0c6eaf73bbae834c1a281ace36eab83abfed60bc64f7
+-- @bsb-hash sha256:680e05b456073e437166b43b6694f596293a1c7404bcff7f23683ffe693c20f9
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12167,21 +9817,7 @@ begin
       select (case v_facet when 'visibility' then (x."visibility")::text end) as v
       from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     )
@@ -12197,21 +9833,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12236,21 +9858,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -12270,30 +9878,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12311,21 +9898,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
@@ -12345,30 +9918,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."priority" <= (v_after ->> 0)::integer
-          and (
-            (x."priority" < (v_after ->> 0)::integer)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text)
-            or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12386,21 +9938,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -12420,29 +9958,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12460,21 +9978,7 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -12494,29 +9998,9 @@ begin
     from (
       select * from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12529,21 +10013,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."knowledge_collections" x
       where (x."org_id" = page_knowledge_collections.tenant or x."org_id" is null)
-        and (
-      not (
-        v_filters -> 'visibility' is not null
-        and jsonb_typeof(v_filters -> 'visibility') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'visibility') = 'array'
-          and jsonb_array_length(v_filters -> 'visibility') = 0
-        )
-      )
-      or (x."visibility")::text = any((case
-        when jsonb_typeof(v_filters -> 'visibility') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'visibility'))
-        else array[v_filters ->> 'visibility']
-      end)::text[])
-    )
+        and (not (v_filters -> 'visibility' is not null and jsonb_typeof(v_filters -> 'visibility') <> 'null' and not (jsonb_typeof(v_filters -> 'visibility') = 'array' and jsonb_array_length(v_filters -> 'visibility') = 0)) or (x."visibility")::text = any((case when jsonb_typeof(v_filters -> 'visibility') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'visibility')) else array[v_filters ->> 'visibility'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12912,27 +10382,7 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId'
-          when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId'
-          when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -12947,37 +10397,9 @@ begin
       from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -12996,37 +10418,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -13054,37 +10448,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -13107,47 +10473,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13166,37 +10498,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -13219,47 +10523,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13278,37 +10548,9 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
@@ -13331,47 +10573,13 @@ begin
       select * from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13385,37 +10593,9 @@ begin
       select 1 from "better_supabase"."knowledge_documents" x
       where (x."org_id" = page_knowledge_documents.tenant or (x."org_id" is null and v_collection is not null))
         and (v_collection is null or x."collection_id" = v_collection::uuid)
-        and (
-      not (
-        v_filters -> 'scope' is not null
-        and jsonb_typeof(v_filters -> 'scope') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scope') = 'array'
-          and jsonb_array_length(v_filters -> 'scope') = 0
-        )
-      )
-      or (x."scope")::text = any((case
-        when jsonb_typeof(v_filters -> 'scope') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scope'))
-        else array[v_filters ->> 'scope']
-      end)::text[])
-    )
+        and (not (v_filters -> 'scope' is not null and jsonb_typeof(v_filters -> 'scope') <> 'null' and not (jsonb_typeof(v_filters -> 'scope') = 'array' and jsonb_array_length(v_filters -> 'scope') = 0)) or (x."scope")::text = any((case when jsonb_typeof(v_filters -> 'scope') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scope')) else array[v_filters ->> 'scope'] end)::text[]))
         and (v_scope_id is null or x."scope_id" = v_scope_id::uuid)
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_subject_type is null or x."subject_type" = v_subject_type)
         and (v_subject_id is null or x."subject_id" = v_subject_id)
         and (v_search is null or x."title" ilike v_search)

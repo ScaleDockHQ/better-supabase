@@ -1,6 +1,6 @@
 -- better-supabase module: qualifications
 -- @bsb-block qualifications@1 managed
--- @bsb-hash sha256:3086ab09a8c02ecf74a0c4ab6a2f1ebd0967f55cb1fdec3a9ce83966b1557279
+-- @bsb-hash sha256:8cf0498090858ea99fc812e27c1162348a0a1a2e6a6acf9376398da70ab76f16
 -- Qualification types (certifications, licences, skills) with a validity in months and optional evidence, requirements naming who must hold them (a role, a team, a job title, an asset kind, a segment or one holder), holdings of members, companies and assets that expire, a gap report, the holders qualified on a date, expiry notifications, and holdings granted from course certificates.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -248,14 +248,7 @@ begin
     end if;
   end if;
   if v_new then
-    perform "better_supabase".emit_event(
-    'qualification_type.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key", 'name', v_row."name"),
-    'qualification-types/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+    perform "better_supabase".emit_event('qualification_type.created', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key", 'name', v_row."name"), 'qualification-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification_type.created',
     category => 'configuration',
@@ -267,14 +260,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key", 'name', v_row."name")
   );
   else
-    perform "better_supabase".emit_event(
-    'qualification_type.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key", 'name', v_row."name"),
-    'qualification-types/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+    perform "better_supabase".emit_event('qualification_type.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key", 'name', v_row."name"), 'qualification-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification_type.updated',
     category => 'configuration',
@@ -341,14 +327,7 @@ begin
     update "better_supabase"."qualification_types" x set "archived_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'qualification_type.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key"),
-    'qualification-types/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+    perform "better_supabase".emit_event('qualification_type.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key"), 'qualification-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification_type.archived',
     category => 'configuration',
@@ -401,14 +380,7 @@ begin
     update "better_supabase"."qualification_types" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'qualification_type.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key"),
-    'qualification-types/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+    perform "better_supabase".emit_event('qualification_type.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationTypeId', v_row."id", 'key', v_row."key"), 'qualification-types/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification_type.restored',
     category => 'configuration',
@@ -498,36 +470,8 @@ begin
       select (case v_facet when 'state' then (case when x."archived_at" is null then 'active' else 'archived' end)::text when 'expiry' then (case when x."valid_for_months" is null then 'never' else 'expires' end)::text end) as v
       from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -543,36 +487,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -597,36 +513,8 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -646,44 +534,10 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -701,36 +555,8 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -750,44 +576,10 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -805,36 +597,8 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."key"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."key") asc, x."id" asc
@@ -854,44 +618,10 @@ begin
     from (
       select * from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."key") <= (v_after ->> 0)::text
-          and (
-            (lower(x."key") < (v_after ->> 0)::text)
-            or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."key") <= (v_after ->> 0)::text and ((lower(x."key") < (v_after ->> 0)::text) or (lower(x."key") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."key") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -904,36 +634,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."qualification_types" x
       where x."tenant_id" = page_qualification_types.tenant
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'expiry' is not null
-        and jsonb_typeof(v_filters -> 'expiry') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'expiry') = 'array'
-          and jsonb_array_length(v_filters -> 'expiry') = 0
-        )
-      )
-      or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case
-        when jsonb_typeof(v_filters -> 'expiry') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'expiry'))
-        else array[v_filters ->> 'expiry']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (case when x."archived_at" is null then 'active' else 'archived' end)::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'expiry' is not null and jsonb_typeof(v_filters -> 'expiry') <> 'null' and not (jsonb_typeof(v_filters -> 'expiry') = 'array' and jsonb_array_length(v_filters -> 'expiry') = 0)) or (case when x."valid_for_months" is null then 'never' else 'expires' end)::text = any((case when jsonb_typeof(v_filters -> 'expiry') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'expiry')) else array[v_filters ->> 'expiry'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1195,14 +897,7 @@ begin
   insert into "better_supabase"."qualifications" ("tenant_id", "type_id", "holder_type", "holder_id", "granted_on", "expires_on", "evidence_attachment_id", "evidence_note", "source", "granted_by")
   values (v_type."tenant_id", v_type."id", grant_qualification.holder_type, grant_qualification.holder_id, grant_qualification.granted_on, case when v_type."valid_for_months" is null then null else (grant_qualification.granted_on + make_interval(months => v_type."valid_for_months"))::date end, grant_qualification.evidence_attachment_id, nullif(trim(grant_qualification.evidence_note), ''), 'manual', (select auth.uid()))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'qualification.granted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'grantedOn', v_row."granted_on", 'expiresOn', v_row."expires_on", 'source', v_row."source"),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+  perform "better_supabase".emit_event('qualification.granted', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'grantedOn', v_row."granted_on", 'expiresOn', v_row."expires_on", 'source', v_row."source"), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification.granted',
     category => 'data',
@@ -1279,14 +974,7 @@ begin
     update "better_supabase"."qualifications" x set "revoked_at" = now(), "revoke_reason" = left(nullif(trim(revoke_qualification.reason), ''), 2000), "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'qualification.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'reason', nullif(trim(revoke_qualification.reason), '')),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+    perform "better_supabase".emit_event('qualification.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'reason', nullif(trim(revoke_qualification.reason), '')), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification.revoked',
     category => 'data',
@@ -1525,23 +1213,9 @@ begin
     v_status := case when v_row."expires_on" < current_date then 'expired' else 'expiring' end;
     select * into v_type from "better_supabase"."qualification_types" y where y."id" = v_row."type_id";
     if v_status = 'expired' then
-      perform "better_supabase".emit_event(
-    'qualification.expired',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'expiresOn', v_row."expires_on"),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+      perform "better_supabase".emit_event('qualification.expired', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'expiresOn', v_row."expires_on"), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
     else
-      perform "better_supabase".emit_event(
-    'qualification.expiry_warned',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'expiresOn', v_row."expires_on"),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+      perform "better_supabase".emit_event('qualification.expiry_warned', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'expiresOn', v_row."expires_on"), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
     end if;
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
@@ -1600,14 +1274,7 @@ begin
         insert into "better_supabase"."qualifications" ("tenant_id", "type_id", "holder_type", "holder_id", "granted_on", "expires_on", "source", "source_id")
         values (new."tenant_id", v_type."id", 'member', new."user_id"::text, v_on, greatest(v_on, coalesce(case when v_type."valid_for_months" is null then null else (v_on + make_interval(months => v_type."valid_for_months"))::date end, new."expires_at"::date)), 'course', new."id"::text)
         returning * into v_row;
-        perform "better_supabase".emit_event(
-    'qualification.granted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'grantedOn', v_row."granted_on", 'expiresOn', v_row."expires_on", 'source', v_row."source"),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+        perform "better_supabase".emit_event('qualification.granted', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'grantedOn', v_row."granted_on", 'expiresOn', v_row."expires_on", 'source', v_row."source"), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification.granted',
     category => 'data',
@@ -1627,14 +1294,7 @@ begin
       returning x.*
     loop
       select * into v_type from "better_supabase"."qualification_types" y where y."id" = v_row."type_id";
-      perform "better_supabase".emit_event(
-    'qualification.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'reason', 'The course certificate was revoked'),
-    'qualifications/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/qualifications'
-  );
+      perform "better_supabase".emit_event('qualification.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'qualificationId', v_row."id", 'qualificationTypeId', v_row."type_id", 'typeKey', v_type."key", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id", 'reason', 'The course certificate was revoked'), 'qualifications/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/qualifications');
   perform better_supabase.audit_event(
     event_type => 'qualification.revoked',
     category => 'data',

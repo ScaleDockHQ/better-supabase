@@ -1,6 +1,6 @@
 -- better-supabase module: meetings
 -- @bsb-block meetings@1 managed
--- @bsb-hash sha256:8be04756aa2b7ac1029f0791441d72363e3e522811c101604b7efc46f6a41d62
+-- @bsb-hash sha256:b3e2474eb9032cd6eb5295b878227cf9ef9044d2ddf2562441edb2f812321e98
 -- Meetings with an agenda, attendees and roles, minutes per agenda item, decisions the attendees vote on, and action items that become tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -388,14 +388,7 @@ begin
   insert into "better_supabase"."meeting_agenda_items" ("tenant_id", "meeting_id", "ordinal", "title", "notes", "presenter_id")
   select v_row."tenant_id", v_row."id", e.n, trim(e.value ->> 'title'), nullif(trim(e.value ->> 'notes'), ''), nullif(e.value ->> 'presenterId', '')::uuid
   from jsonb_array_elements(coalesce(create_meeting.input -> 'agenda', '[]'::jsonb)) with ordinality as e(value, n);
-  perform "better_supabase".emit_event(
-    'meeting.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.created',
     category => 'data',
@@ -504,14 +497,7 @@ begin
     "updated_at" = now(), "room_code" = case when update_meeting.changes -> 'fields' ? 'room_code' then (jsonb_populate_record(null::"better_supabase"."meetings", jsonb_build_object('room_code', update_meeting.changes -> 'fields' -> 'room_code')))."room_code" else x."room_code" end
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.updated',
     category => 'data',
@@ -561,14 +547,7 @@ begin
   update "better_supabase"."meetings" x set "status" = 'in_progress', "started_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.started',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.started',
     category => 'data',
@@ -634,14 +613,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.concluded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.concluded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.concluded',
     category => 'data',
@@ -703,14 +675,7 @@ begin
   update "better_supabase"."meetings" x set "status" = 'cancelled', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_meeting.reason), '')),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_meeting.reason), '')), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.cancelled',
     category => 'data',
@@ -765,14 +730,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.archived',
     category => 'data',
@@ -822,14 +780,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'meeting.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.restored',
     category => 'data',
@@ -878,14 +829,7 @@ begin
     raise exception 'only a planned or cancelled meeting can be purged' using errcode = '22023', hint = 'MEETING_INVALID';
   end if;
   delete from "better_supabase"."meetings" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'meeting.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'title', v_row."title", 'status', v_row."status"), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting.purged',
     category => 'data',
@@ -1216,14 +1160,7 @@ begin
   values (v_row."tenant_id", v_row."id", v_agenda, trim(record_meeting_decision.input ->> 'title'), nullif(trim(record_meeting_decision.input ->> 'body'), ''), v_status,
     case when v_status = 'proposed' then null else auth.uid() end, case when v_status = 'proposed' then null else now() end)
   returning * into v_decision;
-  perform "better_supabase".emit_event(
-    'meeting_decision.recorded',
-    jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"),
-    'meeting-decisions/' || v_decision."id"::text,
-    (v_decision."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting_decision.recorded', jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"), 'meeting-decisions/' || v_decision."id"::text, (v_decision."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting_decision.recorded',
     category => 'data',
@@ -1297,14 +1234,7 @@ begin
   update "better_supabase"."meeting_decisions" y set "status" = v_status, "decided_by" = auth.uid(), "decided_at" = now()
   where y."id" = v_decision."id"
   returning * into v_decision;
-  perform "better_supabase".emit_event(
-    'meeting_decision.decided',
-    jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"),
-    'meeting-decisions/' || v_decision."id"::text,
-    (v_decision."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting_decision.decided', jsonb_build_object('organizationId', v_decision."tenant_id", 'id', v_decision."id", 'meetingId', v_decision."meeting_id", 'title', v_decision."title", 'status', v_decision."status"), 'meeting-decisions/' || v_decision."id"::text, (v_decision."tenant_id")::text, null, 'better-supabase/meetings');
   perform better_supabase.audit_event(
     event_type => 'meeting_decision.decided',
     category => 'data',
@@ -1375,14 +1305,7 @@ begin
   v_task := "better_supabase"."create_work_item"(v_row."tenant_id", create_meeting_action_item.task, coalesce(create_meeting_action_item.assignees, '{}'));
   insert into "better_supabase"."meeting_action_items" ("task_id", "tenant_id", "meeting_id", "agenda_item_id", "decision_id")
   values ((v_task ->> 'id')::uuid, v_row."tenant_id", v_row."id", create_meeting_action_item.agenda_item_id, create_meeting_action_item.decision_id);
-  perform "better_supabase".emit_event(
-    'meeting_action_item.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'meetingId', v_row."id", 'taskId', (v_task ->> 'id')::uuid, 'title', v_task ->> 'title'),
-    'meetings/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/meetings'
-  );
+  perform "better_supabase".emit_event('meeting_action_item.created', jsonb_build_object('organizationId', v_row."tenant_id", 'meetingId', v_row."id", 'taskId', (v_task ->> 'id')::uuid, 'title', v_task ->> 'title'), 'meetings/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/meetings');
   return v_task || jsonb_build_object('meetingId', v_row."id", 'agendaItemId', create_meeting_action_item.agenda_item_id, 'decisionId', create_meeting_action_item.decision_id);
 end;
 $$;
@@ -1497,64 +1420,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1572,64 +1446,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1656,64 +1481,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
       limit v_limit + 1
@@ -1735,71 +1511,16 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1820,64 +1541,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
       limit v_limit + 1
@@ -1899,71 +1571,16 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
-        and (v_after is null or (
-          x."starts_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."starts_at" < (v_after ->> 0)::timestamptz)
-            or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1984,64 +1601,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
       limit v_limit + 1
@@ -2063,71 +1631,16 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2143,64 +1656,15 @@ begin
         and (v_all or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = auth.uid()
         ))
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '') is null or x."starts_at" >= nullif(case when jsonb_typeof(v_filters -> 'from') = 'array' then v_filters #>> '{from,0}' else v_filters ->> 'from' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '') is null or x."starts_at" <= nullif(case when jsonb_typeof(v_filters -> 'to') = 'array' then v_filters #>> '{to,0}' else v_filters ->> 'to' end, '')::timestamptz)
         and (nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '') is null or exists (
           select 1 from "better_supabase"."meeting_attendees" y where y."meeting_id" = x."id" and y."user_id" = nullif(case when jsonb_typeof(v_filters -> 'attendeeId') = 'array' then v_filters #>> '{attendeeId,0}' else v_filters ->> 'attendeeId' end, '')::uuid
         ))
         and (v_search is null or x."title" ilike v_search or x."location" ilike v_search or x."summary" ilike v_search)
-        and (case when (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      ) then (
-      not (
-        v_filters -> 'archived' is not null
-        and jsonb_typeof(v_filters -> 'archived') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'archived') = 'array'
-          and jsonb_array_length(v_filters -> 'archived') = 0
-        )
-      )
-      or (x."archived_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'archived') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'archived'))
-        else array[v_filters ->> 'archived']
-      end)::text[])
-    ) else x."archived_at" is null end)
+        and (case when (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) then (not (v_filters -> 'archived' is not null and jsonb_typeof(v_filters -> 'archived') <> 'null' and not (jsonb_typeof(v_filters -> 'archived') = 'array' and jsonb_array_length(v_filters -> 'archived') = 0)) or (x."archived_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'archived') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'archived')) else array[v_filters ->> 'archived'] end)::text[])) else x."archived_at" is null end)
       limit v_total_cap + 1
     ) c;
   end if;

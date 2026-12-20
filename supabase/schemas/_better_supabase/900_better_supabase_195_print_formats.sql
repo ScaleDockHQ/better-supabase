@@ -1,6 +1,6 @@
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:cd3e8b6e717e1ee46691a7b0313601ce9e02ab1623e2347e9954a4bb422f2990
+-- @bsb-hash sha256:344f15be738d355461b4aa4063e56de4a90ce6e881bf5b1c44e0e6030f5caf80
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -247,14 +247,7 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'letterhead.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"),
-    'letterheads/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/print-formats'
-  );
+    perform "better_supabase".emit_event('letterhead.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
     event_type => 'letterhead.updated',
     category => 'data',
@@ -271,14 +264,7 @@ begin
       nullif(v_fields ->> 'address', ''), nullif(v_fields ->> 'registration', ''), nullif(v_fields ->> 'taxId', ''), nullif(v_fields ->> 'bank', ''),
       nullif(v_fields ->> 'footer', ''), coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'letterhead.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"),
-    'letterheads/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/print-formats'
-  );
+    perform "better_supabase".emit_event('letterhead.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
     event_type => 'letterhead.created',
     category => 'data',
@@ -367,14 +353,7 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'print_format.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"),
-    'print-formats/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/print-formats'
-  );
+    perform "better_supabase".emit_event('print_format.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
     event_type => 'print_format.updated',
     category => 'data',
@@ -392,14 +371,7 @@ begin
       coalesce(v_fields -> 'margins', '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb), nullif(v_fields ->> 'css', ''),
       coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'print_format.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"),
-    'print-formats/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/print-formats'
-  );
+    perform "better_supabase".emit_event('print_format.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
     event_type => 'print_format.created',
     category => 'data',
@@ -600,14 +572,7 @@ begin
     (v_resolved ->> 'id')::uuid, (v_resolved ->> 'version')::integer, v_resolved - 'letterhead', v_resolved -> 'letterhead',
     record_printed_document.html_hash, record_printed_document.pdf_hash, nullif(record_printed_document.pdf_path, ''), record_printed_document.byte_size, nullif(record_printed_document.renderer, ''))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'printed_document.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'formatVersion', v_row."format_version", 'pdfHash', v_row."pdf_hash"),
-    'printed-documents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/print-formats'
-  );
+  perform "better_supabase".emit_event('printed_document.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'formatVersion', v_row."format_version", 'pdfHash', v_row."pdf_hash"), 'printed-documents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
     event_type => 'printed_document.created',
     category => 'data',

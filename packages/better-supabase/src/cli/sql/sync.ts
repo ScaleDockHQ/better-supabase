@@ -25,7 +25,7 @@ import { display } from "../core/io.ts";
 import { fileDiff } from "../diff.ts";
 import { planEnablePgDelta } from "../enable-pgdelta.ts";
 import { contentHash, manifestPath } from "../gen/manifest.ts";
-import { migrationsDir, sqlPlan } from "../sql-layout.ts";
+import { migrationsDir, sqlPlan, withLayoutSession } from "../sql-layout.ts";
 import { readSupabaseConfig, sqlWorkflow } from "../supabase-config.ts";
 import { topicPolicyFile } from "../topic-policies.ts";
 import { classifyDrift, driftSummary } from "./drift.ts";
@@ -48,6 +48,17 @@ import { guardedRemoval, moduleFile, staleModuleTests } from "./write.ts";
  * artifact tasks. `--check` returns its result directly without writing.
  */
 export async function stageSqlSync(
+  config: ResolvedConfig,
+  args: SqlFlags,
+  paint: Paint,
+  now: Now,
+): Promise<StagedTaskOutcome> {
+  return withLayoutSession(async () =>
+    stageSqlSyncBody(config, args, paint, now),
+  );
+}
+
+async function stageSqlSyncBody(
   config: ResolvedConfig,
   args: SqlFlags,
   paint: Paint,

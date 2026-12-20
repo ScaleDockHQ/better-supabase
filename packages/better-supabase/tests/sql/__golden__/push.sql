@@ -200,7 +200,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_054_push.sql
 -- better-supabase module: push
 -- @bsb-block push@3 managed
--- @bsb-hash sha256:56fcc47ea04a1005e9fb4447cee30e909ee1910a4c9d189054d372d596eb0a39
+-- @bsb-hash sha256:52e3ac902fa249cb1cedd44eb5e9a794989f4fe371e38b31d8959d0b01ac0b05
 -- The push tokens of each user's devices (Expo, FCM, APNs or Web Push) with RLS, behind register_push_device and unregister_push_device for the user and push_tokens_for and prune_push_tokens for the service role. With notifications, push_tickets keeps Expo's tickets per delivery for the receipt check. better-supabase/blocks/push registers Expo devices and sends through the Expo Push API.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -286,14 +286,7 @@ begin
     "last_seen_at" = now()
   returning x."id", (x.xmax = 0) into v_id, v_new;
   if v_new then
-    perform "better_supabase".emit_event(
-    'push.device_registered',
-    jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text, 'platform', register_push_device.platform, 'provider', register_push_device.provider),
-    'push-devices/' || v_id::text,
-    null,
-    null,
-    'better-supabase/push'
-  );
+    perform "better_supabase".emit_event('push.device_registered', jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text, 'platform', register_push_device.platform, 'provider', register_push_device.provider), 'push-devices/' || v_id::text, null, null, 'better-supabase/push');
   perform better_supabase.audit_event(
     event_type => 'push.device_registered',
     category => 'security',
@@ -332,14 +325,7 @@ begin
   if v_id is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'push.device_unregistered',
-    jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text),
-    'push-devices/' || v_id::text,
-    null,
-    null,
-    'better-supabase/push'
-  );
+  perform "better_supabase".emit_event('push.device_unregistered', jsonb_build_object('deviceId', v_id::text, 'userId', v_user::text), 'push-devices/' || v_id::text, null, null, 'better-supabase/push');
   perform better_supabase.audit_event(
     event_type => 'push.device_unregistered',
     category => 'security',

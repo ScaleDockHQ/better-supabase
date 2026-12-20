@@ -1,6 +1,6 @@
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:f31d24924d9bc10c9e7113fddc7b660ac2c24e10076b4cc79ffafde18e931d7b
+-- @bsb-hash sha256:bdd018144040a7796b648cc8c9d73a96c0c42f971cb7d6201d335120ba90f5a5
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1085,14 +1085,7 @@ begin
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
   if v_old."id" is null then
-    perform "better_supabase".emit_event(
-    'automation.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.created',
     category => 'configuration',
@@ -1104,14 +1097,7 @@ begin
     actor_id => auth.uid()
   );
   else
-    perform "better_supabase".emit_event(
-    'automation.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.updated',
     category => 'configuration',
@@ -1124,14 +1110,7 @@ begin
   );
   end if;
   if v_row."enabled" and not coalesce(v_old."enabled", false) then
-    perform "better_supabase".emit_event(
-    'automation.enabled',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.enabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.enabled',
     category => 'configuration',
@@ -1143,14 +1122,7 @@ begin
     actor_id => auth.uid()
   );
   elsif not v_row."enabled" and coalesce(v_old."enabled", false) then
-    perform "better_supabase".emit_event(
-    'automation.disabled',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.disabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.disabled',
     category => 'configuration',
@@ -1280,14 +1252,7 @@ begin
   update "better_supabase"."automations" x set "enabled" = coalesce(set_rule_enabled.enabled, false), "activated_at" = case when coalesce(set_rule_enabled.enabled, false) then now() else x."activated_at" end, "updated_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   if v_row."enabled" then
-    perform "better_supabase".emit_event(
-    'automation.enabled',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.enabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.enabled',
     category => 'configuration',
@@ -1299,14 +1264,7 @@ begin
     actor_id => auth.uid()
   );
   else
-    perform "better_supabase".emit_event(
-    'automation.disabled',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.disabled', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.disabled',
     category => 'configuration',
@@ -1386,14 +1344,7 @@ begin
     end if;
   end;
   delete from "better_supabase"."automations" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'automation.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+  perform "better_supabase".emit_event('automation.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.deleted',
     category => 'configuration',
@@ -1506,14 +1457,7 @@ begin
     coalesce(record_rule_evaluation.matched, false), coalesce(record_rule_evaluation.results, '{}'::jsonb), coalesce(record_rule_evaluation.mode, 'live'), auth.uid())
   returning * into v_row;
   if v_row."mode" = 'live' and v_row."matched" then
-    perform "better_supabase".emit_event(
-    'automation.matched',
-    jsonb_build_object('organizationId', v_rule."tenant_id"::text, 'ruleId', v_rule."id"::text, 'version', v_rule."version", 'subjectType', v_rule."subject_type", 'subjectId', record_rule_evaluation.subject_id, 'trigger', v_rule."trigger"),
-    'rules/' || v_rule."id"::text,
-    (v_rule."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+    perform "better_supabase".emit_event('automation.matched', jsonb_build_object('organizationId', v_rule."tenant_id"::text, 'ruleId', v_rule."id"::text, 'version', v_rule."version", 'subjectType', v_rule."subject_type", 'subjectId', record_rule_evaluation.subject_id, 'trigger', v_rule."trigger"), 'rules/' || v_rule."id"::text, (v_rule."tenant_id")::text, null, 'better-supabase/automations');
   end if;
   return jsonb_build_object('id', v_row."id"::text, 'organizationId', v_row."tenant_id", 'ruleId', v_row."rule_id", 'version', v_row."version", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'trigger', v_row."trigger", 'matched', v_row."matched", 'results', v_row."results", 'mode', v_row."mode", 'evaluatedBy', v_row."evaluated_by", 'evaluatedAt', v_row."evaluated_at");
 end;
@@ -1846,14 +1790,7 @@ begin
   insert into "better_supabase"."automation_versions" ("rule_id", "version", "tenant_id", "name", "conditions", "actions", "saved_by")
   values (v_row."id", v_row."version", v_row."tenant_id", v_row."name", v_row."conditions", v_row."actions", auth.uid())
   on conflict do nothing;
-  perform "better_supabase".emit_event(
-    'automation.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"),
-    'rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/automations'
-  );
+  perform "better_supabase".emit_event('automation.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'ruleId', v_row."id"::text, 'name', v_row."name", 'subjectType', v_row."subject_type", 'trigger', v_row."trigger", 'version', v_row."version"), 'rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/automations');
   perform better_supabase.audit_event(
     event_type => 'automation.updated',
     category => 'configuration',

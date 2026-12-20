@@ -1,6 +1,6 @@
 -- better-supabase module: referrals
 -- @bsb-block referrals@2 managed
--- @bsb-hash sha256:730581696506cef2ff0c3a40125b99ec4b36b10c0e295a6fa2fa8fe559ead500
+-- @bsb-hash sha256:b9b69608f6e2adc24b5b094a8480aed7298e3098665ecb459f83c9a38165d90c
 -- Referral codes per member, attribution when the referred user or organization signs up, and a reward posted once to the ledger when the referral qualifies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -162,14 +162,7 @@ begin
   values (create_referral_code.tenant, v_code, v_referrer, create_referral_code.invitation_id, coalesce(create_referral_code.reward_amount, 0),
     nullif(trim(create_referral_code.reward_unit), ''), create_referral_code.max_uses, create_referral_code.expires_at)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'referral_code.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'referrerId', v_row."referrer_id", 'invitationId', v_row."invitation_id"),
-    'referral-codes/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/referrals'
-  );
+  perform "better_supabase".emit_event('referral_code.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'code', v_row."code", 'referrerId', v_row."referrer_id", 'invitationId', v_row."invitation_id"), 'referral-codes/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/referrals');
   perform better_supabase.audit_event(
     event_type => 'referral_code.created',
     category => 'data',
@@ -240,14 +233,7 @@ begin
     lower(nullif(trim(referral_attribute.referred_email), '')), v_code."reward_amount", v_code."reward_unit")
   returning * into v_ref;
   update "better_supabase"."referral_codes" x set "uses" = x."uses" + 1 where x."id" = v_code."id";
-  perform "better_supabase".emit_event(
-    'referral.attributed',
-    jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"),
-    'referrals/' || v_ref."id"::text,
-    (v_ref."tenant_id")::text,
-    null,
-    'better-supabase/referrals'
-  );
+  perform "better_supabase".emit_event('referral.attributed', jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"), 'referrals/' || v_ref."id"::text, (v_ref."tenant_id")::text, null, 'better-supabase/referrals');
   perform better_supabase.audit_event(
     event_type => 'referral.attributed',
     category => 'data',
@@ -346,14 +332,7 @@ begin
   end if;
   update "better_supabase"."referrals" x set "status" = 'qualified', "qualified_at" = now(), "qualified_by" = left(qualify_referral.source, 200)
   where x."id" = v_ref."id" returning * into v_ref;
-  perform "better_supabase".emit_event(
-    'referral.qualified',
-    jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"),
-    'referrals/' || v_ref."id"::text,
-    (v_ref."tenant_id")::text,
-    null,
-    'better-supabase/referrals'
-  );
+  perform "better_supabase".emit_event('referral.qualified', jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"), 'referrals/' || v_ref."id"::text, (v_ref."tenant_id")::text, null, 'better-supabase/referrals');
   perform better_supabase.audit_event(
     event_type => 'referral.qualified',
     category => 'data',
@@ -372,14 +351,7 @@ begin
       jsonb_build_object('referrerId', v_ref."referrer_id"));
     update "better_supabase"."referrals" x set "status" = 'rewarded', "rewarded_at" = now(), "ledger_transaction_id" = v_tx
     where x."id" = v_ref."id" returning * into v_ref;
-    perform "better_supabase".emit_event(
-    'referral.rewarded',
-    jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status", 'amount', v_ref."reward_amount"::text, 'unit', v_ref."reward_unit"),
-    'referrals/' || v_ref."id"::text,
-    (v_ref."tenant_id")::text,
-    null,
-    'better-supabase/referrals'
-  );
+    perform "better_supabase".emit_event('referral.rewarded', jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status", 'amount', v_ref."reward_amount"::text, 'unit', v_ref."reward_unit"), 'referrals/' || v_ref."id"::text, (v_ref."tenant_id")::text, null, 'better-supabase/referrals');
   perform better_supabase.audit_event(
     event_type => 'referral.rewarded',
     category => 'data',
@@ -444,14 +416,7 @@ begin
   end if;
   update "better_supabase"."referrals" x set "status" = 'void', "voided_at" = now()
   where x."id" = v_ref."id" returning * into v_ref;
-  perform "better_supabase".emit_event(
-    'referral.voided',
-    jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"),
-    'referrals/' || v_ref."id"::text,
-    (v_ref."tenant_id")::text,
-    null,
-    'better-supabase/referrals'
-  );
+  perform "better_supabase".emit_event('referral.voided', jsonb_build_object('organizationId', v_ref."tenant_id", 'id', v_ref."id", 'codeId', v_ref."code_id", 'referrerId', v_ref."referrer_id", 'referredUserId', v_ref."referred_id", 'referredOrganizationId', v_ref."referred_organization_id", 'status', v_ref."status"), 'referrals/' || v_ref."id"::text, (v_ref."tenant_id")::text, null, 'better-supabase/referrals');
   perform better_supabase.audit_event(
     event_type => 'referral.voided',
     category => 'data',
@@ -515,36 +480,8 @@ begin
       from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -560,36 +497,8 @@ begin
       select 1 from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -614,36 +523,8 @@ begin
       select * from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -663,43 +544,9 @@ begin
       select * from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -718,36 +565,8 @@ begin
       select * from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -767,43 +586,9 @@ begin
       select * from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -817,36 +602,8 @@ begin
       select 1 from "better_supabase"."referrals" x
       where x."tenant_id" = list_referrals.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -906,21 +663,7 @@ begin
       from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -936,21 +679,7 @@ begin
       select 1 from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -975,21 +704,7 @@ begin
       select * from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1009,28 +724,8 @@ begin
       select * from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1049,21 +744,7 @@ begin
       select * from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1083,28 +764,8 @@ begin
       select * from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1118,21 +779,7 @@ begin
       select 1 from "better_supabase"."referral_codes" x
       where x."tenant_id" = list_referral_codes.tenant
         and (v_all or x."referrer_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'referrer' is not null
-        and jsonb_typeof(v_filters -> 'referrer') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'referrer') = 'array'
-          and jsonb_array_length(v_filters -> 'referrer') = 0
-        )
-      )
-      or x."referrer_id" = any((case
-        when jsonb_typeof(v_filters -> 'referrer') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'referrer'))
-        else array[v_filters ->> 'referrer']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'referrer' is not null and jsonb_typeof(v_filters -> 'referrer') <> 'null' and not (jsonb_typeof(v_filters -> 'referrer') = 'array' and jsonb_array_length(v_filters -> 'referrer') = 0)) or x."referrer_id" = any((case when jsonb_typeof(v_filters -> 'referrer') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'referrer')) else array[v_filters ->> 'referrer'] end)::uuid[]))
       limit v_total_cap + 1
     ) c;
   end if;

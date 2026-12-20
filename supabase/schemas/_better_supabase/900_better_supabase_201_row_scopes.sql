@@ -1,6 +1,6 @@
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:bcbf286a555d85f78075223d0d3fe4421cb9fc61b2328faaae6c5d1dfa7f69ad
+-- @bsb-hash sha256:e7fcb7a5e41ca7cdebfb80919045267a4154ccda516040e7917e8b68fd24c2ef
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -203,14 +203,7 @@ begin
     returning * into v_row;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event(
-    'row_scope.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
-    'row-scopes/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/row-scopes'
-  );
+    perform "better_supabase".emit_event('row_scope.created', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
   perform better_supabase.audit_event(
     event_type => 'row_scope.created',
     category => 'access',
@@ -221,14 +214,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id")
   );
   else
-    perform "better_supabase".emit_event(
-    'row_scope.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
-    'row-scopes/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/row-scopes'
-  );
+    perform "better_supabase".emit_event('row_scope.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
   perform better_supabase.audit_event(
     event_type => 'row_scope.updated',
     category => 'access',
@@ -277,14 +263,7 @@ begin
     raise exception 'You need row_scopes.manage to revoke a row scope' using errcode = '42501', hint = 'ROW_SCOPE_FORBIDDEN';
   end if;
   delete from "better_supabase"."row_scopes" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'row_scope.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"),
-    'row-scopes/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/row-scopes'
-  );
+  perform "better_supabase".emit_event('row_scope.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'rowScopeId', v_row."id", 'userId', v_row."user_id", 'kind', v_row."kind", 'valueId', v_row."value_id"), 'row-scopes/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/row-scopes');
   perform better_supabase.audit_event(
     event_type => 'row_scope.deleted',
     category => 'access',

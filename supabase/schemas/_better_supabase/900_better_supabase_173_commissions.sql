@@ -1,6 +1,6 @@
 -- better-supabase module: commissions
 -- @bsb-block commissions@1 managed
--- @bsb-hash sha256:25dd6615ede684fdf35a8f528059aa69adf70950dceb8fbd76ece8c298abf1c1
+-- @bsb-hash sha256:1f06150876481951b169a299fdee17d0bb909ab8115d9e69468b54d25b053bf5
 -- Commission plans (flat or marginal tiers) assigned to sellers, commissions accrued on the ledger from paid records, statements per period with a payout, and the lines payroll adds.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -503,14 +503,7 @@ begin
       case when upsert_commission_plan.archived then now() end)
     returning * into v_plan;
     perform "better_supabase"."commission_plan_version"(v_plan."id", false);
-    perform "better_supabase".emit_event(
-    'commission_plan.created',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"),
-    'commission-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+    perform "better_supabase".emit_event('commission_plan.created', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"), 'commission-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_plan.created',
     category => 'billing',
@@ -533,14 +526,7 @@ begin
     end if;
     perform "better_supabase"."commission_plan_version"(v_plan."id", true);
     select * into v_plan from "better_supabase"."commission_plans" x where x."id" = v_plan."id";
-    perform "better_supabase".emit_event(
-    'commission_plan.updated',
-    jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"),
-    'commission-plans/' || v_plan."id"::text,
-    (v_plan."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+    perform "better_supabase".emit_event('commission_plan.updated', jsonb_build_object('organizationId', v_plan."tenant_id", 'id', v_plan."id", 'name', v_plan."name", 'kind', v_plan."kind"), 'commission-plans/' || v_plan."id"::text, (v_plan."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_plan.updated',
     category => 'billing',
@@ -779,14 +765,7 @@ begin
   values (commission_accrue.tenant, v_plan."id", commission_accrue.seller_id, commission_accrue.source_type, commission_accrue.source_id,
     commission_accrue.basis, v_amount, v_currency, v_on, v_tx, v_version, v_on + "better_supabase"."commission_payout_hold"(commission_accrue.tenant, commission_accrue.seller_id, v_on))
   returning * into v_entry;
-  perform "better_supabase".emit_event(
-    'commission.accrued',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"),
-    'commissions/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+  perform "better_supabase".emit_event('commission.accrued', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"), 'commissions/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission.accrued',
     category => 'billing',
@@ -902,14 +881,7 @@ begin
     update "better_supabase"."commission_statements" y set "total" = (coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = y."id" and e."status" = 'accrued'), 0) - coalesce((select sum(z."amount") from "better_supabase"."commission_clawbacks" z where z."statement_id" = y."id" and z."status" = 'applied'), 0))
     where y."id" = v_entry."statement_id";
   end if;
-  perform "better_supabase".emit_event(
-    'commission.reversed',
-    jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"),
-    'commissions/' || v_entry."id"::text,
-    (v_entry."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+  perform "better_supabase".emit_event('commission.reversed', jsonb_build_object('organizationId', v_entry."tenant_id", 'id', v_entry."id", 'planId', v_entry."plan_id", 'sellerId', v_entry."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_entry."amount"::text, 'currency', v_entry."currency"), 'commissions/' || v_entry."id"::text, (v_entry."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission.reversed',
     category => 'billing',
@@ -1050,14 +1022,7 @@ begin
   end if;
   update "better_supabase"."commission_statements" x set "status" = 'finalized', "finalized_at" = now(), "total" = (coalesce((select sum(e."amount") from "better_supabase"."commissions" e where e."statement_id" = x."id" and e."status" = 'accrued'), 0) - coalesce((select sum(z."amount") from "better_supabase"."commission_clawbacks" z where z."statement_id" = x."id" and z."status" = 'applied'), 0))
   where x."id" = v_statement."id" returning * into v_statement;
-  perform "better_supabase".emit_event(
-    'commission_statement.finalized',
-    jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'total', v_statement."total"::text, 'status', v_statement."status"),
-    'commission-statements/' || v_statement."id"::text,
-    (v_statement."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+  perform "better_supabase".emit_event('commission_statement.finalized', jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'total', v_statement."total"::text, 'status', v_statement."status"), 'commission-statements/' || v_statement."id"::text, (v_statement."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_statement.finalized',
     category => 'billing',
@@ -1159,14 +1124,7 @@ begin
   end if;
   update "better_supabase"."commission_statements" x set "status" = 'paid', "paid_at" = now(), "paid_by" = auth.uid(), "ledger_transaction_id" = v_tx
   where x."id" = v_statement."id" returning * into v_statement;
-  perform "better_supabase".emit_event(
-    'commission_statement.paid',
-    jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'total', v_statement."total"::text, 'status', v_statement."status"),
-    'commission-statements/' || v_statement."id"::text,
-    (v_statement."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+  perform "better_supabase".emit_event('commission_statement.paid', jsonb_build_object('organizationId', v_statement."tenant_id", 'id', v_statement."id", 'sellerId', v_statement."seller_id", 'currency', v_statement."currency", 'startsOn', v_statement."starts_on", 'endsOn', v_statement."ends_on", 'total', v_statement."total"::text, 'status', v_statement."status"), 'commission-statements/' || v_statement."id"::text, (v_statement."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission_statement.paid',
     category => 'billing',
@@ -1262,36 +1220,8 @@ begin
       from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1307,36 +1237,8 @@ begin
       select 1 from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1361,44 +1263,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."ends_on" >= (v_after ->> 0)::date
-          and (
-            (x."ends_on" > (v_after ->> 0)::date)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."ends_on" >= (v_after ->> 0)::date and ((x."ends_on" > (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1417,44 +1284,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."ends_on" <= (v_after ->> 0)::date
-          and (
-            (x."ends_on" < (v_after ->> 0)::date)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1473,44 +1305,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."ends_on" >= (v_after ->> 0)::date
-          and (
-            (x."ends_on" > (v_after ->> 0)::date)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."ends_on" >= (v_after ->> 0)::date and ((x."ends_on" > (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1529,44 +1326,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."ends_on" <= (v_after ->> 0)::date
-          and (
-            (x."ends_on" < (v_after ->> 0)::date)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."ends_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1585,44 +1347,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."created_at" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1641,44 +1368,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."created_at" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1697,44 +1389,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."total" >= (v_after ->> 0)::numeric
-          and (
-            (x."total" > (v_after ->> 0)::numeric)
-            or (x."total" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."total" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."total" >= (v_after ->> 0)::numeric and ((x."total" > (v_after ->> 0)::numeric) or (x."total" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz) or (x."total" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."total" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1753,44 +1410,9 @@ begin
       select * from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."total" <= (v_after ->> 0)::numeric
-          and (
-            (x."total" < (v_after ->> 0)::numeric)
-            or (x."total" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."total" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."total" <= (v_after ->> 0)::numeric and ((x."total" < (v_after ->> 0)::numeric) or (x."total" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz) or (x."total" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."total" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1804,36 +1426,8 @@ begin
       select 1 from "better_supabase"."commission_statements" x
       where x."tenant_id" = list_commission_statements.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1895,36 +1489,8 @@ begin
       from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1940,36 +1506,8 @@ begin
       select 1 from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1994,44 +1532,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."occurred_on" >= (v_after ->> 0)::date
-          and (
-            (x."occurred_on" > (v_after ->> 0)::date)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."occurred_on" >= (v_after ->> 0)::date and ((x."occurred_on" > (v_after ->> 0)::date) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."occurred_on" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2050,44 +1553,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."occurred_on" <= (v_after ->> 0)::date
-          and (
-            (x."occurred_on" < (v_after ->> 0)::date)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."occurred_on" <= (v_after ->> 0)::date and ((x."occurred_on" < (v_after ->> 0)::date) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."occurred_on" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2106,44 +1574,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."occurred_on" >= (v_after ->> 0)::date
-          and (
-            (x."occurred_on" > (v_after ->> 0)::date)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."occurred_on" >= (v_after ->> 0)::date and ((x."occurred_on" > (v_after ->> 0)::date) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."occurred_on" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2162,44 +1595,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."occurred_on" <= (v_after ->> 0)::date
-          and (
-            (x."occurred_on" < (v_after ->> 0)::date)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."occurred_on" <= (v_after ->> 0)::date and ((x."occurred_on" < (v_after ->> 0)::date) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."occurred_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."occurred_on" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2218,44 +1616,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."created_at" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2274,44 +1637,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" < (v_after ->> 1)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."created_at" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2330,44 +1658,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."amount" >= (v_after ->> 0)::numeric
-          and (
-            (x."amount" > (v_after ->> 0)::numeric)
-            or (x."amount" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."amount" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."amount" >= (v_after ->> 0)::numeric and ((x."amount" > (v_after ->> 0)::numeric) or (x."amount" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz) or (x."amount" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."amount" asc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2386,44 +1679,9 @@ begin
       select * from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."amount" <= (v_after ->> 0)::numeric
-          and (
-            (x."amount" < (v_after ->> 0)::numeric)
-            or (x."amount" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."amount" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."amount" <= (v_after ->> 0)::numeric and ((x."amount" < (v_after ->> 0)::numeric) or (x."amount" = (v_after ->> 0)::numeric and x."created_at" < (v_after ->> 1)::timestamptz) or (x."amount" = (v_after ->> 0)::numeric and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."amount" desc, x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2437,36 +1695,8 @@ begin
       select 1 from "better_supabase"."commissions" x
       where x."tenant_id" = list_commissions.tenant
         and (v_all or x."seller_id" = (select auth.uid()))
-        and (
-      not (
-        v_filters -> 'seller' is not null
-        and jsonb_typeof(v_filters -> 'seller') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'seller') = 'array'
-          and jsonb_array_length(v_filters -> 'seller') = 0
-        )
-      )
-      or x."seller_id" = any((case
-        when jsonb_typeof(v_filters -> 'seller') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'seller'))
-        else array[v_filters ->> 'seller']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'seller' is not null and jsonb_typeof(v_filters -> 'seller') <> 'null' and not (jsonb_typeof(v_filters -> 'seller') = 'array' and jsonb_array_length(v_filters -> 'seller') = 0)) or x."seller_id" = any((case when jsonb_typeof(v_filters -> 'seller') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'seller')) else array[v_filters ->> 'seller'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2591,13 +1821,7 @@ begin
       select * from "better_supabase"."commission_plans" x
       where x."tenant_id" = list_commission_plans.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2641,13 +1865,7 @@ begin
       select * from "better_supabase"."commission_plans" x
       where x."tenant_id" = list_commission_plans.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2691,13 +1909,7 @@ begin
       select * from "better_supabase"."commission_plans" x
       where x."tenant_id" = list_commission_plans.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3117,14 +2329,7 @@ begin
       values (v_entry."tenant_id", v_entry."id", v_entry."seller_id", v_entry."amount", v_entry."currency", v_on, left(nullif(trim(clawback_commissions.reason), ''), 500), 'netted', v_tx)
       returning * into v_claw;
     end if;
-    perform "better_supabase".emit_event(
-    'commission.recovered',
-    jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status"),
-    'commissions/' || v_entry."id"::text,
-    (v_claw."tenant_id")::text,
-    null,
-    'better-supabase/commissions'
-  );
+    perform "better_supabase".emit_event('commission.recovered', jsonb_build_object('organizationId', v_claw."tenant_id", 'id', v_claw."id", 'commissionId', v_claw."commission_id", 'sellerId', v_claw."seller_id", 'sourceType', v_entry."source_type", 'sourceId', v_entry."source_id", 'amount', v_claw."amount"::text, 'currency', v_claw."currency", 'status', v_claw."status"), 'commissions/' || v_entry."id"::text, (v_claw."tenant_id")::text, null, 'better-supabase/commissions');
   perform better_supabase.audit_event(
     event_type => 'commission.recovered',
     category => 'billing',

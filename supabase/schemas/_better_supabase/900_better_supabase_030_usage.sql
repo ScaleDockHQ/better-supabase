@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:ce0d641aaf5dad2c5017ad700e0b8edae59cf89787e62b36c0ef2692a1f8afbe
+-- @bsb-hash sha256:a146d51e280f5b44ef9348dea4ee8f840fc3f9940ba9ee2f546b4620de2f172d
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1721,12 +1721,7 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'open>settled' then 'settle'
-        when 'open>expired' then 'expire'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1765,28 +1760,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'usage_lease.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'usage_lease',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'open>settled' then 'settle'
-        when 'open>expired' then 'expire'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'usage-leases/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/usage'
-  );
+  perform "better_supabase".emit_event('usage_lease.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'usage_lease', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'usage-leases/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/usage');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'usage_lease', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;

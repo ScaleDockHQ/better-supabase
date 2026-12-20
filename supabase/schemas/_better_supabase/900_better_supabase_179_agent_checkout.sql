@@ -1,6 +1,6 @@
 -- better-supabase module: agent-checkout
 -- @bsb-block agent-checkout@1 managed
--- @bsb-hash sha256:c188e2c8b51d22a52c22a73d111b820e79dbdbf611ec31013deffc35cff6bd18
+-- @bsb-hash sha256:183e7b32319872fc809fd0770c2a364e322cbd1b6ffa0f1b13f39f4bb139e78c
 -- ACP and UCP checkout sessions over an orders cart with idempotency keys, and AP2 checkout mandates verified with signing keys and used once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -159,14 +159,7 @@ begin
     end if;
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'buyer', v_row."buyer", 'orderId', v_row."order_id", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" in ('open', 'ready') and v_row."expires_at" is not null and v_row."expires_at" <= now()), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('replayed', true);
   end;
-  perform "better_supabase".emit_event(
-    'checkout_session.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status"),
-    'checkout-sessions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    'checkout_session.created:' || v_row."id"::text || ':' || v_row."status",
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('checkout_session.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status"), 'checkout-sessions/' || v_row."id"::text, (v_row."tenant_id")::text, 'checkout_session.created:' || v_row."id"::text || ':' || v_row."status", 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'checkout_session.created',
     category => 'data',
@@ -237,14 +230,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'checkout_session.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status"),
-    'checkout-sessions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    'checkout_session.updated:' || v_row."id"::text || ':' || v_row."status",
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('checkout_session.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status"), 'checkout-sessions/' || v_row."id"::text, (v_row."tenant_id")::text, 'checkout_session.updated:' || v_row."id"::text || ':' || v_row."status", 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'checkout_session.updated',
     category => 'data',
@@ -340,51 +326,9 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'protocol' then (x."protocol")::text end) as v
       from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
       limit v_total_cap + 1
     )
@@ -400,51 +344,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -469,51 +371,9 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -533,59 +393,11 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -603,51 +415,9 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -667,59 +437,11 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -737,51 +459,9 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -801,59 +481,11 @@ begin
     from (
       select * from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
-        and (v_after is null or (
-          coalesce(x."expires_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."expires_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -866,51 +498,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."checkout_sessions" x
       where x."tenant_id" = list_checkout_sessions.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'protocol' is not null
-        and jsonb_typeof(v_filters -> 'protocol') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'protocol') = 'array'
-          and jsonb_array_length(v_filters -> 'protocol') = 0
-        )
-      )
-      or (x."protocol")::text = any((case
-        when jsonb_typeof(v_filters -> 'protocol') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'protocol'))
-        else array[v_filters ->> 'protocol']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'cartId' is not null
-        and jsonb_typeof(v_filters -> 'cartId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cartId') = 'array'
-          and jsonb_array_length(v_filters -> 'cartId') = 0
-        )
-      )
-      or x."cart_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'cartId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cartId'))
-        else array[v_filters ->> 'cartId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'protocol' is not null and jsonb_typeof(v_filters -> 'protocol') <> 'null' and not (jsonb_typeof(v_filters -> 'protocol') = 'array' and jsonb_array_length(v_filters -> 'protocol') = 0)) or (x."protocol")::text = any((case when jsonb_typeof(v_filters -> 'protocol') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'protocol')) else array[v_filters ->> 'protocol'] end)::text[]))
+        and (not (v_filters -> 'cartId' is not null and jsonb_typeof(v_filters -> 'cartId') <> 'null' and not (jsonb_typeof(v_filters -> 'cartId') = 'array' and jsonb_array_length(v_filters -> 'cartId') = 0)) or x."cart_id"::text = any((case when jsonb_typeof(v_filters -> 'cartId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cartId')) else array[v_filters ->> 'cartId'] end)::text[]))
         and (v_search is null or x."idempotency_key" ilike v_search or x."id"::text ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -974,14 +564,7 @@ begin
   update "better_supabase"."checkout_sessions" x set "status" = 'completed', "order_id" = complete_checkout_session.order_id, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'checkout_session.completed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'orderId', v_row."order_id"),
-    'checkout-sessions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    'checkout_session.completed:' || v_row."id"::text || ':' || v_row."status",
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('checkout_session.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cartId', v_row."cart_id", 'protocol', v_row."protocol", 'status', v_row."status", 'orderId', v_row."order_id"), 'checkout-sessions/' || v_row."id"::text, (v_row."tenant_id")::text, 'checkout_session.completed:' || v_row."id"::text || ':' || v_row."status", 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'checkout_session.completed',
     category => 'data',
@@ -1052,14 +635,7 @@ begin
     where x."tenant_id" = store_agent_mandate.tenant and x."credential_hash" = v_input ->> 'credentialHash';
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'sessionId', v_row."session_id", 'vct', v_row."vct", 'status', v_row."status", 'credential', v_row."credential", 'credentialHash', v_row."credential_hash", 'issuerKid', v_row."issuer_kid", 'subject', v_row."subject", 'expiresAt', v_row."expires_at", 'expired', (v_row."status" = 'active' and v_row."expires_at" <= now()), 'consumedAt', v_row."consumed_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at");
   end if;
-  perform "better_supabase".emit_event(
-    'agent_mandate.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"),
-    'agent-mandates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('agent_mandate.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"), 'agent-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'agent_mandate.created',
     category => 'security',
@@ -1120,14 +696,7 @@ begin
   update "better_supabase"."agent_mandates" x set "status" = 'consumed', "consumed_at" = now(), "session_id" = coalesce(x."session_id", consume_agent_mandate.session_id)
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'agent_mandate.consumed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"),
-    'agent-mandates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('agent_mandate.consumed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"), 'agent-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'agent_mandate.consumed',
     category => 'security',
@@ -1175,14 +744,7 @@ begin
     return false;
   end if;
   update "better_supabase"."agent_mandates" x set "status" = 'revoked' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'agent_mandate.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"),
-    'agent-mandates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/agent-checkout'
-  );
+  perform "better_supabase".emit_event('agent_mandate.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vct', v_row."vct", 'sessionId', v_row."session_id"), 'agent-mandates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agent-checkout');
   perform better_supabase.audit_event(
     event_type => 'agent_mandate.revoked',
     category => 'security',
@@ -1273,51 +835,9 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'vct' then (x."vct")::text end) as v
       from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -1333,51 +853,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1402,51 +880,9 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1466,59 +902,11 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1536,51 +924,9 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1600,59 +946,11 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1670,51 +968,9 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
         and (v_after is null or (x."expires_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."expires_at" asc, x."id" asc
@@ -1734,59 +990,11 @@ begin
     from (
       select * from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
-        and (v_after is null or (
-          x."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."expires_at" < (v_after ->> 0)::timestamptz)
-            or (x."expires_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."expires_at" <= (v_after ->> 0)::timestamptz and ((x."expires_at" < (v_after ->> 0)::timestamptz) or (x."expires_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."expires_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1799,51 +1007,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."agent_mandates" x
       where x."tenant_id" = list_agent_mandates.tenant
-        and (
-      not (
-        v_filters -> 'sessionId' is not null
-        and jsonb_typeof(v_filters -> 'sessionId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sessionId') = 'array'
-          and jsonb_array_length(v_filters -> 'sessionId') = 0
-        )
-      )
-      or x."session_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'sessionId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sessionId'))
-        else array[v_filters ->> 'sessionId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'vct' is not null
-        and jsonb_typeof(v_filters -> 'vct') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'vct') = 'array'
-          and jsonb_array_length(v_filters -> 'vct') = 0
-        )
-      )
-      or (x."vct")::text = any((case
-        when jsonb_typeof(v_filters -> 'vct') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'vct'))
-        else array[v_filters ->> 'vct']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sessionId' is not null and jsonb_typeof(v_filters -> 'sessionId') <> 'null' and not (jsonb_typeof(v_filters -> 'sessionId') = 'array' and jsonb_array_length(v_filters -> 'sessionId') = 0)) or x."session_id"::text = any((case when jsonb_typeof(v_filters -> 'sessionId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sessionId')) else array[v_filters ->> 'sessionId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'vct' is not null and jsonb_typeof(v_filters -> 'vct') <> 'null' and not (jsonb_typeof(v_filters -> 'vct') = 'array' and jsonb_array_length(v_filters -> 'vct') = 0)) or (x."vct")::text = any((case when jsonb_typeof(v_filters -> 'vct') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'vct')) else array[v_filters ->> 'vct'] end)::text[]))
         and (v_search is null or coalesce(x."subject", '') ilike v_search or coalesce(x."issuer_kid", '') ilike v_search)
       limit v_total_cap + 1
     ) c;

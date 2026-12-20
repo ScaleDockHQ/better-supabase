@@ -114,13 +114,13 @@ export function itemExtrasJson(
   const recurrence =
     rules === undefined
       ? ""
-      : `,\n      'recurrence', (\n        select jsonb_build_object(\n          'rrule', rr.${rules.col("rrule")},\n          'tzid', rr.${rules.col("tzid")},\n          'dtstart', rr.${rules.col("dtstart")}\n        )\n        from ${rules.table} rr\n        where rr.${rules.col("tenant")} = ${alias}.${w("tenant")}\n          and rr.${rules.col("subjectType")} = ${sqlString(n.type)}\n          and rr.${rules.col("subjectId")} = ${alias}.${w("id")}::text\n      )`;
+      : `, 'recurrence', (select jsonb_build_object('rrule', rr.${rules.col("rrule")}, 'tzid', rr.${rules.col("tzid")}, 'dtstart', rr.${rules.col("dtstart")}) from ${rules.table} rr where rr.${rules.col("tenant")} = ${alias}.${w("tenant")} and rr.${rules.col("subjectType")} = ${sqlString(n.type)} and rr.${rules.col("subjectId")} = ${alias}.${w("id")}::text)`;
 
   const checklist = ctx.hasTable("checklist")
-    ? `(\n        select jsonb_build_object(\n          'total', count(*),\n          'done', count(*) filter (where rk.${k("done")})\n        )\n        from ${n.t("checklist")} rk\n        where rk.${k("item")} = ${alias}.${w("id")}\n      )`
+    ? `(select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk.${k("done")})) from ${n.t("checklist")} rk where rk.${k("item")} = ${alias}.${w("id")})`
     : "null";
 
-  return `jsonb_build_object(\n      'checklist', ${checklist}${recurrence}\n    )`;
+  return `jsonb_build_object('checklist', ${checklist}${recurrence})`;
 }
 
 /**

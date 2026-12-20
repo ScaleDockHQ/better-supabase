@@ -106,9 +106,7 @@ describe("list filters", () => {
   it("matches any value of a list and treats a scalar as a list of one", () => {
     const sql = filterAny("status", "x.status");
 
-    expect(sql.replaceAll(/\s+/g, " ")).toContain(
-      "not ( v_filters -> 'status' is not null",
-    );
+    expect(sql).toContain("not (v_filters -> 'status' is not null");
     expect(sql).toContain("jsonb_array_elements_text(v_filters -> 'status')");
     expect(sql).toContain("array[v_filters ->> 'status']");
     expect(sql).toContain("(x.status)::text = any(");
@@ -151,7 +149,7 @@ describe("multi-key keyset (ADR 0896)", () => {
     );
 
     expect(predicate).toContain("x.status >= (v_after ->> 0)::text");
-    expect(predicate.replaceAll(/\s+/g, " ")).toContain(
+    expect(predicate).toContain(
       "(x.status > (v_after ->> 0)::text) or (x.status = (v_after ->> 0)::text and x.due_on < (v_after ->> 1)::date)",
     );
     expect(predicate).toContain(

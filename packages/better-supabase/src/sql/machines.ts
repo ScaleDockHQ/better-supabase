@@ -283,7 +283,7 @@ function nameOf(
   );
 
   // In parentheses, because PL/pgSQL ends an `if` condition at a bare `then`.
-  return `(\n      case ${from} || '>' || ${to}\n        ${arms.join("\n        ")}\n      end\n    )`;
+  return `(case ${from} || '>' || ${to} ${arms.join(" ")} end)`;
 }
 
 /** The states only a human-only transition reaches and no record starts in. */
@@ -542,7 +542,7 @@ function recordSql(ctx: BlockSqlContext, machine: BlockMachine): string {
   const data = Object.entries(machine.data ?? {})
     .map(
       ([key, logical]) =>
-        `,\n      ${sqlString(key)}, ${ctx.has(table, logical) ? `new.${ctx.col(table, logical)}` : "null"}`,
+        `, ${sqlString(key)}, ${ctx.has(table, logical) ? `new.${ctx.col(table, logical)}` : "null"}`,
     )
     .join("");
 
@@ -554,7 +554,7 @@ function recordSql(ctx: BlockSqlContext, machine: BlockMachine): string {
       ? ""
       : ctx.record({
           type: `${machine.entity}.status_changed`,
-          payload: `jsonb_build_object(\n      'organizationId', ${tenant}::text,\n      'subjectType', ${sqlString(type)},\n      'subjectId', ${id},\n      'id', ${id},\n      'from', v_from,\n      'to', v_to,\n      'transition', ${nameOf(ctx, machine, "v_from", "v_to")},\n      'reason', ${REASON}${data}\n    )`,
+          payload: `jsonb_build_object('organizationId', ${tenant}::text, 'subjectType', ${sqlString(type)}, 'subjectId', ${id}, 'id', ${id}, 'from', v_from, 'to', v_to, 'transition', ${nameOf(ctx, machine, "v_from", "v_to")}, 'reason', ${REASON}${data})`,
           tenant,
           subject: `${sqlString(`${machine.subject}/`)} || ${id}`,
           audit: false,

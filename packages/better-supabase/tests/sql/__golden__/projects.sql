@@ -303,7 +303,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:2b3402c2c4dc19d78ce208fd512a720bb32724aa765dabe6e74bb5b30036664a
+-- @bsb-hash sha256:80526f8115d9b73eec1f5c376d7b7f1894a847509c1d098af4fcebf924716ce6
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -388,14 +388,7 @@ begin
   values (save_project_update.tenant, save_project_update.project, auth.uid(), save_project_update.health, save_project_update.body, v_scope, v_started, v_completed)
   returning * into v_row;
   perform "better_supabase"."set_project_health"(save_project_update.project, save_project_update.health);
-  perform "better_supabase".emit_event(
-    'project_update.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'projectId', v_row."project_id", 'updateId', v_row."id", 'subjectType', 'project_update', 'subjectId', v_row."id"::text, 'health', v_row."health", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'updates/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+  perform "better_supabase".emit_event('project_update.created', jsonb_build_object('organizationId', v_row."tenant_id", 'projectId', v_row."project_id", 'updateId', v_row."id", 'subjectType', 'project_update', 'subjectId', v_row."id"::text, 'health', v_row."health", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'updates/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   if better_supabase.import_run() is null then
     v_claims := current_setting('request.jwt.claims', true);
     perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -440,14 +433,7 @@ begin
     insert into "better_supabase"."initiatives" ("tenant_id", "name", "description", "status", "priority", "owner_id", "target_on", "parent_id", "rank")
     values (save_initiative.tenant, save_initiative.attrs ->> 'name', nullif(save_initiative.attrs ->> 'description', ''), coalesce(nullif(save_initiative.attrs ->> 'status', ''), 'proposed'), coalesce((save_initiative.attrs ->> 'priority')::smallint, 0), nullif(save_initiative.attrs ->> 'ownerId', '')::uuid, nullif(save_initiative.attrs ->> 'targetOn', '')::date, nullif(save_initiative.attrs ->> 'parentId', '')::uuid, coalesce(nullif(save_initiative.attrs ->> 'rank', ''), 'V'))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'initiative.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'initiatives/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+    perform "better_supabase".emit_event('initiative.created', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   else
     update "better_supabase"."initiatives" x set
       "name" = coalesce(save_initiative.attrs ->> 'name', x."name"),
@@ -472,14 +458,7 @@ begin
     if v_row."id" is null then
       raise exception 'initiative not found' using errcode = 'P0002', hint = 'INITIATIVE_NOT_FOUND';
     end if;
-    perform "better_supabase".emit_event(
-    'initiative.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'initiatives/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+    perform "better_supabase".emit_event('initiative.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   end if;
   return to_jsonb(v_row);
 end;
@@ -548,23 +527,9 @@ begin
     return false;
   end if;
   if archive_initiative.archived and not v_was then
-    perform "better_supabase".emit_event(
-    'initiative.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'initiatives/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+    perform "better_supabase".emit_event('initiative.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   elsif not archive_initiative.archived and v_was then
-    perform "better_supabase".emit_event(
-    'initiative.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'initiatives/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+    perform "better_supabase".emit_event('initiative.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   end if;
   return true;
 end;
@@ -592,14 +557,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'initiative.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null),
-    'initiatives/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/projects'
-  );
+  perform "better_supabase".emit_event('initiative.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'initiativeId', v_row."id", 'subjectType', 'initiative', 'subjectId', v_row."id"::text, 'name', v_row."name", 'actorId', auth.uid(), 'actorKind', null, 'actorName', null), 'initiatives/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/projects');
   return true;
 end;
 $$;

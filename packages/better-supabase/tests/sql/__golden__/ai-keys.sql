@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:f4c4ec8d942313352af4df6d443b24d3b8d8ffdc896a987ac1043cad10d78f29
+-- @bsb-hash sha256:6ff8c6d2125165655a19fa2505337ae59a115dbec10d0b8bb817891ecdb3b928
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -142,36 +142,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -187,36 +159,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -241,36 +185,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -290,45 +206,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -346,36 +227,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -395,44 +248,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -450,36 +269,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -499,44 +290,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -554,36 +311,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -603,44 +332,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -653,36 +348,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1037,36 +704,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1081,36 +720,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1134,36 +745,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1182,43 +765,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1236,36 +785,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -1284,43 +805,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1338,36 +825,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -1386,43 +845,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1440,36 +865,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -1488,43 +885,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status" <= (v_after ->> 0)::text
-          and (
-            (x."status" < (v_after ->> 0)::text)
-            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1537,36 +900,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1673,7 +1008,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:10cb71f1cb0502502607027cbf4cefffb3d9d0f9b520898f1b3e8f44d3c6c530
+-- @bsb-hash sha256:634b7e0fbc4bda33f9f204cf7f85484ad5680a13d1002171d4093ee7722c6bf8
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1814,36 +1149,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1859,36 +1166,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1913,36 +1192,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -1962,45 +1213,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2018,36 +1234,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -2067,44 +1255,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2122,36 +1276,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2171,44 +1297,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2226,36 +1318,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2275,44 +1339,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2325,36 +1355,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2425,14 +1427,7 @@ begin
     "updated_at" = now()
   returning * into v_row;
   if v_inserted then
-    perform "better_supabase".emit_event(
-    'ai_provider_key.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ai-keys'
-  );
+    perform "better_supabase".emit_event('ai_provider_key.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.created',
     category => 'security',
@@ -2443,14 +1438,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name")
   );
   else
-    perform "better_supabase".emit_event(
-    'ai_provider_key.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ai-keys'
-  );
+    perform "better_supabase".emit_event('ai_provider_key.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.updated',
     category => 'security',
@@ -2486,14 +1474,7 @@ begin
     return null;
   end if;
   delete from "better_supabase"."ai_provider_keys" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'ai_provider_key.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ai-keys'
-  );
+  perform "better_supabase".emit_event('ai_provider_key.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'keyId', v_row."id", 'provider', v_row."provider", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/ai-provider-keys/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-keys');
   perform better_supabase.audit_event(
     event_type => 'ai_provider_key.deleted',
     category => 'security',
@@ -2757,36 +1738,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2801,36 +1754,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2854,36 +1779,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -2902,43 +1799,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2956,36 +1819,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -3004,43 +1839,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3058,36 +1859,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -3106,43 +1879,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3160,36 +1899,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -3208,43 +1919,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status" <= (v_after ->> 0)::text
-          and (
-            (x."status" < (v_after ->> 0)::text)
-            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3257,36 +1934,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -3393,7 +2042,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:476d6bab8a439787ba1a883d2482673f5eb26a139da8011701427bab0e4ee416
+-- @bsb-hash sha256:309b28c485cb12fba3737f8ae49471c76169919b48208970927c90e2a9df63a2
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3539,36 +2188,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3584,36 +2205,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3638,36 +2231,8 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -3687,45 +2252,10 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3743,36 +2273,8 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -3792,44 +2294,10 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3847,36 +2315,8 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -3896,44 +2336,10 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3951,36 +2357,8 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4000,44 +2378,10 @@ begin
     from (
       select * from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4050,36 +2394,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4434,36 +2750,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -4478,36 +2766,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -4531,36 +2791,8 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -4579,43 +2811,9 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4633,36 +2831,8 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -4681,43 +2851,9 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4735,36 +2871,8 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -4783,43 +2891,9 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4837,36 +2911,8 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -4885,43 +2931,9 @@ begin
     from (
       select * from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status" <= (v_after ->> 0)::text
-          and (
-            (x."status" < (v_after ->> 0)::text)
-            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4934,36 +2946,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -5070,7 +3054,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:35cad30250b003713bf06fc23e3b33391342a5287ef10e03afd63db648392e56
+-- @bsb-hash sha256:b1a1dc30d4e83b3b78154c6aaf068c15250ab5bee7b1f465e6f879ee6ede6569
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5211,36 +3195,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5256,36 +3212,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5310,36 +3238,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -5359,45 +3259,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5415,36 +3280,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -5464,44 +3301,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5519,36 +3322,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5568,44 +3343,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5623,36 +3364,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5672,44 +3385,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5722,36 +3401,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6106,36 +3757,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -6150,36 +3773,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -6203,36 +3798,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -6251,43 +3818,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6305,36 +3838,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -6353,43 +3858,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6407,36 +3878,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -6455,43 +3898,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6509,36 +3918,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -6557,43 +3938,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status" <= (v_after ->> 0)::text
-          and (
-            (x."status" < (v_after ->> 0)::text)
-            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6606,36 +3953,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -6888,7 +4207,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:b24f6abd1f6f32080aede7569d5f56e3d1b4ff0d1c4f3f95341a7eb105b3efae
+-- @bsb-hash sha256:131c854d14fdaf745f92e415673387030912000488dc44b1a63816fa07397794
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7025,36 +4344,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7070,36 +4361,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7124,36 +4387,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -7173,45 +4408,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7229,36 +4429,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -7278,44 +4450,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7333,36 +4471,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -7382,44 +4492,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7437,36 +4513,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -7486,44 +4534,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -7536,36 +4550,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."tenant_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7920,36 +4906,8 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -7964,36 +4922,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -8017,36 +4947,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -8065,43 +4967,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8119,36 +4987,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -8167,43 +5007,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8221,36 +5027,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -8269,43 +5047,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8323,36 +5067,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status"::text, x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status"::text asc, x."id" asc
       limit v_limit + 1
@@ -8371,43 +5087,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status"::text <= (v_after ->> 0)::text
-          and (
-            (x."status"::text < (v_after ->> 0)::text)
-            or (x."status"::text = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status"::text <= (v_after ->> 0)::text and ((x."status"::text < (v_after ->> 0)::text) or (x."status"::text = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status"::text desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8420,36 +5102,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."tenant_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -8556,7 +5210,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_056_ai_keys.sql
 -- better-supabase module: ai-keys
 -- @bsb-block ai-keys@3 managed
--- @bsb-hash sha256:2c9a731d31f8d7183615bbff487940e6dbf9700f681cc89610b807148ab25fc0
+-- @bsb-hash sha256:b264f3c9b2d6cc795d9f401acb9427444a23b150b69db575e875b03e74554c14
 -- A tenant's own provider keys as credential_ref rows, and a registry of provider batch jobs with their results and a poll claim. Sandboxes live in ai-chat.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8697,36 +5351,8 @@ begin
       select (case v_facet when 'provider' then (x."provider")::text when 'enabled' then (x."enabled"::text)::text end) as v
       from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8742,36 +5368,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8796,36 +5394,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."provider" asc, lower(x."name") asc, x."id" asc
@@ -8845,45 +5415,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text)
-            or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") > (v_after ->> 1)::text) or (x."provider" = (v_after ->> 0)::text and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."provider" desc, lower(x."name") asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -8901,36 +5436,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
@@ -8950,44 +5457,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9005,36 +5478,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -9054,44 +5499,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9109,36 +5520,8 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9158,44 +5541,10 @@ begin
     from (
       select * from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9208,36 +5557,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_provider_keys" x
       where x."org_id" = page_ai_provider_keys.tenant
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."provider" ilike v_search or x."name" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9592,36 +5913,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'provider' then (x."provider")::text end) as v
       from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -9636,36 +5929,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -9689,36 +5954,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -9737,43 +5974,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9791,36 +5994,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
       limit v_limit + 1
@@ -9839,43 +6014,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9893,36 +6034,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."provider", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."provider" asc, x."id" asc
       limit v_limit + 1
@@ -9941,43 +6054,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."provider" <= (v_after ->> 0)::text
-          and (
-            (x."provider" < (v_after ->> 0)::text)
-            or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."provider" <= (v_after ->> 0)::text and ((x."provider" < (v_after ->> 0)::text) or (x."provider" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."provider" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9995,36 +6074,8 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
         and (v_after is null or (x."status", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."status" asc, x."id" asc
       limit v_limit + 1
@@ -10043,43 +6094,9 @@ begin
     from (
       select * from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."status" <= (v_after ->> 0)::text
-          and (
-            (x."status" < (v_after ->> 0)::text)
-            or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
+        and (v_after is null or (x."status" <= (v_after ->> 0)::text and ((x."status" < (v_after ->> 0)::text) or (x."status" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."status" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10092,36 +6109,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."ai_batches" x
       where x."org_id" = page_ai_batches.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'provider' is not null
-        and jsonb_typeof(v_filters -> 'provider') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'provider') = 'array'
-          and jsonb_array_length(v_filters -> 'provider') = 0
-        )
-      )
-      or (x."provider")::text = any((case
-        when jsonb_typeof(v_filters -> 'provider') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'provider'))
-        else array[v_filters ->> 'provider']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'provider' is not null and jsonb_typeof(v_filters -> 'provider') <> 'null' and not (jsonb_typeof(v_filters -> 'provider') = 'array' and jsonb_array_length(v_filters -> 'provider') = 0)) or (x."provider")::text = any((case when jsonb_typeof(v_filters -> 'provider') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'provider')) else array[v_filters ->> 'provider'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;

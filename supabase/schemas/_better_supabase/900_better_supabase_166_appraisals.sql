@@ -1,6 +1,6 @@
 -- better-supabase module: appraisals
 -- @bsb-block appraisals@1 managed
--- @bsb-hash sha256:87e4a143850bcccbf47b42926b1fcafd52dd7f8b5632a5e4803bf6688567bed1
+-- @bsb-hash sha256:26ab4af47fe3d9024c02ef0fca0b25e9762b04a64cb660f609488447f601359e
 -- Performance appraisals: review cycles that can follow an enrollment program and carry a rubric of weighted competencies, one appraisal per person with self, peer and manager reviews, anonymous peer reviewers, goals, calibration sessions that keep their reason, and sign-off through approvals.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -656,14 +656,7 @@ begin
   values (create_appraisal_cycle.tenant, v_name, v_starts, v_ends, v_program, v_anonymity, v_share, auth.uid())
   returning * into v_row;
   perform "better_supabase"."appraisal_write_competencies"(v_row."id", create_appraisal_cycle.input -> 'competencies');
-  perform "better_supabase".emit_event(
-    'appraisal_cycle.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"),
-    'appraisal-cycles/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal_cycle.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'status', v_row."status"), 'appraisal-cycles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.created',
     category => 'data',
@@ -782,14 +775,7 @@ begin
         perform "better_supabase"."enrollment_ensure"(v_cycle."tenant_id", v_cycle."program", v_version, v_steps,
           'appraisal', v_appraisal."id"::text, auth.uid());
       end if;
-      perform "better_supabase".emit_event(
-    'appraisal.created',
-    jsonb_build_object('organizationId', v_appraisal."tenant_id", 'id', v_appraisal."id", 'cycleId', v_appraisal."cycle_id", 'subjectUserId', v_appraisal."appraisee_id", 'status', v_appraisal."status"),
-    'appraisals/' || v_appraisal."id"::text,
-    (v_appraisal."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+      perform "better_supabase".emit_event('appraisal.created', jsonb_build_object('organizationId', v_appraisal."tenant_id", 'id', v_appraisal."id", 'cycleId', v_appraisal."cycle_id", 'subjectUserId', v_appraisal."appraisee_id", 'status', v_appraisal."status"), 'appraisals/' || v_appraisal."id"::text, (v_appraisal."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal.created',
     category => 'data',
@@ -806,14 +792,7 @@ begin
   where x."id" = v_cycle."id"
   returning * into v_cycle;
   if v_made > 0 or v_cycle."opened_at" = now() then
-    perform "better_supabase".emit_event(
-    'appraisal_cycle.opened',
-    jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"),
-    'appraisal-cycles/' || v_cycle."id"::text,
-    (v_cycle."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+    perform "better_supabase".emit_event('appraisal_cycle.opened', jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"), 'appraisal-cycles/' || v_cycle."id"::text, (v_cycle."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.opened',
     category => 'data',
@@ -871,14 +850,7 @@ begin
   update "better_supabase"."appraisal_cycles" x set "status" = 'closed', "closed_at" = now()
   where x."id" = v_cycle."id"
   returning * into v_cycle;
-  perform "better_supabase".emit_event(
-    'appraisal_cycle.closed',
-    jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"),
-    'appraisal-cycles/' || v_cycle."id"::text,
-    (v_cycle."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal_cycle.closed', jsonb_build_object('organizationId', v_cycle."tenant_id", 'id', v_cycle."id", 'name', v_cycle."name", 'status', v_cycle."status"), 'appraisal-cycles/' || v_cycle."id"::text, (v_cycle."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal_cycle.closed',
     category => 'data',
@@ -1057,14 +1029,7 @@ begin
     where x."id" = v_review."id"
     returning * into v_review;
   end if;
-  perform "better_supabase".emit_event(
-    'appraisal_review.submitted',
-    jsonb_build_object('organizationId', v_review."tenant_id", 'id', v_review."id", 'appraisalId', v_review."appraisal_id", 'reviewerId', case when v_review."kind" = 'peer' and (select y."anonymity" from "better_supabase"."appraisal_cycles" y join "better_supabase"."appraisals" p on p."cycle_id" = y."id" where p."id" = v_review."appraisal_id") <> 'none' then null else v_review."reviewer_id" end, 'kind', v_review."kind", 'rating', v_review."rating"),
-    'appraisals/' || v_review."appraisal_id"::text,
-    (v_review."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal_review.submitted', jsonb_build_object('organizationId', v_review."tenant_id", 'id', v_review."id", 'appraisalId', v_review."appraisal_id", 'reviewerId', case when v_review."kind" = 'peer' and (select y."anonymity" from "better_supabase"."appraisal_cycles" y join "better_supabase"."appraisals" p on p."cycle_id" = y."id" where p."id" = v_review."appraisal_id") <> 'none' then null else v_review."reviewer_id" end, 'kind', v_review."kind", 'rating', v_review."rating"), 'appraisals/' || v_review."appraisal_id"::text, (v_review."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal_review.submitted',
     category => 'data',
@@ -1153,14 +1118,7 @@ begin
   set "calibrated_rating" = calibrate_appraisal.rating, "status" = 'calibrated', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'appraisal.calibrated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"),
-    'appraisals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal.calibrated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal.calibrated',
     category => 'data',
@@ -1254,14 +1212,7 @@ begin
     "status" = 'calibrated', "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'appraisal.calibrated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"),
-    'appraisals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal.calibrated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', v_row."calibrated_rating"), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal.calibrated',
     category => 'data',
@@ -1403,51 +1354,9 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -1464,51 +1373,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -1534,51 +1401,9 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1599,60 +1424,12 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1670,51 +1447,9 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1735,60 +1470,12 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1806,51 +1493,9 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
         and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
@@ -1871,60 +1516,12 @@ begin
     from (
       select * from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
-        and (v_after is null or (
-          coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric
-          and (
-            (coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric)
-            or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) <= (v_after ->> 0)::numeric and ((coalesce(x."calibrated_rating"::numeric, x."rating", -1) < (v_after ->> 0)::numeric) or (coalesce(x."calibrated_rating"::numeric, x."rating", -1) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."calibrated_rating"::numeric, x."rating", -1) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1937,51 +1534,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."appraisals" x
       where x."tenant_id" = list_appraisals.tenant
-        and (
-      not (
-        v_filters -> 'cycleId' is not null
-        and jsonb_typeof(v_filters -> 'cycleId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'cycleId') = 'array'
-          and jsonb_array_length(v_filters -> 'cycleId') = 0
-        )
-      )
-      or x."cycle_id" = any((case
-        when jsonb_typeof(v_filters -> 'cycleId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'cycleId'))
-        else array[v_filters ->> 'cycleId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'subjectUserId' is not null
-        and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectUserId') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectUserId') = 0
-        )
-      )
-      or x."appraisee_id" = any((case
-        when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectUserId'))
-        else array[v_filters ->> 'subjectUserId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'cycleId' is not null and jsonb_typeof(v_filters -> 'cycleId') <> 'null' and not (jsonb_typeof(v_filters -> 'cycleId') = 'array' and jsonb_array_length(v_filters -> 'cycleId') = 0)) or x."cycle_id" = any((case when jsonb_typeof(v_filters -> 'cycleId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'cycleId')) else array[v_filters ->> 'cycleId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'subjectUserId' is not null and jsonb_typeof(v_filters -> 'subjectUserId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectUserId') = 'array' and jsonb_array_length(v_filters -> 'subjectUserId') = 0)) or x."appraisee_id" = any((case when jsonb_typeof(v_filters -> 'subjectUserId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectUserId')) else array[v_filters ->> 'subjectUserId'] end)::uuid[]))
         and ((v_all and not coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false)) or (x."appraisee_id" = auth.uid()
     or exists (select 1 from "better_supabase"."appraisal_reviews" z where z."appraisal_id" = x."id" and z."reviewer_id" = auth.uid())))
       limit v_total_cap + 1
@@ -2022,14 +1577,7 @@ begin
   set "status" = 'signed_off', "signed_off_at" = now(), "signed_off_by" = auth.uid(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'appraisal.finalized',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', coalesce(v_row."calibrated_rating"::numeric, v_row."rating")),
-    'appraisals/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/appraisals'
-  );
+  perform "better_supabase".emit_event('appraisal.finalized', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'cycleId', v_row."cycle_id", 'subjectUserId', v_row."appraisee_id", 'status', v_row."status", 'rating', coalesce(v_row."calibrated_rating"::numeric, v_row."rating")), 'appraisals/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/appraisals');
   perform better_supabase.audit_event(
     event_type => 'appraisal.finalized',
     category => 'data',

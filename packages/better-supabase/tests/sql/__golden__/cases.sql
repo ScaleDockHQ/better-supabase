@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:5381ab04a1cd3575aa55dc370812abea0fd6649a9cd937fccb09463bbcaec9b7
+-- @bsb-hash sha256:0ff5a492a7824871a3606306c464d62f897d0df48d8f71c8461aa3d1c8f4e1ec
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1257,27 +1257,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1292,103 +1272,12 @@ begin
       from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -1406,103 +1295,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -1529,112 +1327,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1653,103 +1354,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -1771,112 +1381,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1895,103 +1408,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2013,112 +1435,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2137,103 +1462,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -2250,103 +1484,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -2518,7 +1661,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:0316e7ffd731eba5c28d4e1b1dc99b8651ab77bb57b6b0beb3efc4dc8c321536
+-- @bsb-hash sha256:d14eebbedbd3dc5a48a878995d52b3b22bc59b5848243dd08f320b0557da88a4
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2718,14 +1861,7 @@ begin
     update "better_supabase"."case_kinds" x set "pipeline_id" = "better_supabase"."default_pipeline"(v_row."tenant_id", 'case', v_row."id"::text)
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'case_kind.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
-    'case-kinds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case_kind.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_kind.created',
     category => 'data',
@@ -2754,14 +1890,7 @@ begin
     if not found then
       raise exception 'no such case kind in this organization' using errcode = 'P0002', hint = 'CASE_KIND_NOT_FOUND';
     end if;
-    perform "better_supabase".emit_event(
-    'case_kind.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
-    'case-kinds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case_kind.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_kind.updated',
     category => 'data',
@@ -2809,14 +1938,7 @@ begin
     update "better_supabase"."case_kinds" x set "archived_at" = now(), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'case_kind.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
-    'case-kinds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case_kind.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_kind.archived',
     category => 'data',
@@ -2862,14 +1984,7 @@ begin
     update "better_supabase"."case_kinds" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'case_kind.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"),
-    'case-kinds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case_kind.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'caseKindId', v_row."id", 'key', v_row."key", 'name', v_row."name", 'prefix', v_row."prefix"), 'case-kinds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_kind.restored',
     category => 'data',
@@ -3001,14 +2116,7 @@ begin
       where x."kind" = 'created_from' and x."source_type" = 'case' and x."source_id" = v_row."id"::text
     );
   end if;
-  perform "better_supabase".emit_event(
-    'case.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', v_kind."key", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', v_kind."key", 'number', v_row."number", 'title', v_row."title", 'status', v_row."status"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.created',
     category => 'data',
@@ -3226,14 +2334,7 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if v_edited then
-    perform "better_supabase".emit_event(
-    'case.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'changed', to_jsonb(v_changed)),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'changed', to_jsonb(v_changed)), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.updated',
     category => 'data',
@@ -3247,14 +2348,7 @@ begin
   end if;
   if v_row."status" is distinct from v_old."status" then
     if v_row."status" = 'closed' then
-      perform "better_supabase".emit_event(
-    'case.closed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+      perform "better_supabase".emit_event('case.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.closed',
     category => 'data',
@@ -3266,14 +2360,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', null)
   );
     elsif v_row."status" = 'canceled' then
-      perform "better_supabase".emit_event(
-    'case.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+      perform "better_supabase".emit_event('case.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.cancelled',
     category => 'data',
@@ -3285,14 +2372,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null)
   );
     else
-      perform "better_supabase".emit_event(
-    'case.reopened',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+      perform "better_supabase".emit_event('case.reopened', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', null), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.reopened',
     category => 'data',
@@ -3347,14 +2427,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'case.root_cause_recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'rootCause', v_row."root_cause"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.root_cause_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'rootCause', v_row."root_cause"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.root_cause_recorded',
     category => 'data',
@@ -3413,14 +2486,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'case.effectiveness_recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'effective', v_row."effective", 'note', v_row."effectiveness_note"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.effectiveness_recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'effective', v_row."effective", 'note', v_row."effectiveness_note"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.effectiveness_recorded',
     category => 'data',
@@ -3488,14 +2554,7 @@ begin
       select 1 from "better_supabase"."relations" x
       where x."kind" = 'created_from' and x."source_type" = 'task' and x."source_id" = v_task::text
     );
-  perform "better_supabase".emit_event(
-    'case_action.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_task, 'type', v_action."type", 'required', v_action."required"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case_action.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_task, 'type', v_action."type", 'required', v_action."required"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_action.created',
     category => 'data',
@@ -3557,14 +2616,7 @@ begin
   exception when unique_violation then
     raise exception 'the work item is already an action of this case' using errcode = '22023', hint = 'CASE_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'case_action.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', link_case_action.task_id, 'type', v_action."type", 'required', v_action."required"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case_action.created', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', link_case_action.task_id, 'type', v_action."type", 'required', v_action."required"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_action.created',
     category => 'data',
@@ -3613,14 +2665,7 @@ begin
   end if;
   delete from "better_supabase"."case_actions" x where x."id" = v_action."id";
   perform "better_supabase"."schedule_case_effectiveness"(v_row."id");
-  perform "better_supabase".emit_event(
-    'case_action.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_action."task_id", 'type', v_action."type"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case_action.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'actionId', v_action."id", 'taskId', v_action."task_id", 'type', v_action."type"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case_action.deleted',
     category => 'data',
@@ -3845,14 +2890,7 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage, "close_note" = nullif(trim(close_case.note), '')
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'case.closed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', v_row."close_note"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'note', v_row."close_note"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.closed',
     category => 'data',
@@ -3918,14 +2956,7 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage, "close_note" = nullif(trim(cancel_case.reason), '')
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'case.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_case.reason), '')),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(cancel_case.reason), '')), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.cancelled',
     category => 'data',
@@ -3983,14 +3014,7 @@ begin
   update "better_supabase"."cases" x set "stage_id" = v_stage
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'case.reopened',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(reopen_case.reason), '')),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+  perform "better_supabase".emit_event('case.reopened', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'reason', nullif(trim(reopen_case.reason), '')), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.reopened',
     category => 'data',
@@ -4078,14 +3102,7 @@ begin
       and x."effectiveness_notified_for" is distinct from x."effectiveness_due_on"
     for update skip locked
   loop
-    perform "better_supabase".emit_event(
-    'case.effectiveness_date_reached',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'effectivenessDueOn', v_row."effectiveness_due_on"),
-    'cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/cases'
-  );
+    perform "better_supabase".emit_event('case.effectiveness_date_reached', jsonb_build_object('organizationId', v_row."tenant_id", 'caseId', v_row."id", 'kind', (select y."key" from "better_supabase"."case_kinds" y where y."id" = v_row."kind_id"), 'number', v_row."number", 'title', v_row."title", 'status', v_row."status", 'ownerId', v_row."owner_id", 'effectivenessDueOn', v_row."effectiveness_due_on"), 'cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/cases');
   perform better_supabase.audit_event(
     event_type => 'case.effectiveness_date_reached',
     category => 'data',
@@ -4276,27 +3293,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -4311,103 +3308,12 @@ begin
       from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -4425,103 +3331,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -4548,112 +3363,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4672,103 +3390,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -4790,112 +3417,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4914,103 +3444,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -5032,112 +3471,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5156,103 +3498,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -5269,103 +3520,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -5542,7 +3702,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:d7bf689bb976eeeaf74dd0babbcef992cf1863f2cb1e6242fc449c0dd6644045
+-- @bsb-hash sha256:7d9641e0c6f2ed29bd0c65457547e2f5f4dedb33c7cd7aed084a7a0dc695cbaf
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6803,27 +4963,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -6838,103 +4978,12 @@ begin
       from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -6952,103 +5001,12 @@ begin
       select 1 from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -7075,112 +5033,15 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7199,103 +5060,12 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -7317,112 +5087,15 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7441,103 +5114,12 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -7559,112 +5141,15 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7683,103 +5168,12 @@ begin
       select * from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -7796,103 +5190,12 @@ begin
       select 1 from "app_private"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "app_private"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -8064,7 +5367,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:ec33b83a01360a4c2e20d33b58edcc07f134f8adb17de3d3799938f785269f0c
+-- @bsb-hash sha256:c1ee6c63ea32563e6cfbc7ebae791c0a241fd9c99a28a027b8c1aa2345487e7c
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9320,27 +6623,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -9355,103 +6638,12 @@ begin
       from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -9469,103 +6661,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -9592,112 +6693,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9716,103 +6720,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -9834,112 +6747,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9958,103 +6774,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -10076,112 +6801,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -10200,103 +6828,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -10313,103 +6850,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -10825,7 +7271,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:8216b3bdb7a3a15daba2a7dbf0f68bdb0186cbe3dc15b9d776f5486b585489a9
+-- @bsb-hash sha256:6bc830718429c219fb6a9f53f68465bb1181e4e47a4b4d2b6eaba0e5320d320e
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12068,27 +8514,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -12103,103 +8529,12 @@ begin
       from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -12217,103 +8552,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -12340,112 +8584,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12464,103 +8611,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -12582,112 +8638,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12706,103 +8665,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -12824,112 +8692,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -12948,103 +8719,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -13061,103 +8741,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."tenant_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."tenant_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -13329,7 +8918,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_cases.sql
 -- better-supabase module: cases
 -- @bsb-block cases@1 managed
--- @bsb-hash sha256:6e1b5dacb2c728f5d293f572c36469594d182c91523fdc85e2a42c31d32070ca
+-- @bsb-hash sha256:58680bcc61e5c6d4a8c6be0dc148499e77f49c6c20d318c87bf70f2ca81d521c
 -- Cases per organization: nonconformities, complaints, incidents, near misses, observations, improvements, change requests and audit findings of tenant-editable kinds, numbered per kind, each kind on its own pipeline, with a root cause, containment and corrective actions as work items, an effectiveness check, public intake through forms, and a close guard that refuses to close while a blocker remains.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14585,27 +10174,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner'
-          when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) or exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage'
-          when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'owner') = 'array' then v_filters -> 'owner' when jsonb_typeof(v_filters -> 'owner') in ('string', 'number') then jsonb_build_array(v_filters -> 'owner') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'owner and stage must be uuids' using errcode = '22023', hint = 'CASE_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -14620,103 +10189,12 @@ begin
       from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -14734,103 +10212,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1
@@ -14857,112 +10244,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -14981,103 +10271,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -15099,112 +10298,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -15223,103 +10325,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -15341,112 +10352,15 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date
-          and (
-            (coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date)
-            or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_on", 'infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."due_on", 'infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."due_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", 'infinity'::date) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -15465,103 +10379,12 @@ begin
       select * from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", 'infinity'::date), x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -15578,103 +10401,12 @@ begin
       select 1 from "better_supabase"."cases" x
       where x."org_id" = page_cases.tenant
         and x."archived_at" is null
-        and (not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (y."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )))
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (x."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'owner' is not null
-        and jsonb_typeof(v_filters -> 'owner') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'owner') = 'array'
-          and jsonb_array_length(v_filters -> 'owner') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'owner') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'owner'))
-        else array[v_filters ->> 'owner']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'stage' is not null
-        and jsonb_typeof(v_filters -> 'stage') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stage') = 'array'
-          and jsonb_array_length(v_filters -> 'stage') = 0
-        )
-      )
-      or x."stage_id" = any((case
-        when jsonb_typeof(v_filters -> 'stage') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stage'))
-        else array[v_filters ->> 'stage']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or x."kind_id" in (select y."id" from "better_supabase"."case_kinds" y where y."org_id" = page_cases.tenant and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (y."key")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (x."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'owner' is not null and jsonb_typeof(v_filters -> 'owner') <> 'null' and not (jsonb_typeof(v_filters -> 'owner') = 'array' and jsonb_array_length(v_filters -> 'owner') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'owner') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'owner')) else array[v_filters ->> 'owner'] end)::uuid[]))
+        and (not (v_filters -> 'stage' is not null and jsonb_typeof(v_filters -> 'stage') <> 'null' and not (jsonb_typeof(v_filters -> 'stage') = 'array' and jsonb_array_length(v_filters -> 'stage') = 0)) or x."stage_id" = any((case when jsonb_typeof(v_filters -> 'stage') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stage')) else array[v_filters ->> 'stage'] end)::uuid[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'overdue') = 'array' then v_filters #>> '{overdue,0}' else v_filters ->> 'overdue' end, '') = 'true', false) or (x."status" = 'open' and x."due_on" < current_date))
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."description" ilike v_search or x."root_cause" ilike v_search)
       limit v_total_cap + 1

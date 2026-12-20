@@ -1,6 +1,6 @@
 -- better-supabase module: forecasts
 -- @bsb-block forecasts@1 managed
--- @bsb-hash sha256:c941cdffd540dee7f2134fbeb4827ad26fa959217b1272a84f0a37ed81e665e9
+-- @bsb-hash sha256:4497a60b6f1529771147ec12bba5a51d3b7b33553f62cc39b6b6aeacf42420f4
 -- Snapshots of the deals forecast call over time: the totals by category and every deal they counted, a list per period, and what changed between two snapshots (added, removed, won, lost, moved).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -145,14 +145,7 @@ begin
   update "better_supabase"."forecast_snapshots" x set "deal_count" = v_count
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'forecast_snapshot.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'snapshotId', v_row."id", 'pipelineId', v_row."pipeline_id", 'since', v_row."period_start", 'until', v_row."period_end", 'currency', v_row."currency", 'dealCount', v_row."deal_count"),
-    'forecast-snapshots/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/forecasts'
-  );
+  perform "better_supabase".emit_event('forecast_snapshot.created', jsonb_build_object('organizationId', v_row."tenant_id", 'snapshotId', v_row."id", 'pipelineId', v_row."pipeline_id", 'since', v_row."period_start", 'until', v_row."period_end", 'currency', v_row."currency", 'dealCount', v_row."deal_count"), 'forecast-snapshots/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/forecasts');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'pipelineId', v_row."pipeline_id", 'since', v_row."period_start", 'until', v_row."period_end", 'currency', v_row."currency", 'target', v_row."target"::text, 'totals', v_row."totals", 'dealCount', v_row."deal_count", 'takenBy', v_row."taken_by", 'takenAt', v_row."taken_at");
 end;
 $$;
@@ -210,66 +203,10 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text when 'pipelineId' then (coalesce(x."pipeline_id"::text, ''))::text end) as v
       from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -284,66 +221,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -367,66 +248,10 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
         and (v_after is null or (x."taken_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."taken_at" asc, x."id" asc
       limit v_limit + 1
@@ -445,73 +270,11 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
-        and (v_after is null or (
-          x."taken_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."taken_at" < (v_after ->> 0)::timestamptz)
-            or (x."taken_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
+        and (v_after is null or (x."taken_at" <= (v_after ->> 0)::timestamptz and ((x."taken_at" < (v_after ->> 0)::timestamptz) or (x."taken_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."taken_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -529,66 +292,10 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
         and (v_after is null or (x."taken_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."taken_at" asc, x."id" asc
       limit v_limit + 1
@@ -607,73 +314,11 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
-        and (v_after is null or (
-          x."taken_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."taken_at" < (v_after ->> 0)::timestamptz)
-            or (x."taken_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
+        and (v_after is null or (x."taken_at" <= (v_after ->> 0)::timestamptz and ((x."taken_at" < (v_after ->> 0)::timestamptz) or (x."taken_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."taken_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -691,66 +336,10 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
         and (v_after is null or (x."period_start", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."period_start" asc, x."id" asc
       limit v_limit + 1
@@ -769,73 +358,11 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
-        and (v_after is null or (
-          x."period_start" <= (v_after ->> 0)::date
-          and (
-            (x."period_start" < (v_after ->> 0)::date)
-            or (x."period_start" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
+        and (v_after is null or (x."period_start" <= (v_after ->> 0)::date and ((x."period_start" < (v_after ->> 0)::date) or (x."period_start" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."period_start" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -853,66 +380,10 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
         and (v_after is null or (x."deal_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."deal_count" asc, x."id" asc
       limit v_limit + 1
@@ -931,73 +402,11 @@ begin
     from (
       select * from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
-        and (v_after is null or (
-          x."deal_count" <= (v_after ->> 0)::integer
-          and (
-            (x."deal_count" < (v_after ->> 0)::integer)
-            or (x."deal_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
+        and (v_after is null or (x."deal_count" <= (v_after ->> 0)::integer and ((x."deal_count" < (v_after ->> 0)::integer) or (x."deal_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."deal_count" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1010,66 +419,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."forecast_snapshots" x
       where x."tenant_id" = page_forecast_snapshots.tenant
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id" = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'since' is not null
-        and jsonb_typeof(v_filters -> 'since') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'since') = 'array'
-          and jsonb_array_length(v_filters -> 'since') = 0
-        )
-      )
-      or x."period_start" = any((case
-        when jsonb_typeof(v_filters -> 'since') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'since'))
-        else array[v_filters ->> 'since']
-      end)::date[])
-    )
-        and (
-      not (
-        v_filters -> 'until' is not null
-        and jsonb_typeof(v_filters -> 'until') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'until') = 'array'
-          and jsonb_array_length(v_filters -> 'until') = 0
-        )
-      )
-      or x."period_end" = any((case
-        when jsonb_typeof(v_filters -> 'until') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'until'))
-        else array[v_filters ->> 'until']
-      end)::date[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id" = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::uuid[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'since' is not null and jsonb_typeof(v_filters -> 'since') <> 'null' and not (jsonb_typeof(v_filters -> 'since') = 'array' and jsonb_array_length(v_filters -> 'since') = 0)) or x."period_start" = any((case when jsonb_typeof(v_filters -> 'since') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'since')) else array[v_filters ->> 'since'] end)::date[]))
+        and (not (v_filters -> 'until' is not null and jsonb_typeof(v_filters -> 'until') <> 'null' and not (jsonb_typeof(v_filters -> 'until') = 'array' and jsonb_array_length(v_filters -> 'until') = 0)) or x."period_end" = any((case when jsonb_typeof(v_filters -> 'until') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'until')) else array[v_filters ->> 'until'] end)::date[]))
       limit v_total_cap + 1
     ) c;
   end if;

@@ -531,7 +531,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:d50ffe223be5ba5e95a3e115d51eccdb3034d08677a58c5e2c86caf1a65f7ff4
+-- @bsb-hash sha256:79fe98534e42c562d8673ad4ef7edda4c964cfc12727411b87269c572efc3f82
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -680,14 +680,7 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   if upsert_connector_server.id is null then
-    perform "better_supabase".emit_event(
-    'connector.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+    perform "better_supabase".emit_event('connector.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector.created',
     category => 'integration',
@@ -698,14 +691,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name")
   );
   else
-    perform "better_supabase".emit_event(
-    'connector.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+    perform "better_supabase".emit_event('connector.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector.updated',
     category => 'integration',
@@ -744,14 +730,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'user_id', y."user_id", 'server_id', y."server_id", 'tenant_id', y."tenant_id", 'credential_ref', y."credential_ref", 'scopes', y."scopes", 'expires_at', y."expires_at", 'granted_at', y."granted_at", 'revoked_at', y."revoked_at")), '[]') into v_grants
   from "better_supabase"."connector_grants" y where y."server_id" = v_row."id" and y."revoked_at" is null;
   delete from "better_supabase"."connector_servers" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'connector.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"),
-    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+  perform "better_supabase".emit_event('connector.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'serverId', v_row."id", 'name', v_row."name"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector.deleted',
     category => 'integration',
@@ -837,14 +816,7 @@ begin
   values (record_connector_grant.owner, v_server."id", v_server."tenant_id", record_connector_grant.credential_ref,
     coalesce(record_connector_grant.scopes, '{}'), record_connector_grant.expires_at)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'connector_grant.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"),
-    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+  perform "better_supabase".emit_event('connector_grant.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector_grant.created',
     category => 'integration',
@@ -881,14 +853,7 @@ begin
     return null;
   end if;
   delete from "better_supabase"."connector_sessions" z where z."server_id" = v_row."server_id" and z."user_id" = v_row."user_id";
-  perform "better_supabase".emit_event(
-    'connector_grant.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"),
-    'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+  perform "better_supabase".emit_event('connector_grant.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'grantId', v_row."id", 'serverId', v_row."server_id", 'userId', v_row."user_id"), 'organizations/' || v_row."tenant_id"::text || '/connectors/' || v_row."server_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector_grant.revoked',
     category => 'integration',
@@ -1053,14 +1018,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'connector.fingerprint_decided',
-    jsonb_build_object('organizationId', v_server."tenant_id"::text, 'serverId', v_server."id", 'name', v_server."name", 'fingerprint', decide_connector_fingerprint.fingerprint, 'approved', decide_connector_fingerprint.approved),
-    'organizations/' || v_server."tenant_id"::text || '/connectors/' || v_server."id"::text,
-    (v_server."tenant_id")::text,
-    null,
-    'better-supabase/connectors'
-  );
+  perform "better_supabase".emit_event('connector.fingerprint_decided', jsonb_build_object('organizationId', v_server."tenant_id"::text, 'serverId', v_server."id", 'name', v_server."name", 'fingerprint', decide_connector_fingerprint.fingerprint, 'approved', decide_connector_fingerprint.approved), 'organizations/' || v_server."tenant_id"::text || '/connectors/' || v_server."id"::text, (v_server."tenant_id")::text, null, 'better-supabase/connectors');
   perform better_supabase.audit_event(
     event_type => 'connector.fingerprint_decided',
     category => 'integration',

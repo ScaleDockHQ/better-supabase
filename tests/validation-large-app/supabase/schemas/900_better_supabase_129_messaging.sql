@@ -1,6 +1,6 @@
 -- better-supabase module: messaging
 -- @bsb-block messaging@2 managed
--- @bsb-hash sha256:51c5c2396b6fbe5290c3a84bfcea25c32f8b621e0840dfe100a5fe8d2f9f352c
+-- @bsb-hash sha256:c74a5d04f12b291625c72dfdabbb7d55ffba6ff143a60d392c22d465ff8a528e
 -- Conversations and messages shared by channels, record discussions and the inbox: channels, direct and group messages, one conversation per record, members with read markers and notification levels, threads, mentions, edits with history, pins, resolved threads, scheduled sends, files and reactions. Members, the tenant or the record's readers read a conversation; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -584,15 +584,8 @@ begin
   select * into v_msg from "better_supabase"."messages" m where m."id" = messaging_message_sent.message;
   select * into v_conv from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id";
   perform "better_supabase"."index_record_mentions"(v_msg."id");
-  perform "better_supabase".emit_event(
-    'message.sent',
-    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'mentionIds', to_jsonb(v_msg."mentions"), 'recordMentions', (select coalesce(jsonb_agg(jsonb_build_object('type', x."subject_type", 'id', x."subject_id") order by x."subject_type", x."subject_id"), '[]'::jsonb) from "better_supabase"."message_record_mentions" x where x."message_id" = v_msg."id"))
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
-    'messages/' || v_msg."id"::text,
-    (v_msg."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('message.sent', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'mentionIds', to_jsonb(v_msg."mentions"), 'recordMentions', (select coalesce(jsonb_agg(jsonb_build_object('type', x."subject_type", 'id', x."subject_id") order by x."subject_type", x."subject_id"), '[]'::jsonb) from "better_supabase"."message_record_mentions" x where x."message_id" = v_msg."id"))
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'domain');
   -- Mentioned users who can read the conversation.
   v_mentioned := array(
     select distinct x from unnest(v_msg."mentions") x
@@ -878,14 +871,7 @@ begin
     insert into "better_supabase"."conversation_members" ("conversation_id", "tenant_id", "user_id", "role")
     select v_id, open_conversation.tenant, x, case when x = auth.uid() then 'owner' else 'member' end from unnest(v_users) x
     on conflict do nothing;
-    perform "better_supabase".emit_event(
-    'conversation.created',
-    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'recordType', v_conv."subject_type", 'recordId', v_conv."subject_id"),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('conversation.created', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'recordType', v_conv."subject_type", 'recordId', v_conv."subject_id"), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'domain');
   end if;
   return to_jsonb(v_conv);
 end;
@@ -941,14 +927,7 @@ begin
     on conflict do nothing;
     if found then
       v_added := v_added + 1;
-      perform "better_supabase".emit_event(
-    'conversation.member_added',
-    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', v_user),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+      perform "better_supabase".emit_event('conversation.member_added', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', v_user), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'domain');
     end if;
   end loop;
   return v_added;
@@ -997,14 +976,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'conversation.member_removed',
-    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', delete_conversation_member.member),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('conversation.member_removed', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text, 'userId', delete_conversation_member.member), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'domain');
   return true;
 end;
 $$;
@@ -1051,23 +1023,9 @@ begin
   where c."id" = v_conv."id"
   returning * into v_conv;
   if archive_conversation.archived then
-    perform "better_supabase".emit_event(
-    'conversation.archived',
-    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('conversation.archived', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'domain');
   elsif v_was is not null then
-    perform "better_supabase".emit_event(
-    'conversation.restored',
-    jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text),
-    'conversations/' || v_conv."id"::text,
-    (v_conv."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('conversation.restored', jsonb_build_object('organizationId', v_conv."tenant_id"::text, 'conversationId', v_conv."id", 'kind', v_conv."kind", 'subjectType', 'conversation', 'subjectId', v_conv."id"::text), 'conversations/' || v_conv."id"::text, (v_conv."tenant_id"::text)::text, null, 'domain');
   end if;
   return archive_conversation.archived;
 end;
@@ -1175,28 +1133,7 @@ begin
       from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1213,28 +1150,7 @@ begin
       select 1 from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1265,28 +1181,7 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) asc, x."id" asc
@@ -1312,36 +1207,9 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1365,28 +1233,7 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) asc, x."id" asc
@@ -1412,36 +1259,9 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."last_message_at", 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."last_message_at", 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."last_message_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."last_message_at", 'epoch'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1465,28 +1285,7 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1512,36 +1311,9 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1565,28 +1337,7 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) asc, x."id" asc
@@ -1612,36 +1363,9 @@ begin
       select * from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          lower(coalesce(x."title", '')) <= (v_after ->> 0)::text
-          and (
-            (lower(coalesce(x."title", '')) < (v_after ->> 0)::text)
-            or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(coalesce(x."title", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1655,28 +1379,7 @@ begin
       select 1 from "better_supabase"."conversations" x
       where x."tenant_id" = page_conversations.tenant
         and exists (select 1 from "better_supabase"."conversation_members" k where k."conversation_id" = x."id" and k."user_id" = auth.uid())
-        and (case when not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      ) then true else (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    ) end)
+        and (case when not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) then true else (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[])) end)
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2348,15 +2051,8 @@ begin
   end;
   if v_msg."sent_at" is not null then
     perform "better_supabase"."index_record_mentions"(v_msg."id");
-    perform "better_supabase".emit_event(
-    'message.updated',
-    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
-    'messages/' || v_msg."id"::text,
-    (v_msg."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('message.updated', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'domain');
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_message_edit"(uuid)');
@@ -2410,15 +2106,8 @@ begin
   delete from "better_supabase"."attachments" a
   where a."subject_type" = 'message' and a."subject_id" = v_msg."id"::text;
   if v_msg."sent_at" is not null then
-    perform "better_supabase".emit_event(
-    'message.deleted',
-    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
-    'messages/' || v_msg."id"::text,
-    (v_msg."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('message.deleted', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'domain');
   end if;
   return true;
 end;
@@ -2454,15 +2143,8 @@ begin
     "pinned_by" = case when pin_message.pinned then coalesce(m."pinned_by", auth.uid()) end
   where m."id" = v_msg."id"
   returning * into v_msg;
-  perform "better_supabase".emit_event(
-    'message.pinned',
-    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'pinned', pin_message.pinned)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
-    'messages/' || v_msg."id"::text,
-    (v_msg."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('message.pinned', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'pinned', pin_message.pinned)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'domain');
   return "better_supabase"."messaging_messages_json"(array[v_msg."id"]) -> 0;
 end;
 $$;
@@ -2500,15 +2182,8 @@ begin
     "resolved_by" = case when resolve_message.resolved then coalesce(m."resolved_by", auth.uid()) end
   where m."id" = v_msg."id"
   returning * into v_msg;
-  perform "better_supabase".emit_event(
-    'message.resolved',
-    jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'resolved', resolve_message.resolved)
-      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb),
-    'messages/' || v_msg."id"::text,
-    (v_msg."tenant_id"::text)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('message.resolved', jsonb_build_object('organizationId', v_msg."tenant_id"::text, 'conversationId', v_msg."conversation_id", 'messageId', v_msg."id", 'authorId', v_msg."author_id", 'actorKind', v_msg."author_kind", 'actorName', v_msg."author_name", 'threadId', v_msg."thread_id", 'subjectType', 'message', 'subjectId', v_msg."id"::text, 'resolved', resolve_message.resolved)
+      || coalesce((select jsonb_build_object('conversationKind', c."kind", 'recordType', c."subject_type", 'recordId', c."subject_id") from "better_supabase"."conversations" c where c."id" = v_msg."conversation_id"), '{}'::jsonb), 'messages/' || v_msg."id"::text, (v_msg."tenant_id"::text)::text, null, 'domain');
   return "better_supabase"."messaging_messages_json"(array[v_msg."id"]) -> 0;
 end;
 $$;

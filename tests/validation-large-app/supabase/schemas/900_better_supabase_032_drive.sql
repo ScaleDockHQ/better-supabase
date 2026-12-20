@@ -1,6 +1,6 @@
 -- better-supabase module: drive
 -- @bsb-block drive@3 managed
--- @bsb-hash sha256:c584fa8a290b23db808c6c5a8216536df3426fbeebea5303f04a0f0d64084bd3
+-- @bsb-hash sha256:af89f6d326d7d206fa985f0a1e4b46b4f091fb52bdfb7718028d8f03b16200c7
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -602,14 +602,7 @@ begin
     insert into "large_app"."file_node_grant" ("organization_id", "file_node_id", "user_id", "role")
     values (v_node."organization_id", v_node."id", auth.uid(), better_supabase.as_column_type('editor', (null::"large_app"."file_node_grant")."role"));
   end if;
-  perform "better_supabase".emit_event(
-    'drive_node.created',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'kind', v_node."kind", 'name', v_node."name", 'parentId', v_node."parent_id", 'source', drive_insert_node.source),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('drive_node.created', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'kind', v_node."kind", 'name', v_node."name", 'parentId', v_node."parent_id", 'source', drive_insert_node.source), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.created',
     category => 'data',
@@ -916,14 +909,7 @@ begin
   update "large_app"."file_node" x set "name" = v_name, "updated_at" = now()
   where x."id" = v_node."id"
   returning * into v_node;
-  perform "better_supabase".emit_event(
-    'drive_node.renamed',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'name', v_node."name", 'previousName', v_previous),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('drive_node.renamed', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'name', v_node."name", 'previousName', v_previous), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.renamed',
     category => 'data',
@@ -1022,14 +1008,7 @@ begin
     update "large_app"."file_node" x set "parent_id" = drive_move.parent, "name" = v_name, "updated_at" = now()
     where x."id" = v_node."id"
     returning * into v_node;
-    perform "better_supabase".emit_event(
-    'drive_node.moved',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'parentId', v_node."parent_id", 'previousParentId', v_previous),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('drive_node.moved', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'parentId', v_node."parent_id", 'previousParentId', v_previous), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.moved',
     category => 'data',
@@ -1160,14 +1139,7 @@ begin
   insert into "large_app"."file_node_grant" ("organization_id", "file_node_id", "user_id", "team_id", "role")
   values (v_node."organization_id", v_node."id", case when v_type = 'user' then drive_share.principal_id::uuid end, case when v_type = 'team' then (select t."id" from "large_app"."teams" t where t."id"::text = drive_share.principal_id) end, better_supabase.as_column_type(drive_share.role, (null::"large_app"."file_node_grant")."role"))
   returning "id" into v_id;
-  perform "better_supabase".emit_event(
-    'drive_node.shared',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'principalType', v_type, 'principalId', drive_share.principal_id, 'role', drive_share.role),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('drive_node.shared', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'principalType', v_type, 'principalId', drive_share.principal_id, 'role', drive_share.role), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.shared',
     category => 'access',
@@ -1231,14 +1203,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'drive_node.unshared',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'principalType', v_type, 'principalId', drive_unshare.principal_id),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('drive_node.unshared', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'principalType', v_type, 'principalId', drive_unshare.principal_id), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.unshared',
     category => 'access',
@@ -1348,14 +1313,7 @@ begin
     update "large_app"."file_node_grant" set "user_id" = drive_transfer_ownership.to_user where "id" = v_grant."id";
     select * into v_node from "large_app"."file_node" x where x."id" = v_grant."file_node_id";
     v_nodes := v_nodes + 1;
-    perform "better_supabase".emit_event(
-    'drive_node.ownership_transferred',
-    jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'fromUserId', drive_transfer_ownership.from_user::text, 'toUserId', drive_transfer_ownership.to_user::text),
-    'drive-nodes/' || v_node."id"::text,
-    (v_node."organization_id")::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('drive_node.ownership_transferred', jsonb_build_object('organizationId', v_node."organization_id"::text, 'subjectType', 'drive_node', 'subjectId', v_node."id"::text, 'fromUserId', drive_transfer_ownership.from_user::text, 'toUserId', drive_transfer_ownership.to_user::text), 'drive-nodes/' || v_node."id"::text, (v_node."organization_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'drive_node.ownership_transferred',
     category => 'access',

@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@4 managed
--- @bsb-hash sha256:1716fef9925f4d571c9a78ac58af11345967219423ff5d10dbcd8de553e8c1f8
+-- @bsb-hash sha256:9e77038bb64784c8201465cab467219ddcf00aff072dc4b0dcf564c9502a9759
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -416,14 +416,7 @@ begin
     create_asset_location.code, coalesce(create_asset_location.address, '{}'::jsonb), create_asset_location.latitude,
     create_asset_location.longitude, case when create_asset_location.area is null then null else extensions.st_forcepolygonccw(extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(create_asset_location.area::text), 4326)))::extensions.geography end, coalesce(create_asset_location.metadata, '{}'::jsonb))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset_location.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"),
-    'asset-locations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset_location.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"), 'asset-locations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset_location.created',
     category => 'data',
@@ -503,14 +496,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset_location.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"),
-    'asset-locations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset_location.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"), 'asset-locations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset_location.updated',
     category => 'data',
@@ -562,14 +548,7 @@ begin
     update "better_supabase"."asset_locations" x set "archived_at" = now(), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'asset_location.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"),
-    'asset-locations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+    perform "better_supabase".emit_event('asset_location.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"), 'asset-locations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset_location.archived',
     category => 'data',
@@ -621,14 +600,7 @@ begin
     update "better_supabase"."asset_locations" x set "archived_at" = null, "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'asset_location.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"),
-    'asset-locations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+    perform "better_supabase".emit_event('asset_location.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'parentId', v_row."parent_id"), 'asset-locations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset_location.restored',
     category => 'data',
@@ -764,14 +736,7 @@ begin
   values (create_asset.tenant, create_asset.location_id, create_asset.kind, trim(create_asset.name), create_asset.tag,
     create_asset.serial_number, create_asset.latitude, create_asset.longitude, coalesce(create_asset.metadata, '{}'::jsonb), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.created',
     category => 'data',
@@ -904,14 +869,7 @@ begin
   if v_row."depreciation_method" = 'declining_balance' and v_row."depreciation_rate_bps" is null then
     raise exception 'declining-balance depreciation needs a rate' using errcode = '22023', hint = 'ASSETS_DEPRECIATION_INVALID';
   end if;
-  perform "better_supabase".emit_event(
-    'asset.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.updated',
     category => 'data',
@@ -989,14 +947,7 @@ begin
   update "better_supabase"."assets" x set "assignee_type" = assign_asset.assignee_type, "assignee_id" = assign_asset.assignee_id, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset.assigned',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.assigned', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.assigned',
     category => 'data',
@@ -1060,14 +1011,7 @@ begin
     update "better_supabase"."assets" x set "assignee_type" = null, "assignee_id" = null, "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'asset.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+    perform "better_supabase".emit_event('asset.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.released',
     category => 'data',
@@ -1130,14 +1074,7 @@ begin
     update "better_supabase"."asset_assignments" y set "acknowledged_at" = now()
       where y."id" = v_assignment."id"
       returning * into v_assignment;
-    perform "better_supabase".emit_event(
-    'asset.acknowledged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_assignment."assignee_type", 'assigneeId', v_assignment."assignee_id", 'assignmentId', v_assignment."id", 'acknowledgedAt', v_assignment."acknowledged_at"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+    perform "better_supabase".emit_event('asset.acknowledged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_assignment."assignee_type", 'assigneeId', v_assignment."assignee_id", 'assignmentId', v_assignment."id", 'acknowledgedAt', v_assignment."acknowledged_at"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.acknowledged',
     category => 'data',
@@ -1244,14 +1181,7 @@ begin
   update "better_supabase"."assets" x set "ownership" = transfer_asset.ownership, "assignee_type" = transfer_asset.owner_type, "assignee_id" = transfer_asset.owner_id, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset.transferred',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous, 'effectiveAt', v_at),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.transferred', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id", 'ownership', v_row."ownership", 'previousOwnership', v_previous, 'effectiveAt', v_at), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.transferred',
     category => 'data',
@@ -1319,14 +1249,7 @@ begin
   update "better_supabase"."assets" x set "parent_id" = set_asset_parent.parent_id, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'asset.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'name', v_row."name", 'status', v_row."status", 'locationId', v_row."location_id", 'assigneeType', v_row."assignee_type", 'assigneeId', v_row."assignee_id"), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.updated',
     category => 'data',
@@ -1409,14 +1332,7 @@ begin
   end loop;
   delete from "better_supabase"."assets" x where x."id" = v_drop."id";
   update "better_supabase"."assets" x set "updated_at" = now() where x."id" = v_keep."id" returning * into v_keep;
-  perform "better_supabase".emit_event(
-    'asset.merged',
-    jsonb_build_object('organizationId', v_keep."tenant_id", 'id', v_keep."id", 'kind', v_keep."kind", 'name', v_keep."name", 'status', v_keep."status", 'locationId', v_keep."location_id", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'droppedId', v_drop."id", 'droppedName', v_drop."name", 'moved', v_moved),
-    'assets/' || v_keep."id"::text,
-    (v_keep."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'id', v_keep."id", 'kind', v_keep."kind", 'name', v_keep."name", 'status', v_keep."status", 'locationId', v_keep."location_id", 'assigneeType', v_keep."assignee_type", 'assigneeId', v_keep."assignee_id", 'droppedId', v_drop."id", 'droppedName', v_drop."name", 'moved', v_moved), 'assets/' || v_keep."id"::text, (v_keep."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.merged',
     category => 'data',
@@ -1659,17 +1575,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'ASSETS_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'locationId') = 'array' then v_filters -> 'locationId'
-          when jsonb_typeof(v_filters -> 'locationId') in ('string', 'number') then jsonb_build_array(v_filters -> 'locationId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'locationId') = 'array' then v_filters -> 'locationId' when jsonb_typeof(v_filters -> 'locationId') in ('string', 'number') then jsonb_build_array(v_filters -> 'locationId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'locationId must be a uuid' using errcode = '22023', hint = 'ASSETS_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1683,90 +1589,13 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'kind' then (x."kind")::text end) as v
       from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -1788,90 +1617,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -1902,90 +1654,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -1993,13 +1668,7 @@ begin
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
         and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'assets.read'), false)) or (x."assignee_type" = 'member' and coalesce(x."assignee_id" = auth.uid()::text, false)))
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2017,90 +1686,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -2126,90 +1718,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -2217,13 +1732,7 @@ begin
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
         and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'assets.read'), false)) or (x."assignee_type" = 'member' and coalesce(x."assignee_id" = auth.uid()::text, false)))
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2241,90 +1750,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -2350,90 +1782,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -2459,90 +1814,13 @@ begin
     from (
       select * from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -2550,13 +1828,7 @@ begin
         select below.id from below))
         and (v_search is null or x."name" ilike v_search or x."tag" ilike v_search or x."serial_number" ilike v_search)
         and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x."tenant_id", 'assets.read'), false)) or (x."assignee_type" = 'member' and coalesce(x."assignee_id" = auth.uid()::text, false)))
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2569,90 +1841,13 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."assets" x
       where x."tenant_id" = page_assets.tenant
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeType' is not null
-        and jsonb_typeof(v_filters -> 'assigneeType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeType') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeType') = 0
-        )
-      )
-      or (x."assignee_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeType'))
-        else array[v_filters ->> 'assigneeType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or (x."assignee_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      ) or x."location_id" in (
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'assigneeType' is not null and jsonb_typeof(v_filters -> 'assigneeType') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeType') = 'array' and jsonb_array_length(v_filters -> 'assigneeType') = 0)) or (x."assignee_type")::text = any((case when jsonb_typeof(v_filters -> 'assigneeType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeType')) else array[v_filters ->> 'assigneeType'] end)::text[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or (x."assignee_id")::text = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::text[]))
+        and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" in (
         with recursive below as (
-          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (
-      not (
-        v_filters -> 'locationId' is not null
-        and jsonb_typeof(v_filters -> 'locationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locationId') = 'array'
-          and jsonb_array_length(v_filters -> 'locationId') = 0
-        )
-      )
-      or y."id" = any((case
-        when jsonb_typeof(v_filters -> 'locationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locationId'))
-        else array[v_filters ->> 'locationId']
-      end)::uuid[])
-    )
+          select y."id" as id, 0 as depth from "better_supabase"."asset_locations" y where (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or y."id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
           union all
           select y."id", below.depth + 1 from "better_supabase"."asset_locations" y join below on y."parent_id" = below.id
           where coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeSublocations') = 'array' then v_filters #>> '{includeSublocations,0}' else v_filters ->> 'includeSublocations' end, '') = 'true', false) and below.depth < 64
@@ -3589,14 +2784,7 @@ begin
         update "better_supabase"."asset_depreciations" y set "entry_id" = v_entry where y."id" = v_row."id"
         returning * into v_row;
       end if;
-      perform "better_supabase".emit_event(
-    'asset.depreciated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'periodStart', v_row."period_start", 'amount', v_row."amount"::text, 'currency', v_asset."currency", 'entryId', v_row."entry_id"),
-    'assets/' || v_asset."id"::text,
-    (v_asset."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+      perform "better_supabase".emit_event('asset.depreciated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'assetId', v_row."asset_id", 'periodStart', v_row."period_start", 'amount', v_row."amount"::text, 'currency', v_asset."currency", 'entryId', v_row."entry_id"), 'assets/' || v_asset."id"::text, (v_asset."tenant_id")::text, null, 'better-supabase/assets');
       v_booked := v_booked + v_amount;
       v_count := v_count + 1;
     end if;
@@ -3715,14 +2903,7 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   v_entry := "better_supabase"."accounting_post_source"('asset_disposal', v_row."id"::text);
-  perform "better_supabase".emit_event(
-    'asset.disposed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'disposedOn', v_row."disposed_on", 'amount', v_row."disposal_amount"::text, 'currency', v_row."currency", 'entryId', v_entry),
-    'assets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/assets'
-  );
+  perform "better_supabase".emit_event('asset.disposed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'disposedOn', v_row."disposed_on", 'amount', v_row."disposal_amount"::text, 'currency', v_row."currency", 'entryId', v_entry), 'assets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/assets');
   perform better_supabase.audit_event(
     event_type => 'asset.disposed',
     category => 'data',

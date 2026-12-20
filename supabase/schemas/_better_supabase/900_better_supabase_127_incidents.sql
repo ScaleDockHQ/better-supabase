@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:928dab8bc5b5ff4fdcd1e7c81d9c41b323ae3d4a0e86705f130cb7f92888a5de
+-- @bsb-hash sha256:ccc040928c81801cf2ab592a75473c9fc8d975dc5bd30eee17779837311cf824
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -449,14 +449,7 @@ begin
       where x."component_id" = v_component."id" and x."ended_at" is null;
     insert into "better_supabase"."incident_status_component_history" ("tenant_id", "component_id", "status")
     values (v_component."tenant_id", v_component."id", v_status);
-    perform "better_supabase".emit_event(
-    'status_component.changed',
-    jsonb_build_object('organizationId', v_component."tenant_id", 'statusComponentId', v_component."id", 'status', v_status, 'previousStatus', v_component."status"),
-    'status-components/' || v_component."id"::text,
-    (v_component."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+    perform "better_supabase".emit_event('status_component.changed', jsonb_build_object('organizationId', v_component."tenant_id", 'statusComponentId', v_component."id", 'status', v_status, 'previousStatus', v_component."status"), 'status-components/' || v_component."id"::text, (v_component."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'status_component.changed',
     category => 'data',
@@ -687,14 +680,7 @@ begin
     values (v_row."tenant_id", v_row."id", v_row."status", trim(open_incident.attrs ->> 'message'), v_row."public", auth.uid());
   end if;
   perform "better_supabase"."incident_apply_impacts"(v_row."id", open_incident.attrs -> 'impacts');
-  perform "better_supabase".emit_event(
-    'incident.opened',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'title', v_row."title", 'severity', v_row."severity", 'status', v_row."status", 'public', v_row."public"),
-    'incidents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+  perform "better_supabase".emit_event('incident.opened', jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'title', v_row."title", 'severity', v_row."severity", 'status', v_row."status", 'public', v_row."public"), 'incidents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident.opened',
     category => 'data',
@@ -850,14 +836,7 @@ begin
       array(select x."component_id" from "better_supabase"."incident_impacts" x where x."incident_id" = v_row."id")
     );
   end if;
-  perform "better_supabase".emit_event(
-    'incident.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'updateId', v_update."id", 'status', v_row."status", 'public', v_update."public"),
-    'incidents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+  perform "better_supabase".emit_event('incident.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'updateId', v_update."id", 'status', v_row."status", 'public', v_update."public"), 'incidents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident.updated',
     category => 'data',
@@ -868,14 +847,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'updateId', v_update."id", 'status', v_row."status", 'public', v_update."public")
   );
   if v_row."status" = 'resolved' and v_from <> 'resolved' then
-    perform "better_supabase".emit_event(
-    'incident.resolved',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'severity', v_row."severity"),
-    'incidents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+    perform "better_supabase".emit_event('incident.resolved', jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."id", 'severity', v_row."severity"), 'incidents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident.resolved',
     category => 'data',
@@ -1033,17 +1005,7 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'INCIDENTS_INVALID';
   end if;
-  if exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(v_filters -> 'componentId') = 'array' then v_filters -> 'componentId'
-          when jsonb_typeof(v_filters -> 'componentId') in ('string', 'number') then jsonb_build_array(v_filters -> 'componentId')
-          else '[]'::jsonb
-        end
-      ) s
-      where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    ) then
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'componentId') = 'array' then v_filters -> 'componentId' when jsonb_typeof(v_filters -> 'componentId') in ('string', 'number') then jsonb_build_array(v_filters -> 'componentId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'componentId must be a uuid' using errcode = '22023', hint = 'INCIDENTS_INVALID';
   end if;
   if v_filters ? 'offset' then
@@ -1057,58 +1019,9 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'severity' then (x."severity")::text end) as v
       from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1124,58 +1037,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1200,66 +1064,11 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."started_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."started_at" > (v_after ->> 0)::timestamptz)
-            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1277,58 +1086,9 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -1348,66 +1108,11 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."started_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."started_at" > (v_after ->> 0)::timestamptz)
-            or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1425,58 +1130,9 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
@@ -1496,66 +1152,11 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
-        and (v_after is null or (
-          x."severity" >= (v_after ->> 0)::text
-          and (
-            (x."severity" > (v_after ->> 0)::text)
-            or (x."severity" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."severity" >= (v_after ->> 0)::text and ((x."severity" > (v_after ->> 0)::text) or (x."severity" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."severity" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1573,58 +1174,9 @@ begin
     from (
       select * from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."severity", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."severity" desc, x."id" desc
@@ -1639,58 +1191,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."incidents" x
       where x."tenant_id" = page_incidents.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (x."severity")::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (
-      not (
-        v_filters -> 'componentId' is not null
-        and jsonb_typeof(v_filters -> 'componentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'componentId') = 'array'
-          and jsonb_array_length(v_filters -> 'componentId') = 0
-        )
-      )
-      or y."component_id" = any((case
-        when jsonb_typeof(v_filters -> 'componentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'componentId'))
-        else array[v_filters ->> 'componentId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (x."severity")::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or exists (select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and (not (v_filters -> 'componentId' is not null and jsonb_typeof(v_filters -> 'componentId') <> 'null' and not (jsonb_typeof(v_filters -> 'componentId') = 'array' and jsonb_array_length(v_filters -> 'componentId') = 0)) or y."component_id" = any((case when jsonb_typeof(v_filters -> 'componentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'componentId')) else array[v_filters ->> 'componentId'] end)::uuid[]))))
         and (v_search is null or x."title" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1802,14 +1305,7 @@ begin
   if not found then
     raise exception 'the incident has no postmortem' using errcode = 'P0002', hint = 'INCIDENT_POSTMORTEM_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event(
-    'incident_postmortem.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'postmortemId', v_post."id", 'incidentId', v_row."id"),
-    'incidents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+  perform "better_supabase".emit_event('incident_postmortem.published', jsonb_build_object('organizationId', v_row."tenant_id", 'postmortemId', v_post."id", 'incidentId', v_row."id"), 'incidents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident_postmortem.published',
     category => 'data',
@@ -2122,14 +1618,7 @@ begin
     "updated_at" = now()
   returning * into v_row;
   perform "better_supabase"."plan_incident_filings"(v_inc."id");
-  perform "better_supabase".emit_event(
-    'incident_profile.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."incident_id", 'regimes', to_jsonb(v_row."regimes")),
-    'incidents/' || v_row."incident_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+  perform "better_supabase".emit_event('incident_profile.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."incident_id", 'regimes', to_jsonb(v_row."regimes")), 'incidents/' || v_row."incident_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident_profile.updated',
     category => 'configuration',
@@ -2264,14 +1753,7 @@ begin
   end if;
   perform "better_supabase"."plan_incident_filings"(v_row."incident_id");
   select * into v_row from "better_supabase"."incident_regulatory_filings" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'incident_filing.submitted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."incident_id", 'id', v_row."id", 'regime', v_row."regime", 'stage', v_row."stage", 'dueAt', v_row."due_at", 'reference', v_row."reference"),
-    'incidents/' || v_row."incident_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/incidents'
-  );
+  perform "better_supabase".emit_event('incident_filing.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'incidentId', v_row."incident_id", 'id', v_row."id", 'regime', v_row."regime", 'stage', v_row."stage", 'dueAt', v_row."due_at", 'reference', v_row."reference"), 'incidents/' || v_row."incident_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/incidents');
   perform better_supabase.audit_event(
     event_type => 'incident_filing.submitted',
     category => 'data',

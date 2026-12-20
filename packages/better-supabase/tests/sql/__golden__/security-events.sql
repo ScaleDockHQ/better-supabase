@@ -503,7 +503,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block security-events@2 managed
--- @bsb-hash sha256:9b5ad52ad98ccfd523c150c98a6d58419a134109a1ab6f017dd6deae9015cfae
+-- @bsb-hash sha256:3295b6dd6c5f1f2258b0832c5c3f3a2a31df73f5280e297fa42e5506fb147067
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -597,14 +597,7 @@ begin
     update "better_supabase"."ssf_streams" s set "endpoint_id" = v_endpoint where s."id" = v_row."id"
     returning s.* into v_row;
   end if;
-  perform "better_supabase".emit_event(
-    'ssf_stream.created',
-    jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant", 'method', v_row."delivery_method"),
-    'shared-signals/' || v_row."id",
-    null,
-    null,
-    'better-supabase/security-events'
-  );
+  perform "better_supabase".emit_event('ssf_stream.created', jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant", 'method', v_row."delivery_method"), 'shared-signals/' || v_row."id", null, null, 'better-supabase/security-events');
   perform better_supabase.audit_event(
     event_type => 'ssf_stream.created',
     category => 'security',
@@ -768,14 +761,7 @@ begin
   if v_row."endpoint_id" is not null then
     delete from "better_supabase"."webhook_endpoints" we where we."id" = v_row."endpoint_id";
   end if;
-  perform "better_supabase".emit_event(
-    'ssf_stream.deleted',
-    jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant"),
-    'shared-signals/' || v_row."id",
-    null,
-    null,
-    'better-supabase/security-events'
-  );
+  perform "better_supabase".emit_event('ssf_stream.deleted', jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant"), 'shared-signals/' || v_row."id", null, null, 'better-supabase/security-events');
   perform better_supabase.audit_event(
     event_type => 'ssf_stream.deleted',
     category => 'security',
@@ -862,14 +848,7 @@ begin
     delete from "better_supabase"."ssf_events" q where q."stream_id" = v_row."id";
   end if;
   if v_previous is distinct from v_row."status" then
-    perform "better_supabase".emit_event(
-    'ssf_stream.status_changed',
-    jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant", 'status', v_row."status", 'reason', v_row."reason"),
-    'shared-signals/' || v_row."id",
-    null,
-    null,
-    'better-supabase/security-events'
-  );
+    perform "better_supabase".emit_event('ssf_stream.status_changed', jsonb_build_object('streamId', v_row."id", 'receiver', v_row."receiver", 'tenant', v_row."tenant", 'status', v_row."status", 'reason', v_row."reason"), 'shared-signals/' || v_row."id", null, null, 'better-supabase/security-events');
   perform better_supabase.audit_event(
     event_type => 'ssf_stream.status_changed',
     category => 'security',

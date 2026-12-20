@@ -1,6 +1,6 @@
 -- better-supabase module: pipelines
 -- @bsb-block pipelines@1 managed
--- @bsb-hash sha256:1a2c4fc16a1b80fdc11d0600f18976de477152752e63e8da75321a7b3cc7c018
+-- @bsb-hash sha256:5a077b592444eba6386a4678402462d44991dd5cd359788a645947867028b0b5
 -- Tenant-editable pipelines for any registered subject: ordered stages whose categories map to open, success or failure, a stage history with time in stage, board totals per currency and a status mapping that runs through state-machine.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -518,14 +518,7 @@ begin
     insert into "better_supabase"."pipeline_stage_history" ("tenant_id", "subject_type", "subject_id", "pipeline_id", "from_stage_id", "to_stage_id", "stage_name", "category", "outcome", "amount", "currency", "actor_id")
     values (new."tenant_id", 'deal', new."id"::text, new."pipeline_id", case when tg_op = 'UPDATE' then old."stage_id" end, new."stage_id", v_stage_name, v_category, v_outcome, new."amount", new."currency", auth.uid());
     if tg_op = 'UPDATE' then
-      perform "better_supabase".emit_event(
-    'pipeline.stage_changed',
-    jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'deal', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome),
-    'pipelines/' || new."pipeline_id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+      perform "better_supabase".emit_event('pipeline.stage_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'deal', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome), 'pipelines/' || new."pipeline_id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/pipelines');
     end if;
     if tg_op = 'UPDATE' then
       if better_supabase.import_run() is null then
@@ -658,14 +651,7 @@ begin
     insert into "better_supabase"."pipeline_stage_history" ("tenant_id", "subject_type", "subject_id", "pipeline_id", "from_stage_id", "to_stage_id", "stage_name", "category", "outcome", "amount", "currency", "actor_id")
     values (new."tenant_id", 'work_item', new."id"::text, new."pipeline_id", case when tg_op = 'UPDATE' then old."stage_id" end, new."stage_id", v_stage_name, v_category, v_outcome, null, null, auth.uid());
     if tg_op = 'UPDATE' then
-      perform "better_supabase".emit_event(
-    'pipeline.stage_changed',
-    jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'work_item', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome),
-    'pipelines/' || new."pipeline_id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+      perform "better_supabase".emit_event('pipeline.stage_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'work_item', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome), 'pipelines/' || new."pipeline_id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/pipelines');
     end if;
     if tg_op = 'UPDATE' then
       if better_supabase.import_run() is null then
@@ -792,14 +778,7 @@ begin
     insert into "better_supabase"."pipeline_stage_history" ("tenant_id", "subject_type", "subject_id", "pipeline_id", "from_stage_id", "to_stage_id", "stage_name", "category", "outcome", "amount", "currency", "actor_id")
     values (new."tenant_id", 'maintenance_request', new."id"::text, new."pipeline_id", case when tg_op = 'UPDATE' then old."stage_id" end, new."stage_id", v_stage_name, v_category, v_outcome, null, null, auth.uid());
     if tg_op = 'UPDATE' then
-      perform "better_supabase".emit_event(
-    'pipeline.stage_changed',
-    jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'maintenance_request', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome),
-    'pipelines/' || new."pipeline_id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+      perform "better_supabase".emit_event('pipeline.stage_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'maintenance_request', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome), 'pipelines/' || new."pipeline_id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/pipelines');
     end if;
     if tg_op = 'UPDATE' then
       if better_supabase.import_run() is null then
@@ -932,14 +911,7 @@ begin
     insert into "better_supabase"."pipeline_stage_history" ("tenant_id", "subject_type", "subject_id", "pipeline_id", "from_stage_id", "to_stage_id", "stage_name", "category", "outcome", "amount", "currency", "actor_id")
     values (new."tenant_id", 'application', new."id"::text, new."pipeline_id", case when tg_op = 'UPDATE' then old."stage_id" end, new."stage_id", v_stage_name, v_category, v_outcome, null, null, auth.uid());
     if tg_op = 'UPDATE' then
-      perform "better_supabase".emit_event(
-    'pipeline.stage_changed',
-    jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'application', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome),
-    'pipelines/' || new."pipeline_id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+      perform "better_supabase".emit_event('pipeline.stage_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'application', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome), 'pipelines/' || new."pipeline_id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/pipelines');
     end if;
     if tg_op = 'UPDATE' then
       if better_supabase.import_run() is null then
@@ -1073,14 +1045,7 @@ begin
     insert into "better_supabase"."pipeline_stage_history" ("tenant_id", "subject_type", "subject_id", "pipeline_id", "from_stage_id", "to_stage_id", "stage_name", "category", "outcome", "amount", "currency", "actor_id")
     values (new."tenant_id", 'case', new."id"::text, new."pipeline_id", case when tg_op = 'UPDATE' then old."stage_id" end, new."stage_id", v_stage_name, v_category, v_outcome, null, null, auth.uid());
     if tg_op = 'UPDATE' then
-      perform "better_supabase".emit_event(
-    'pipeline.stage_changed',
-    jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'case', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome),
-    'pipelines/' || new."pipeline_id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+      perform "better_supabase".emit_event('pipeline.stage_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'case', 'subjectId', new."id"::text, 'pipelineId', new."pipeline_id", 'fromStageId', old."stage_id", 'toStageId', new."stage_id", 'category', v_category, 'outcome', v_outcome), 'pipelines/' || new."pipeline_id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/pipelines');
     end if;
     if tg_op = 'UPDATE' then
       if better_supabase.import_run() is null then
@@ -1187,14 +1152,7 @@ begin
     raise exception 'another pipeline of this type has this key' using errcode = '23505', hint = 'PIPELINE_KEY_TAKEN';
   end;
   if v_created then
-    perform "better_supabase".emit_event(
-    'pipeline.created',
-    jsonb_build_object('organizationId', upsert_pipeline.tenant, 'pipelineId', v_pipeline, 'subjectType', upsert_pipeline.subject_type, 'key', upsert_pipeline.key),
-    'pipelines/' || v_pipeline::text,
-    (upsert_pipeline.tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+    perform "better_supabase".emit_event('pipeline.created', jsonb_build_object('organizationId', upsert_pipeline.tenant, 'pipelineId', v_pipeline, 'subjectType', upsert_pipeline.subject_type, 'key', upsert_pipeline.key), 'pipelines/' || v_pipeline::text, (upsert_pipeline.tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline.created',
     category => 'configuration',
@@ -1205,14 +1163,7 @@ begin
     metadata => jsonb_build_object('organizationId', upsert_pipeline.tenant, 'pipelineId', v_pipeline, 'subjectType', upsert_pipeline.subject_type, 'key', upsert_pipeline.key)
   );
   else
-    perform "better_supabase".emit_event(
-    'pipeline.updated',
-    jsonb_build_object('organizationId', upsert_pipeline.tenant, 'pipelineId', v_pipeline, 'subjectType', upsert_pipeline.subject_type, 'key', upsert_pipeline.key),
-    'pipelines/' || v_pipeline::text,
-    (upsert_pipeline.tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+    perform "better_supabase".emit_event('pipeline.updated', jsonb_build_object('organizationId', upsert_pipeline.tenant, 'pipelineId', v_pipeline, 'subjectType', upsert_pipeline.subject_type, 'key', upsert_pipeline.key), 'pipelines/' || v_pipeline::text, (upsert_pipeline.tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline.updated',
     category => 'configuration',
@@ -1296,14 +1247,7 @@ begin
   end if;
   update "better_supabase"."pipelines" x set "archived_at" = now(), "is_default" = false, "updated_at" = now()
   where x."id" = archive_pipeline.pipeline;
-  perform "better_supabase".emit_event(
-    'pipeline.archived',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'subjectType', v_subject_type),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+  perform "better_supabase".emit_event('pipeline.archived', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'subjectType', v_subject_type), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline.archived',
     category => 'configuration',
@@ -1351,14 +1295,7 @@ begin
   end if;
   update "better_supabase"."pipelines" x set "archived_at" = null, "updated_at" = now()
   where x."id" = restore_pipeline.pipeline;
-  perform "better_supabase".emit_event(
-    'pipeline.restored',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'subjectType', v_subject_type),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+  perform "better_supabase".emit_event('pipeline.restored', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'subjectType', v_subject_type), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline.restored',
     category => 'configuration',
@@ -1516,14 +1453,7 @@ begin
     raise exception 'another stage of this pipeline has this key' using errcode = '23505', hint = 'PIPELINE_STAGE_KEY_TAKEN';
   end;
   if upsert_pipeline_stage.stage is null then
-    perform "better_supabase".emit_event(
-    'pipeline_stage.created',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage, 'key', upsert_pipeline_stage.key, 'category', upsert_pipeline_stage.category),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+    perform "better_supabase".emit_event('pipeline_stage.created', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage, 'key', upsert_pipeline_stage.key, 'category', upsert_pipeline_stage.category), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline_stage.created',
     category => 'configuration',
@@ -1534,14 +1464,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage, 'key', upsert_pipeline_stage.key, 'category', upsert_pipeline_stage.category)
   );
   else
-    perform "better_supabase".emit_event(
-    'pipeline_stage.updated',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage, 'key', upsert_pipeline_stage.key, 'category', upsert_pipeline_stage.category),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+    perform "better_supabase".emit_event('pipeline_stage.updated', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage, 'key', upsert_pipeline_stage.key, 'category', upsert_pipeline_stage.category), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline_stage.updated',
     category => 'configuration',
@@ -1712,14 +1635,7 @@ begin
     perform set_config('better_supabase.lane_move', '', true);
   end if;
   update "better_supabase"."pipeline_stages" x set "archived_at" = now(), "updated_at" = now() where x."id" = archive_pipeline_stage.stage;
-  perform "better_supabase".emit_event(
-    'pipeline_stage.archived',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+  perform "better_supabase".emit_event('pipeline_stage.archived', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline_stage.archived',
     category => 'configuration',
@@ -1774,14 +1690,7 @@ begin
     raise exception 'the pipeline of this stage is archived; restore the pipeline first' using errcode = '55000', hint = 'PIPELINE_NOT_FOUND';
   end if;
   update "better_supabase"."pipeline_stages" x set "archived_at" = null, "updated_at" = now() where x."id" = restore_pipeline_stage.stage;
-  perform "better_supabase".emit_event(
-    'pipeline_stage.restored',
-    jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage),
-    'pipelines/' || v_pipeline::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/pipelines'
-  );
+  perform "better_supabase".emit_event('pipeline_stage.restored', jsonb_build_object('organizationId', v_tenant, 'pipelineId', v_pipeline, 'stageId', v_stage), 'pipelines/' || v_pipeline::text, (v_tenant::text)::text, null, 'better-supabase/pipelines');
   perform better_supabase.audit_event(
     event_type => 'pipeline_stage.restored',
     category => 'configuration',
@@ -2168,51 +2077,9 @@ begin
       from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2229,51 +2096,9 @@ begin
       select 1 from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2302,51 +2127,9 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -2370,59 +2153,11 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."rank" collate "C" <= (v_after ->> 0)::text
-          and (
-            (x."rank" collate "C" < (v_after ->> 0)::text)
-            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2444,51 +2179,9 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."rank" collate "C", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."rank" collate "C" asc, x."id" asc
@@ -2512,59 +2205,11 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."rank" collate "C" <= (v_after ->> 0)::text
-          and (
-            (x."rank" collate "C" < (v_after ->> 0)::text)
-            or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rank" collate "C" <= (v_after ->> 0)::text and ((x."rank" collate "C" < (v_after ->> 0)::text) or (x."rank" collate "C" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."rank" collate "C" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2586,51 +2231,9 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2654,59 +2257,11 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2728,51 +2283,9 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
@@ -2796,59 +2309,11 @@ begin
       select * from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."key" <= (v_after ->> 0)::text
-          and (
-            (x."key" < (v_after ->> 0)::text)
-            or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2862,51 +2327,9 @@ begin
       select 1 from "better_supabase"."pipelines" x
       where x."tenant_id" = page_pipelines.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'subjectType' is not null
-        and jsonb_typeof(v_filters -> 'subjectType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'subjectType') = 'array'
-          and jsonb_array_length(v_filters -> 'subjectType') = 0
-        )
-      )
-      or (x."subject_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'subjectType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'subjectType'))
-        else array[v_filters ->> 'subjectType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'key' is not null
-        and jsonb_typeof(v_filters -> 'key') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'key') = 'array'
-          and jsonb_array_length(v_filters -> 'key') = 0
-        )
-      )
-      or (x."key")::text = any((case
-        when jsonb_typeof(v_filters -> 'key') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'key'))
-        else array[v_filters ->> 'key']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'scopeId' is not null
-        and jsonb_typeof(v_filters -> 'scopeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'scopeId') = 'array'
-          and jsonb_array_length(v_filters -> 'scopeId') = 0
-        )
-      )
-      or x."scope_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'scopeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'scopeId'))
-        else array[v_filters ->> 'scopeId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'subjectType' is not null and jsonb_typeof(v_filters -> 'subjectType') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectType') = 'array' and jsonb_array_length(v_filters -> 'subjectType') = 0)) or (x."subject_type")::text = any((case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectType')) else array[v_filters ->> 'subjectType'] end)::text[]))
+        and (not (v_filters -> 'key' is not null and jsonb_typeof(v_filters -> 'key') <> 'null' and not (jsonb_typeof(v_filters -> 'key') = 'array' and jsonb_array_length(v_filters -> 'key') = 0)) or (x."key")::text = any((case when jsonb_typeof(v_filters -> 'key') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'key')) else array[v_filters ->> 'key'] end)::text[]))
+        and (not (v_filters -> 'scopeId' is not null and jsonb_typeof(v_filters -> 'scopeId') <> 'null' and not (jsonb_typeof(v_filters -> 'scopeId') = 'array' and jsonb_array_length(v_filters -> 'scopeId') = 0)) or x."scope_id"::text = any((case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'scopeId')) else array[v_filters ->> 'scopeId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;

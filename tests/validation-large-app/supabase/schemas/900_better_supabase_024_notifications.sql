@@ -1,6 +1,6 @@
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:69a169359c6c46e7f8aa5ee1c5e9fd18768dd3e6797380f028e5a18c19dfa1f3
+-- @bsb-hash sha256:46a862f29a1a95c95f14585e7b878bcb6ffd2081e479b3294d79ea895e4dee1a
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -562,14 +562,7 @@ begin
         using v_event;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'notification.created',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'recipientIds', to_jsonb(v_recipients)),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.created:' || v_event::text,
-    'domain'
-  );
+  perform "better_supabase".emit_event('notification.created', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'recipientIds', to_jsonb(v_recipients)), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.created:' || v_event::text, 'domain');
   return jsonb_build_object('id', v_event, 'recipients', to_jsonb(v_recipients));
 end;
 $$;
@@ -1888,59 +1881,17 @@ begin
       end if;
     end if;
     if v_kind = 'delayed' then
-      perform "better_supabase".emit_event(
-    'notification.delayed',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.delayed:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.delayed', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.delayed:' || v_row::text, 'domain');
     elsif v_kind = 'delivered' then
-      perform "better_supabase".emit_event(
-    'notification.delivered',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.delivered:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.delivered', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.delivered:' || v_row::text, 'domain');
     elsif v_kind = 'opened' then
-      perform "better_supabase".emit_event(
-    'notification.opened',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.opened:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.opened', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.opened:' || v_row::text, 'domain');
     elsif v_kind = 'clicked' then
-      perform "better_supabase".emit_event(
-    'notification.clicked',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.clicked:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.clicked', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.clicked:' || v_row::text, 'domain');
     elsif v_kind = 'bounced' then
-      perform "better_supabase".emit_event(
-    'notification.bounced',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.bounced:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.bounced', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.bounced:' || v_row::text, 'domain');
     elsif v_kind = 'complained' then
-      perform "better_supabase".emit_event(
-    'notification.complained',
-    jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id),
-    'notifications/' || v_event::text,
-    (v_tenant)::text,
-    'notification.complained:' || v_row::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('notification.complained', jsonb_build_object('notificationId', v_event, 'organizationId', v_tenant::text, 'type', v_type, 'channel', v_channel, 'deliveryId', v_delivery, 'provider', record_delivery_event.provider, 'providerEventId', record_delivery_event.provider_event_id, 'subjectType', v_subject_type, 'subjectId', v_subject_id), 'notifications/' || v_event::text, (v_tenant)::text, 'notification.complained:' || v_row::text, 'domain');
     end if;
   end if;
   return jsonb_build_object(

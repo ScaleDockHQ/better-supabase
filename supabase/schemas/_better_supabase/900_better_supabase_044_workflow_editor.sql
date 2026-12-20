@@ -1,6 +1,6 @@
 -- better-supabase module: workflow-editor
 -- @bsb-block workflow-editor@4 managed
--- @bsb-hash sha256:3b55d8037199c9608e1ff0ab50494cbeaeb3e58c62cd6044ee480331d3b10aee
+-- @bsb-hash sha256:17236bc27fc3cd684d72f9f7fbd10517668c31b6556e2ee47dfeeba550417927
 -- Workflow definitions a tenant edits as an engine-neutral node graph, with draft, published and archived versions, triggers (webhook tokens stored hashed), credential references a CredentialProvider resolves, a synced step library, per-node run status pinged on the run's topic, and failed and slow alerts written as workflow_alert.triggered outbox events.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -805,21 +805,7 @@ begin
       select (case v_facet when 'state' then ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text end) as v
       from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     )
@@ -835,21 +821,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -895,21 +867,7 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -950,29 +908,9 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1011,21 +949,7 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -1066,29 +990,9 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1127,21 +1031,7 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1182,29 +1072,9 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1243,21 +1113,7 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1298,29 +1154,9 @@ begin
     from (
       select * from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1333,21 +1169,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."workflow_definitions" x
       where (page_workflow_definitions.tenant is null or x."tenant_id" = page_workflow_definitions.tenant or x."scope" = 'system')
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or ((case when (select y."version" from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'published') is not null then 'published' when exists (select 1 from "better_supabase"."workflow_versions" y where y."definition_id" = x."id" and y."status" = 'draft') then 'draft' else 'new' end))::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1734,14 +1556,7 @@ begin
     "permissions" = v_permissions
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'workflow_definition.published',
-    jsonb_build_object('organizationId', v_tenant::text, 'definitionId', v_row."definition_id", 'versionId', v_row."id", 'version', v_row."version"),
-    'workflows/' || v_row."definition_id"::text,
-    (v_tenant)::text,
-    'workflow_definition.published:' || v_row."id"::text,
-    'better-supabase/workflow-editor'
-  );
+  perform "better_supabase".emit_event('workflow_definition.published', jsonb_build_object('organizationId', v_tenant::text, 'definitionId', v_row."definition_id", 'versionId', v_row."id", 'version', v_row."version"), 'workflows/' || v_row."definition_id"::text, (v_tenant)::text, 'workflow_definition.published:' || v_row."id"::text, 'better-supabase/workflow-editor');
   perform better_supabase.audit_event(
     event_type => 'workflow_definition.published',
     category => 'configuration',
@@ -3178,14 +2993,7 @@ begin
       on conflict do nothing;
       if found then
         v_fired := v_fired + 1;
-        perform "better_supabase".emit_event(
-    'workflow_alert.triggered',
-    jsonb_build_object('alertId', v_alert."id", 'organizationId', v_run."tenant_id"::text, 'definition', v_alert."definition_id", 'onEvent', v_alert."on_event", 'channel', v_alert."channel", 'runId', v_run."id", 'status', v_run."status", 'error', v_run."error"),
-    'workflow-runs/' || v_run."id",
-    (v_run."tenant_id")::text,
-    'workflow_alert.triggered:' || v_alert."id" || ':' || v_run."id",
-    'better-supabase/workflow-editor'
-  );
+        perform "better_supabase".emit_event('workflow_alert.triggered', jsonb_build_object('alertId', v_alert."id", 'organizationId', v_run."tenant_id"::text, 'definition', v_alert."definition_id", 'onEvent', v_alert."on_event", 'channel', v_alert."channel", 'runId', v_run."id", 'status', v_run."status", 'error', v_run."error"), 'workflow-runs/' || v_run."id", (v_run."tenant_id")::text, 'workflow_alert.triggered:' || v_alert."id" || ':' || v_run."id", 'better-supabase/workflow-editor');
       end if;
   end loop;
   return null;
@@ -3234,14 +3042,7 @@ begin
       on conflict do nothing;
       if found then
         v_fired := v_fired + 1;
-        perform "better_supabase".emit_event(
-    'workflow_alert.triggered',
-    jsonb_build_object('alertId', v_alert."id", 'organizationId', v_run."tenant_id"::text, 'definition', v_alert."definition_id", 'onEvent', v_alert."on_event", 'channel', v_alert."channel", 'runId', v_run."id", 'status', v_run."status", 'error', v_run."error"),
-    'workflow-runs/' || v_run."id",
-    (v_run."tenant_id")::text,
-    'workflow_alert.triggered:' || v_alert."id" || ':' || v_run."id",
-    'better-supabase/workflow-editor'
-  );
+        perform "better_supabase".emit_event('workflow_alert.triggered', jsonb_build_object('alertId', v_alert."id", 'organizationId', v_run."tenant_id"::text, 'definition', v_alert."definition_id", 'onEvent', v_alert."on_event", 'channel', v_alert."channel", 'runId', v_run."id", 'status', v_run."status", 'error', v_run."error"), 'workflow-runs/' || v_run."id", (v_run."tenant_id")::text, 'workflow_alert.triggered:' || v_alert."id" || ':' || v_run."id", 'better-supabase/workflow-editor');
       end if;
   end loop;
   return v_fired;

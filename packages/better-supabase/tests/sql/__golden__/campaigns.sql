@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:82c423f2a9229df63695613c321276bf01b89013408dbf5a4a48e7bd516c14f0
+-- @bsb-hash sha256:bcb8c6a0e95534a08b0ad44219b86539498280b988f07186d5fa9d0151d1fd50
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -311,36 +311,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -356,36 +328,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -410,44 +354,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -465,36 +375,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -514,44 +396,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -569,36 +417,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -618,44 +438,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -673,36 +459,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -722,44 +480,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -777,36 +501,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -821,36 +517,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1746,7 +1414,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:c546b1c245ea302886e98794c6df0e486119ddd67c1c2074a438b59fec9a22be
+-- @bsb-hash sha256:0f45e61992ab66bc7e981dab4bfb46a17b2746850ff2415b098192189a63821b
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1987,14 +1655,7 @@ begin
     returning * into v_row;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event(
-    'campaign.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   perform better_supabase.audit_event(
     event_type => 'campaign.created',
     category => 'data',
@@ -2005,14 +1666,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type")
   );
   else
-    perform "better_supabase".emit_event(
-    'campaign.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   perform better_supabase.audit_event(
     event_type => 'campaign.updated',
     category => 'data',
@@ -2088,36 +1742,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2133,36 +1759,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2187,44 +1785,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2242,36 +1806,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2291,44 +1827,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2346,36 +1848,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2395,44 +1869,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2450,36 +1890,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -2499,44 +1911,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2554,36 +1932,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -2598,36 +1948,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2658,14 +1980,7 @@ begin
     )
   returning * into v_row;
   if v_row."id" is not null then
-    perform "better_supabase".emit_event(
-    'campaign.sent',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    'campaign.sent:' || v_row."id"::text,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign.sent', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, 'campaign.sent:' || v_row."id"::text, 'better-supabase/campaigns');
   end if;
 end;
 $$;
@@ -2775,14 +2090,7 @@ begin
     "recipient_count" = v_count, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'campaign.launched',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+  perform "better_supabase".emit_event('campaign.launched', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   perform better_supabase.audit_event(
     event_type => 'campaign.launched',
     category => 'data',
@@ -2916,14 +2224,7 @@ begin
   end if;
   insert into "better_supabase"."campaign_test_sends" ("campaign_id", "tenant_id", "address", "sent_by")
   select v_row."id", v_row."tenant_id", e, auth.uid() from unnest(v_to) e;
-  perform "better_supabase".emit_event(
-    'campaign.test_sent',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'addressCount', cardinality(v_to)),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+  perform "better_supabase".emit_event('campaign.test_sent', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type", 'addressCount', cardinality(v_to)), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   perform better_supabase.audit_event(
     event_type => 'campaign.test_sent',
     category => 'data',
@@ -3009,14 +2310,7 @@ begin
   update "better_supabase"."campaigns" x set "status" = 'cancelled', "completed_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'campaign.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"),
-    'campaigns/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+  perform "better_supabase".emit_event('campaign.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name", 'channel', v_row."channel", 'status', v_row."status", 'segmentId', v_row."segment_id", 'subjectType', v_row."subject_type"), 'campaigns/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   perform better_supabase.audit_event(
     event_type => 'campaign.cancelled',
     category => 'data',
@@ -3135,14 +2429,7 @@ begin
     select * into v_row from "better_supabase"."campaign_suppressions" x
     where x."tenant_id" = add_campaign_suppression.tenant and x."channel" = add_campaign_suppression.channel and x."address" = v_address;
   else
-    perform "better_supabase".emit_event(
-    'campaign_suppression.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"),
-    'campaign-suppressions/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_suppression.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"), 'campaign-suppressions/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'channel', v_row."channel", 'address', v_row."address", 'reason', v_row."reason", 'source', v_row."source", 'campaignId', v_row."campaign_id", 'createdAt', v_row."created_at");
 end;
@@ -3174,14 +2461,7 @@ begin
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'campaign_suppression.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"),
-    'campaign-suppressions/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+  perform "better_supabase".emit_event('campaign_suppression.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"), 'campaign-suppressions/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   return true;
 end;
 $$;
@@ -3270,27 +2550,13 @@ begin
         ) then
           update "better_supabase"."campaign_recipients" y set "status" = 'skipped', "reason" = 'suppressed', "updated_at" = now()
           where y."id" = v_rec."id" returning * into v_rec;
-          perform "better_supabase".emit_event(
-    'campaign_recipient.skipped',
-    jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"),
-    'campaigns/' || v_rec."campaign_id"::text,
-    (v_rec."tenant_id"::text)::text,
-    'campaign_recipient.skipped:' || v_rec."id"::text,
-    'better-supabase/campaigns'
-  );
+          perform "better_supabase".emit_event('campaign_recipient.skipped', jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"), 'campaigns/' || v_rec."campaign_id"::text, (v_rec."tenant_id"::text)::text, 'campaign_recipient.skipped:' || v_rec."id"::text, 'better-supabase/campaigns');
           continue;
         end if;
         if v_camp."consent_purpose" is not null and "better_supabase"."consent_missing"(v_rec."tenant_id", v_rec."subject_type", v_rec."subject_id", v_camp."consent_purpose") then
           update "better_supabase"."campaign_recipients" y set "status" = 'skipped', "reason" = 'no_consent', "updated_at" = now()
           where y."id" = v_rec."id" returning * into v_rec;
-          perform "better_supabase".emit_event(
-    'campaign_recipient.skipped',
-    jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"),
-    'campaigns/' || v_rec."campaign_id"::text,
-    (v_rec."tenant_id"::text)::text,
-    'campaign_recipient.skipped:' || v_rec."id"::text,
-    'better-supabase/campaigns'
-  );
+          perform "better_supabase".emit_event('campaign_recipient.skipped', jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"), 'campaigns/' || v_rec."campaign_id"::text, (v_rec."tenant_id"::text)::text, 'campaign_recipient.skipped:' || v_rec."id"::text, 'better-supabase/campaigns');
           continue;
         end if;
         update "better_supabase"."campaign_recipients" y set "status" = 'sending', "claimed_at" = now(), "updated_at" = now()
@@ -3394,43 +2660,15 @@ begin
     on conflict ("tenant_id", "channel", "address") do nothing
     returning * into v_supp;
     if v_supp."id" is not null then
-      perform "better_supabase".emit_event(
-    'campaign_suppression.created',
-    jsonb_build_object('organizationId', v_supp."tenant_id", 'id', v_supp."id", 'channel', v_supp."channel", 'reason', v_supp."reason", 'source', v_supp."source"),
-    'campaign-suppressions/' || v_supp."id"::text,
-    (v_supp."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+      perform "better_supabase".emit_event('campaign_suppression.created', jsonb_build_object('organizationId', v_supp."tenant_id", 'id', v_supp."id", 'channel', v_supp."channel", 'reason', v_supp."reason", 'source', v_supp."source"), 'campaign-suppressions/' || v_supp."id"::text, (v_supp."tenant_id"::text)::text, null, 'better-supabase/campaigns');
     end if;
   end if;
   if v_status = 'bounced' then
-    perform "better_supabase".emit_event(
-    'campaign_recipient.bounced',
-    jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"),
-    'campaigns/' || v_rec."campaign_id"::text,
-    (v_rec."tenant_id"::text)::text,
-    'campaign_recipient.bounced:' || v_rec."id"::text,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_recipient.bounced', jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"), 'campaigns/' || v_rec."campaign_id"::text, (v_rec."tenant_id"::text)::text, 'campaign_recipient.bounced:' || v_rec."id"::text, 'better-supabase/campaigns');
   elsif v_status = 'complained' then
-    perform "better_supabase".emit_event(
-    'campaign_recipient.complained',
-    jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"),
-    'campaigns/' || v_rec."campaign_id"::text,
-    (v_rec."tenant_id"::text)::text,
-    'campaign_recipient.complained:' || v_rec."id"::text,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_recipient.complained', jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"), 'campaigns/' || v_rec."campaign_id"::text, (v_rec."tenant_id"::text)::text, 'campaign_recipient.complained:' || v_rec."id"::text, 'better-supabase/campaigns');
   else
-    perform "better_supabase".emit_event(
-    'campaign_recipient.unsubscribed',
-    jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"),
-    'campaigns/' || v_rec."campaign_id"::text,
-    (v_rec."tenant_id"::text)::text,
-    'campaign_recipient.unsubscribed:' || v_rec."id"::text,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_recipient.unsubscribed', jsonb_build_object('organizationId', v_rec."tenant_id", 'id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'channel', v_camp."channel", 'reason', v_rec."reason"), 'campaigns/' || v_rec."campaign_id"::text, (v_rec."tenant_id"::text)::text, 'campaign_recipient.unsubscribed:' || v_rec."id"::text, 'better-supabase/campaigns');
   end if;
   return jsonb_build_object('id', v_rec."id", 'campaignId', v_rec."campaign_id", 'subjectType', v_rec."subject_type", 'subjectId', v_rec."subject_id", 'address', v_rec."address", 'status', v_rec."status", 'reason', v_rec."reason", 'provider', v_rec."provider", 'providerMessageId', v_rec."provider_message_id", 'error', v_rec."error", 'sentAt', v_rec."sent_at", 'openedAt', v_rec."opened_at", 'clickedAt', v_rec."clicked_at", 'repliedAt', v_rec."replied_at");
 end;
@@ -3466,14 +2704,7 @@ begin
     select * into v_row from "better_supabase"."campaign_suppressions" x
     where x."tenant_id" = unsubscribe_campaign_address.tenant and x."channel" = unsubscribe_campaign_address.channel and x."address" = v_address;
   else
-    perform "better_supabase".emit_event(
-    'campaign_suppression.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"),
-    'campaign-suppressions/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_suppression.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'channel', v_row."channel", 'reason', v_row."reason", 'source', v_row."source"), 'campaign-suppressions/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/campaigns');
   end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'channel', v_row."channel", 'address', v_row."address", 'reason', v_row."reason", 'source', v_row."source", 'campaignId', v_row."campaign_id", 'createdAt', v_row."created_at");
 end;
@@ -3527,14 +2758,7 @@ begin
     select * into v_row from "better_supabase"."campaign_conversions" w
     where w."campaign_id" = v_rec."campaign_id" and w."reference" = record_campaign_conversion.reference;
   else
-    perform "better_supabase".emit_event(
-    'campaign_conversion.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'campaignId', v_row."campaign_id", 'recipientId', v_row."recipient_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'value', v_row."value", 'currency', v_row."currency"),
-    'campaigns/' || v_row."campaign_id"::text,
-    (v_row."tenant_id"::text)::text,
-    'campaign_conversion.recorded:' || v_row."id"::text,
-    'better-supabase/campaigns'
-  );
+    perform "better_supabase".emit_event('campaign_conversion.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'campaignId', v_row."campaign_id", 'recipientId', v_row."recipient_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'value', v_row."value", 'currency', v_row."currency"), 'campaigns/' || v_row."campaign_id"::text, (v_row."tenant_id"::text)::text, 'campaign_conversion.recorded:' || v_row."id"::text, 'better-supabase/campaigns');
   end if;
   return jsonb_build_object('id', v_row."id", 'campaignId', v_row."campaign_id", 'recipientId', v_row."recipient_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'reference', v_row."reference", 'value', v_row."value", 'currency', v_row."currency", 'occurredAt', v_row."occurred_at");
 end;
@@ -3660,7 +2884,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:37b659a893c1876bdb911a68eac7496ea28c0ca49cd2ada0fc655306286caff1
+-- @bsb-hash sha256:fee0c8831e3d56c6a5227f4c611b5e39a92bf66966d5c9374f86188eb0c87daa
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3975,36 +3199,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4020,36 +3216,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4074,44 +3242,10 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4129,36 +3263,8 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4178,44 +3284,10 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4233,36 +3305,8 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -4282,44 +3326,10 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4337,36 +3347,8 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -4386,44 +3368,10 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4441,36 +3389,8 @@ begin
     from (
       select * from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -4485,36 +3405,8 @@ begin
     select count(*) into v_total from (
       select 1 from "app_private"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5410,7 +4302,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:baf34ba2e67bd8c78f67cf8feb7ca443936d894fbf6b4d8d50832f50dc9ed97c
+-- @bsb-hash sha256:60596e603f3d480b74a15947f4ef66624882fbdc25c50d35368afe36895c6e02
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5720,36 +4612,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5765,36 +4629,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5819,44 +4655,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5874,36 +4676,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -5923,44 +4697,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5978,36 +4718,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -6027,44 +4739,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6082,36 +4760,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -6131,44 +4781,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6186,36 +4802,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -6230,36 +4818,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7326,7 +5886,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:286e9c0c3fb3edc584e5f56450d5cd339bd4c5703e97b00ea8b28a26a991001a
+-- @bsb-hash sha256:6416655b218439786ad75db52c9d632f975a46589d82cc410f4d835abbfa59cd
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7627,36 +6187,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -7672,36 +6204,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -7726,44 +6230,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7781,36 +6251,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -7830,44 +6272,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7885,36 +6293,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -7934,44 +6314,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -7989,36 +6335,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -8038,44 +6356,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -8093,36 +6377,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -8137,36 +6393,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."tenant_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9062,7 +7290,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:2d14061b03192c307b1fd92e6b98ba2abf1ba1ae960233dd7a9ed11aee301e15
+-- @bsb-hash sha256:cfb77f9a6e341121a376eba9ad38d951db7dd1969d5e47cd20338f2f670d810c
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9372,36 +7600,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'channel' then (x."channel")::text end) as v
       from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9417,36 +7617,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9471,44 +7643,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9526,36 +7664,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -9575,44 +7685,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9630,36 +7706,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -9679,44 +7727,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") >= (v_after ->> 0)::text
-          and (
-            (lower(x."name") > (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") >= (v_after ->> 0)::text and ((lower(x."name") > (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."name") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9734,36 +7748,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") desc, x."id" desc
@@ -9783,44 +7769,10 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."launched_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."launched_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -9838,36 +7790,8 @@ begin
     from (
       select * from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (coalesce(x."launched_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."launched_at", 'epoch'::timestamptz) desc, x."id" desc
@@ -9882,36 +7806,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."campaigns" x
       where x."org_id" = page_campaigns.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'channel' is not null
-        and jsonb_typeof(v_filters -> 'channel') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'channel') = 'array'
-          and jsonb_array_length(v_filters -> 'channel') = 0
-        )
-      )
-      or (x."channel")::text = any((case
-        when jsonb_typeof(v_filters -> 'channel') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'channel'))
-        else array[v_filters ->> 'channel']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'channel' is not null and jsonb_typeof(v_filters -> 'channel') <> 'null' and not (jsonb_typeof(v_filters -> 'channel') = 'array' and jsonb_array_length(v_filters -> 'channel') = 0)) or (x."channel")::text = any((case when jsonb_typeof(v_filters -> 'channel') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'channel')) else array[v_filters ->> 'channel'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
     ) c;

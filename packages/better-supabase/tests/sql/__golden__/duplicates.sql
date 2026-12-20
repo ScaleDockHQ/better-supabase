@@ -391,7 +391,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:4a9610b9b6076d047dcad1fdc4a27a06b8b4ac5002dff4b20667f545bc8f7997
+-- @bsb-hash sha256:43e960037334666ef94b254e977fa2f21319ef4867ee909d8b359611095c35e6
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -555,14 +555,7 @@ begin
   end if;
   update "better_supabase"."duplicate_candidates" x set "status" = 'rejected', "decided_by" = auth.uid(), "decided_at" = now()
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'duplicate_candidate.rejected',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."record_a", 'candidateId', v_row."id", 'otherId', v_row."record_b"),
-    'duplicate-candidates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/duplicates'
-  );
+  perform "better_supabase".emit_event('duplicate_candidate.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."record_a", 'candidateId', v_row."id", 'otherId', v_row."record_b"), 'duplicate-candidates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/duplicates');
   perform better_supabase.audit_event(
     event_type => 'duplicate_candidate.rejected',
     category => 'data',
@@ -631,22 +624,8 @@ begin
     and x."record_a" = least(merge_duplicates.keep, merge_duplicates.drop)
     and x."record_b" = greatest(merge_duplicates.keep, merge_duplicates.drop)
     and x."status" in ('open', 'stale');
-  perform "better_supabase".emit_event(
-    'duplicate_merge.created',
-    jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"),
-    'duplicate-merges/' || v_merge."id"::text,
-    (v_merge."tenant_id")::text,
-    null,
-    'better-supabase/duplicates'
-  );
-  perform "better_supabase".emit_event(
-    'subject.merged',
-    jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"),
-    'duplicate-merges/' || v_merge."id"::text,
-    (v_merge."tenant_id")::text,
-    null,
-    'better-supabase/duplicates'
-  );
+  perform "better_supabase".emit_event('duplicate_merge.created', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
+  perform "better_supabase".emit_event('subject.merged', jsonb_build_object('organizationId', v_merge."tenant_id", 'subjectType', v_merge."subject_type", 'subjectId', v_merge."survivor_id", 'mergedId', v_merge."merged_id", 'mergeId', v_merge."id"), 'duplicate-merges/' || v_merge."id"::text, (v_merge."tenant_id")::text, null, 'better-supabase/duplicates');
   perform better_supabase.audit_event(
     event_type => 'subject.merged',
     category => 'data',

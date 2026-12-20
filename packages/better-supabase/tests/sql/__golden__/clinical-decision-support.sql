@@ -730,7 +730,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:358f1548e5b69d21a924f98bf76ea3d0d3d49e7f89c601023e65471dee1a0ac2
+-- @bsb-hash sha256:0a4d77f35f8ff87f408b99fbcc4e8b033114eaa38c5bd099277f72a9d7e03ec6
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -870,14 +870,7 @@ begin
       insert into "better_supabase"."care_alerts" ("tenant_id", "subject_type", "subject_id", "kind", "severity", "source", "rule_id", "order_ids", "message", "details", "fingerprint")
       values (sync_care_alerts.tenant, sync_care_alerts.subject_type, sync_care_alerts.subject_id, v_kind, v_severity, sync_care_alerts.source, v_rule, v_orders, v_message, v_details, v_fingerprint)
       returning * into v_row;
-      perform "better_supabase".emit_event(
-    'care_alert.raised',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"),
-    'care-alerts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+      perform "better_supabase".emit_event('care_alert.raised', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"), 'care-alerts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_alert.raised',
     category => 'data',
@@ -897,14 +890,7 @@ begin
       and x."source" = sync_care_alerts.source and x."status" <> 'resolved' and not (x."fingerprint" = any(v_seen))
     returning x.*
   loop
-    perform "better_supabase".emit_event(
-    'care_alert.resolved',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"),
-    'care-alerts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+    perform "better_supabase".emit_event('care_alert.resolved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"), 'care-alerts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_alert.resolved',
     category => 'data',
@@ -1240,14 +1226,7 @@ begin
     raise exception 'the rule''s medications and bounds do not fit its kind' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
   end;
   if v_created then
-    perform "better_supabase".emit_event(
-    'care_rule.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"),
-    'care-rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+    perform "better_supabase".emit_event('care_rule.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"), 'care-rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_rule.created',
     category => 'configuration',
@@ -1259,14 +1238,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity")
   );
   else
-    perform "better_supabase".emit_event(
-    'care_rule.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"),
-    'care-rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+    perform "better_supabase".emit_event('care_rule.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"), 'care-rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_rule.updated',
     category => 'configuration',
@@ -1311,14 +1283,7 @@ begin
   update "better_supabase"."care_rules" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'care_rule.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"),
-    'care-rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+  perform "better_supabase".emit_event('care_rule.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"), 'care-rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_rule.archived',
     category => 'configuration',
@@ -1362,14 +1327,7 @@ begin
   update "better_supabase"."care_rules" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'care_rule.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"),
-    'care-rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+  perform "better_supabase".emit_event('care_rule.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"), 'care-rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_rule.restored',
     category => 'configuration',
@@ -1411,14 +1369,7 @@ begin
     raise exception 'not allowed to purge care rules' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
   end if;
   delete from "better_supabase"."care_rules" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'care_rule.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"),
-    'care-rules/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+  perform "better_supabase".emit_event('care_rule.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'severity', v_row."severity"), 'care-rules/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_rule.purged',
     category => 'configuration',
@@ -1512,14 +1463,7 @@ begin
     "decision_reason" = v_reason, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'care_alert.decided',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"),
-    'care-alerts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/clinical-decision-support'
-  );
+  perform "better_supabase".emit_event('care_alert.decided', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'kind', v_row."kind", 'severity', v_row."severity", 'source', v_row."source", 'status', v_row."status"), 'care-alerts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/clinical-decision-support');
   perform better_supabase.audit_event(
     event_type => 'care_alert.decided',
     category => 'data',

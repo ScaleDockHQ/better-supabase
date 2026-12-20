@@ -1139,7 +1139,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_196_reports.sql
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:4b44346a2356e905c11583c7d6a3059fe61660347b4f60980d248de194748039
+-- @bsb-hash sha256:729b6f2114699079cf8930f1d204ae86f47d7de4ed5add943dfe0017be0be640
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1731,23 +1731,9 @@ begin
     returning "id" into v_id;
   end if;
   if v_inserted then
-    perform "better_supabase".emit_event(
-    'report.created',
-    jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility),
-    'reports/' || v_id::text,
-    (save_report.tenant)::text,
-    null,
-    'better-supabase/reports'
-  );
+    perform "better_supabase".emit_event('report.created', jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility), 'reports/' || v_id::text, (save_report.tenant)::text, null, 'better-supabase/reports');
   else
-    perform "better_supabase".emit_event(
-    'report.updated',
-    jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility),
-    'reports/' || v_id::text,
-    (save_report.tenant)::text,
-    null,
-    'better-supabase/reports'
-  );
+    perform "better_supabase".emit_event('report.updated', jsonb_build_object('organizationId', save_report.tenant, 'id', v_id, 'name', save_report.name, 'entity', save_report.definition ->> 'entity', 'visibility', save_report.visibility), 'reports/' || v_id::text, (save_report.tenant)::text, null, 'better-supabase/reports');
   end if;
   select * into v_row from "better_supabase"."reports" where "id" = v_id;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'entity', v_row."entity", 'definition', v_row."definition", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -1777,14 +1763,7 @@ begin
     raise exception 'you cannot delete this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."reports" where "id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'report.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"),
-    'reports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reports'
-  );
+  perform "better_supabase".emit_event('report.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"), 'reports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
   return true;
 end;
 $$;
@@ -1927,23 +1906,9 @@ begin
     v_position := v_position + 1;
   end loop;
   if v_inserted then
-    perform "better_supabase".emit_event(
-    'report_dashboard.created',
-    jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility),
-    'report-dashboards/' || v_id::text,
-    (save_report_dashboard.tenant)::text,
-    null,
-    'better-supabase/reports'
-  );
+    perform "better_supabase".emit_event('report_dashboard.created', jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility), 'report-dashboards/' || v_id::text, (save_report_dashboard.tenant)::text, null, 'better-supabase/reports');
   else
-    perform "better_supabase".emit_event(
-    'report_dashboard.updated',
-    jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility),
-    'report-dashboards/' || v_id::text,
-    (save_report_dashboard.tenant)::text,
-    null,
-    'better-supabase/reports'
-  );
+    perform "better_supabase".emit_event('report_dashboard.updated', jsonb_build_object('organizationId', save_report_dashboard.tenant, 'id', v_id, 'name', save_report_dashboard.name, 'visibility', save_report_dashboard.visibility), 'report-dashboards/' || v_id::text, (save_report_dashboard.tenant)::text, null, 'better-supabase/reports');
   end if;
   select * into v_row from "better_supabase"."report_dashboards" where "id" = v_id;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'description', v_row."description", 'visibility', v_row."visibility", 'ownerId', v_row."owner_id", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'panels', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'position', y."position", 'kind', y."kind", 'title', y."title", 'reportId', y."report_id", 'definition', y."definition", 'options', y."options", 'width', y."width") order by y."position") from "better_supabase"."report_panels" y where y."dashboard_id" = v_row."id"), '[]'::jsonb));
@@ -1973,14 +1938,7 @@ begin
     raise exception 'you cannot delete this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."report_dashboards" where "id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'report_dashboard.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"),
-    'report-dashboards/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reports'
-  );
+  perform "better_supabase".emit_event('report_dashboard.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id"), 'report-dashboards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
   return true;
 end;
 $$;
@@ -2097,14 +2055,7 @@ begin
   insert into "better_supabase"."report_exports" ("tenant_id", "report_id", "definition", "extra_filter", "format", "requested_by")
   values (request_report_export.tenant, request_report_export.report_id, v_def, request_report_export.extra_filter, request_report_export.format, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'report_export.requested',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format"),
-    'report-exports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reports'
-  );
+  perform "better_supabase".emit_event('report_export.requested', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
   perform "better_supabase"."enqueue_job"(queue => 'reports_export', payload => jsonb_build_object('exportId', v_row."id"), dedupe_key => 'reports_export:' || v_row."id"::text, dedupe_running => false);
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
@@ -2190,14 +2141,7 @@ begin
   if not found then
     raise exception 'no running export has this id' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event(
-    'report_export.completed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'rowCount', v_row."row_count"),
-    'report-exports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reports'
-  );
+  perform "better_supabase".emit_event('report_export.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'rowCount', v_row."row_count"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
 $$;
@@ -2220,14 +2164,7 @@ begin
   if not found then
     raise exception 'no open export has this id' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  perform "better_supabase".emit_event(
-    'report_export.failed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'error', v_row."error"),
-    'report-exports/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reports'
-  );
+  perform "better_supabase".emit_event('report_export.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'reportId', v_row."report_id", 'format', v_row."format", 'error', v_row."error"), 'report-exports/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reports');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'reportId', v_row."report_id", 'format', v_row."format", 'status', v_row."status", 'requestedBy', v_row."requested_by", 'rowCount', v_row."row_count", 'filePath', v_row."file_path", 'error', v_row."error", 'createdAt', v_row."created_at", 'finishedAt', v_row."finished_at");
 end;
 $$;

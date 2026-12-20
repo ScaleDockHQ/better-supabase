@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:de858b362868e0b301e9491444b53874d1af6c0aa9ede2b92f0f8dc0ba8b4dcb
+-- @bsb-hash sha256:19c92721ab58f454341ed410236d60cfc7359ecf8829f43ffb54e63f34c66356
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -367,28 +367,14 @@ begin
   if v_id is null then
     select max(y."rank") into v_last from "better_supabase"."work_item_specification_lines" y where y."work_item_id" = v_row."id";
     insert into "better_supabase"."work_item_specification_lines" ("tenant_id", "work_item_id", "description", "quantity", "unit", "estimate", "rank")
-    values (
-      v_row."tenant_id",
-      v_row."id",
-      nullif(btrim(upsert_work_item_specification_line.attrs ->> 'description'), ''),
-      nullif(upsert_work_item_specification_line.attrs ->> 'quantity', '')::numeric,
-      nullif(btrim(upsert_work_item_specification_line.attrs ->> 'unit'), ''),
-      nullif(upsert_work_item_specification_line.attrs ->> 'estimate', '')::numeric,
-      coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'rank', ''), case
+    values (v_row."tenant_id", v_row."id", nullif(btrim(upsert_work_item_specification_line.attrs ->> 'description'), ''), nullif(upsert_work_item_specification_line.attrs ->> 'quantity', '')::numeric, nullif(btrim(upsert_work_item_specification_line.attrs ->> 'unit'), ''), nullif(upsert_work_item_specification_line.attrs ->> 'estimate', '')::numeric, coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'rank', ''), case
     when v_last is null then 'V'
     when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
     else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
-  end)
-    )
+  end))
     returning * into v_line;
   else
-    update "better_supabase"."work_item_specification_lines" y
-    set
-      "description" = coalesce(nullif(btrim(upsert_work_item_specification_line.attrs ->> 'description'), ''), "description"),
-      "quantity" = coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'quantity', '')::numeric, "quantity"),
-      "unit" = case when upsert_work_item_specification_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_specification_line.attrs ->> 'unit'), '') else "unit" end,
-      "estimate" = case when upsert_work_item_specification_line.attrs ? 'estimate' then nullif(upsert_work_item_specification_line.attrs ->> 'estimate', '')::numeric else "estimate" end,
-      "rank" = coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'rank', ''), "rank")
+    update "better_supabase"."work_item_specification_lines" y set "description" = coalesce(nullif(btrim(upsert_work_item_specification_line.attrs ->> 'description'), ''), "description"), "quantity" = coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'quantity', '')::numeric, "quantity"), "unit" = case when upsert_work_item_specification_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_specification_line.attrs ->> 'unit'), '') else "unit" end, "estimate" = case when upsert_work_item_specification_line.attrs ? 'estimate' then nullif(upsert_work_item_specification_line.attrs ->> 'estimate', '')::numeric else "estimate" end, "rank" = coalesce(nullif(upsert_work_item_specification_line.attrs ->> 'rank', ''), "rank")
     where y."id" = v_id and y."work_item_id" = v_row."id"
     returning * into v_line;
     if v_line."id" is null then
@@ -462,39 +448,17 @@ begin
   if v_id is null then
     select max(y."rank") into v_last from "better_supabase"."work_item_material_lines" y where y."work_item_id" = v_row."id";
     insert into "better_supabase"."work_item_material_lines" ("tenant_id", "work_item_id", "variant_id", "quantity", "unit", "description", "unit_amount", "unit_cost", "tax_rate_bps", "billable", "rank")
-    values (
-      v_row."tenant_id",
-      v_row."id",
-      nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid,
-      nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric,
-      nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), ''),
-      nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), ''),
-      nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint,
-      nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint,
-      nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer,
-      coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true),
-      coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), case
+    values (v_row."tenant_id", v_row."id", nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), ''), nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), ''), nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint, nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint, nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer, coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true), coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), case
     when v_last is null then 'V'
     when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
     else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
-  end)
-    )
+  end))
     returning * into v_line;
   else
     if exists (select 1 from "better_supabase"."work_item_material_lines" y where y."id" = v_id and y."work_item_id" = v_row."id" and y."invoiced_at" is not null) then
       raise exception 'an invoiced material line can''t change' using errcode = '22023', hint = 'TASK_LINE_INVOICED';
     end if;
-    update "better_supabase"."work_item_material_lines" y
-    set
-      "variant_id" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, "variant_id"),
-      "quantity" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, "quantity"),
-      "unit" = case when upsert_work_item_material_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), '') else "unit" end,
-      "description" = case when upsert_work_item_material_line.attrs ? 'description' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), '') else "description" end,
-      "unit_amount" = case when upsert_work_item_material_line.attrs ? 'unitAmount' then nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint else "unit_amount" end,
-      "unit_cost" = case when upsert_work_item_material_line.attrs ? 'unitCost' then nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint else "unit_cost" end,
-      "tax_rate_bps" = case when upsert_work_item_material_line.attrs ? 'taxRateBps' then nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer else "tax_rate_bps" end,
-      "billable" = case when upsert_work_item_material_line.attrs ? 'billable' then coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true) else "billable" end,
-      "rank" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), "rank")
+    update "better_supabase"."work_item_material_lines" y set "variant_id" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, "variant_id"), "quantity" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, "quantity"), "unit" = case when upsert_work_item_material_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), '') else "unit" end, "description" = case when upsert_work_item_material_line.attrs ? 'description' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), '') else "description" end, "unit_amount" = case when upsert_work_item_material_line.attrs ? 'unitAmount' then nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint else "unit_amount" end, "unit_cost" = case when upsert_work_item_material_line.attrs ? 'unitCost' then nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint else "unit_cost" end, "tax_rate_bps" = case when upsert_work_item_material_line.attrs ? 'taxRateBps' then nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer else "tax_rate_bps" end, "billable" = case when upsert_work_item_material_line.attrs ? 'billable' then coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true) else "billable" end, "rank" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), "rank")
     where y."id" = v_id and y."work_item_id" = v_row."id"
     returning * into v_line;
     if v_line."id" is null then
@@ -523,21 +487,7 @@ create or replace function "better_supabase"."list_work_item_materials" (
   security definer
   set search_path = ''
   as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-      'id', y."id",
-      'taskId', y."work_item_id",
-      'variantId', y."variant_id",
-      'description', y."description",
-      'quantity', y."quantity",
-      'unit', y."unit",
-      'unitAmount', y."unit_amount",
-      'unitCost', y."unit_cost",
-      'taxRateBps', y."tax_rate_bps",
-      'billable', y."billable",
-      'invoicedAt', y."invoiced_at",
-      'invoiceRef', y."invoice_ref",
-      'rank', y."rank"
-    ) order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_material_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
@@ -887,38 +837,24 @@ begin
       if new."state" = 'completed' and new."progress" is not null then
         new."progress" := 100;
       end if;
-      perform "better_supabase".emit_event(
-    'work_item.closed',
-    jsonb_build_object(
+      perform "better_supabase".emit_event('work_item.closed', jsonb_build_object(
         'organizationId', new."tenant_id",
         'workItemId', new."id",
         'subjectType', 'work_item',
         'subjectId', new."id"::text,
         'title', new."title", 'state', new."state", 'closeReason', new."close_reason", 'note', coalesce(nullif(current_setting('bsb.close_note', true), ''), new."close_note"), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-      ),
-    'work_items/' || new."id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      ), 'work_items/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
     elsif not (new."state" in ('completed', 'canceled')) and old."state" in ('completed', 'canceled') then
       new."closed_at" := null;
       new."close_reason" := null;
       new."close_note" := null;
-      perform "better_supabase".emit_event(
-    'work_item.reopened',
-    jsonb_build_object(
+      perform "better_supabase".emit_event('work_item.reopened', jsonb_build_object(
         'organizationId', new."tenant_id",
         'workItemId', new."id",
         'subjectType', 'work_item',
         'subjectId', new."id"::text,
         'title', new."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-      ),
-    'work_items/' || new."id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      ), 'work_items/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/tasks');
     end if;
   end if;
   new."updated_at" := now();
@@ -1056,15 +992,10 @@ begin
     insert into "better_supabase"."work_items" ("tenant_id", "number", "identifier", "title", "body", "parent_id", "team_id", "work_project_id", "iteration_id",
       "priority", "estimate", "progress", "start_at", "end_at", "due_at", "due_on", "pipeline_id", "stage_id", "created_by")
     values (create_work_item.tenant, v_seq, v_identifier, trim(create_work_item.attrs ->> 'title'), create_work_item.attrs ->> 'body',
-      (create_work_item.attrs ->> 'parentId')::uuid,
-      (create_work_item.attrs ->> 'teamId')::uuid,
-      (create_work_item.attrs ->> 'workProjectId')::uuid,
+      (create_work_item.attrs ->> 'parentId')::uuid, (create_work_item.attrs ->> 'teamId')::uuid, (create_work_item.attrs ->> 'workProjectId')::uuid,
       (create_work_item.attrs ->> 'iterationId')::uuid, coalesce((create_work_item.attrs ->> 'priority')::smallint, 0),
       (create_work_item.attrs ->> 'estimate')::numeric, (create_work_item.attrs ->> 'progress')::smallint,
-      (create_work_item.attrs ->> 'startAt')::timestamptz,
-      (create_work_item.attrs ->> 'endAt')::timestamptz,
-      (create_work_item.attrs ->> 'dueAt')::timestamptz,
-      (create_work_item.attrs ->> 'dueOn')::date,
+      (create_work_item.attrs ->> 'startAt')::timestamptz, (create_work_item.attrs ->> 'endAt')::timestamptz, (create_work_item.attrs ->> 'dueAt')::timestamptz, (create_work_item.attrs ->> 'dueOn')::date,
       (create_work_item.attrs ->> 'pipelineId')::uuid, (create_work_item.attrs ->> 'stageId')::uuid, auth.uid())
     returning "id" into v_id;
   exception when check_violation or invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range or foreign_key_violation then
@@ -1093,20 +1024,7 @@ begin
         raise exception 'attach only your own files in this organization that aren''t on another subject' using errcode = '22023', hint = 'TASK_ATTACHMENTS_INVALID';
       end if;
     end if;
-  perform "better_supabase".emit_event(
-    'work_item.created',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.created', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_work_item_create"(uuid)');
   begin
@@ -1136,27 +1054,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
@@ -1316,20 +1214,7 @@ begin
     end;
   end loop;
   for v_row in select * from "better_supabase"."work_items" x where x."id" = any (v_touched) loop
-    perform "better_supabase".emit_event(
-    'work_item.updated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'workItemId')::uuid = v_row."id"), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'workItemId')::uuid = v_row."id"), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
@@ -1403,20 +1288,7 @@ begin
     end if;
   end if;
   if cardinality(v_added) > 0 then
-    perform "better_supabase".emit_event(
-    'work_item.assigned',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'assigneeIds', to_jsonb(v_users), 'addedIds', to_jsonb(v_added), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.assigned', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'assigneeIds', to_jsonb(v_users), 'addedIds', to_jsonb(v_added), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return cardinality(v_users);
 end;
@@ -1454,35 +1326,9 @@ begin
     return false;
   end if;
   if archive_work_item.archived then
-    perform "better_supabase".emit_event(
-    'work_item.archived',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   elsif v_was is not null then
-    perform "better_supabase".emit_event(
-    'work_item.restored',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return true;
 end;
@@ -1526,35 +1372,9 @@ begin
   loop
     v_ids := array_append(v_ids, v_row."id");
     if archive_work_items.archived then
-      perform "better_supabase".emit_event(
-    'work_item.archived',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      perform "better_supabase".emit_event('work_item.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
     elsif v_row."id" = any (v_was) then
-      perform "better_supabase".emit_event(
-    'work_item.restored',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      perform "better_supabase".emit_event('work_item.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
     end if;
   end loop;
   return jsonb_build_object(
@@ -1593,20 +1413,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'work_item.purged',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -1642,20 +1449,7 @@ begin
     select * from removed
   loop
     v_ids := array_append(v_ids, v_row."id");
-    perform "better_supabase".emit_event(
-    'work_item.purged',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   return jsonb_build_object(
     'ids', to_jsonb(v_ids),
@@ -1744,27 +1538,7 @@ create or replace function "better_supabase"."list_work_items" (
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as value, x."number" as number
     from "better_supabase"."work_items" x
     where x."tenant_id" = list_work_items.tenant and x."archived_at" is null
@@ -1841,118 +1615,13 @@ begin
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -1977,118 +1646,13 @@ begin
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -2137,145 +1701,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -2319,145 +1758,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -2466,13 +1780,7 @@ begin
         and (v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x."state" = 'triage'))
         and (v_filters ->> 'milestoneId' is null or x."milestone_id" = (v_filters ->> 'milestoneId')::uuid)
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
-        and (v_after is null or (
-          x."number" <= (v_after ->> 0)::bigint
-          and (
-            (x."number" < (v_after ->> 0)::bigint)
-            or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."number" <= (v_after ->> 0)::bigint and ((x."number" < (v_after ->> 0)::bigint) or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2507,145 +1815,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -2689,145 +1872,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."number")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -2836,13 +1894,7 @@ begin
         and (v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x."state" = 'triage'))
         and (v_filters ->> 'milestoneId' is null or x."milestone_id" = (v_filters ->> 'milestoneId')::uuid)
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
-        and (v_after is null or (
-          x."number" <= (v_after ->> 0)::bigint
-          and (
-            (x."number" < (v_after ->> 0)::bigint)
-            or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."number" <= (v_after ->> 0)::bigint and ((x."number" < (v_after ->> 0)::bigint) or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."number" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2877,145 +1929,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3059,145 +1986,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((lower(x."title"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3206,13 +2008,7 @@ begin
         and (v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x."state" = 'triage'))
         and (v_filters ->> 'milestoneId' is null or x."milestone_id" = (v_filters ->> 'milestoneId')::uuid)
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3247,145 +2043,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3429,145 +2100,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((coalesce(x."due_at", 'infinity'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3576,13 +2122,7 @@ begin
         and (v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x."state" = 'triage'))
         and (v_filters ->> 'milestoneId' is null or x."milestone_id" = (v_filters ->> 'milestoneId')::uuid)
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."due_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."due_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."due_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."due_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."due_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."due_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3617,145 +2157,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3799,145 +2214,20 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."work_items" x
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -3946,13 +2236,7 @@ begin
         and (v_filters ->> 'triage' is null or (v_filters ->> 'triage')::boolean = (x."state" = 'triage'))
         and (v_filters ->> 'milestoneId' is null or x."milestone_id" = (v_filters ->> 'milestoneId')::uuid)
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3967,118 +2251,13 @@ begin
       where x."tenant_id" = page_work_items.tenant
         and x."archived_at" is null
         and true
-        and (
-      not (
-        v_filters -> 'state' is not null
-        and jsonb_typeof(v_filters -> 'state') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'state') = 'array'
-          and jsonb_array_length(v_filters -> 'state') = 0
-        )
-      )
-      or (x."state")::text = any((case
-        when jsonb_typeof(v_filters -> 'state') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'state'))
-        else array[v_filters ->> 'state']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'teamId' is not null
-        and jsonb_typeof(v_filters -> 'teamId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'teamId') = 'array'
-          and jsonb_array_length(v_filters -> 'teamId') = 0
-        )
-      )
-      or x."team_id" = any((case
-        when jsonb_typeof(v_filters -> 'teamId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'teamId'))
-        else array[v_filters ->> 'teamId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'projectId' is not null
-        and jsonb_typeof(v_filters -> 'projectId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'projectId') = 'array'
-          and jsonb_array_length(v_filters -> 'projectId') = 0
-        )
-      )
-      or x."work_project_id" = any((case
-        when jsonb_typeof(v_filters -> 'projectId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'projectId'))
-        else array[v_filters ->> 'projectId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'iterationId' is not null
-        and jsonb_typeof(v_filters -> 'iterationId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'iterationId') = 'array'
-          and jsonb_array_length(v_filters -> 'iterationId') = 0
-        )
-      )
-      or x."iteration_id" = any((case
-        when jsonb_typeof(v_filters -> 'iterationId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'iterationId'))
-        else array[v_filters ->> 'iterationId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'parentId' is not null
-        and jsonb_typeof(v_filters -> 'parentId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'parentId') = 'array'
-          and jsonb_array_length(v_filters -> 'parentId') = 0
-        )
-      )
-      or x."parent_id" = any((case
-        when jsonb_typeof(v_filters -> 'parentId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'parentId'))
-        else array[v_filters ->> 'parentId']
-      end)::uuid[])
-    )
-        and (not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      ) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (
-      not (
-        v_filters -> 'assigneeId' is not null
-        and jsonb_typeof(v_filters -> 'assigneeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'assigneeId') = 'array'
-          and jsonb_array_length(v_filters -> 'assigneeId') = 0
-        )
-      )
-      or y."user_id" = any((case
-        when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'assigneeId'))
-        else array[v_filters ->> 'assigneeId']
-      end)::uuid[])
-    )))
+        and (not (v_filters -> 'state' is not null and jsonb_typeof(v_filters -> 'state') <> 'null' and not (jsonb_typeof(v_filters -> 'state') = 'array' and jsonb_array_length(v_filters -> 'state') = 0)) or (x."state")::text = any((case when jsonb_typeof(v_filters -> 'state') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'state')) else array[v_filters ->> 'state'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'teamId' is not null and jsonb_typeof(v_filters -> 'teamId') <> 'null' and not (jsonb_typeof(v_filters -> 'teamId') = 'array' and jsonb_array_length(v_filters -> 'teamId') = 0)) or x."team_id" = any((case when jsonb_typeof(v_filters -> 'teamId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'teamId')) else array[v_filters ->> 'teamId'] end)::uuid[]))
+        and (not (v_filters -> 'projectId' is not null and jsonb_typeof(v_filters -> 'projectId') <> 'null' and not (jsonb_typeof(v_filters -> 'projectId') = 'array' and jsonb_array_length(v_filters -> 'projectId') = 0)) or x."work_project_id" = any((case when jsonb_typeof(v_filters -> 'projectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'projectId')) else array[v_filters ->> 'projectId'] end)::uuid[]))
+        and (not (v_filters -> 'iterationId' is not null and jsonb_typeof(v_filters -> 'iterationId') <> 'null' and not (jsonb_typeof(v_filters -> 'iterationId') = 'array' and jsonb_array_length(v_filters -> 'iterationId') = 0)) or x."iteration_id" = any((case when jsonb_typeof(v_filters -> 'iterationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'iterationId')) else array[v_filters ->> 'iterationId'] end)::uuid[]))
+        and (not (v_filters -> 'parentId' is not null and jsonb_typeof(v_filters -> 'parentId') <> 'null' and not (jsonb_typeof(v_filters -> 'parentId') = 'array' and jsonb_array_length(v_filters -> 'parentId') = 0)) or x."parent_id" = any((case when jsonb_typeof(v_filters -> 'parentId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'parentId')) else array[v_filters ->> 'parentId'] end)::uuid[]))
+        and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or exists (select 1 from "better_supabase"."work_item_assignees" y where y."work_item_id" = x."id" and (not (v_filters -> 'assigneeId' is not null and jsonb_typeof(v_filters -> 'assigneeId') <> 'null' and not (jsonb_typeof(v_filters -> 'assigneeId') = 'array' and jsonb_array_length(v_filters -> 'assigneeId') = 0)) or y."user_id" = any((case when jsonb_typeof(v_filters -> 'assigneeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'assigneeId')) else array[v_filters ->> 'assigneeId'] end)::uuid[]))))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'open') = 'array' then v_filters #>> '{open,0}' else v_filters ->> 'open' end, '') = 'true', false) or x."closed_at" is null)
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'ready') = 'array' then v_filters #>> '{ready,0}' else v_filters ->> 'ready' end, '') = 'true', false) or (x."waiting_on" = 0 and x."closed_at" is null))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'waiting') = 'array' then v_filters #>> '{waiting,0}' else v_filters ->> 'waiting' end, '') = 'true', false) or (x."waiting_on" > 0 and x."closed_at" is null))
@@ -4212,27 +2391,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
@@ -4276,9 +2435,7 @@ begin
     insert into "better_supabase"."milestones" ("tenant_id", "work_project_id", "name", "description", "target_on", "rank")
     values (save_milestone.tenant, v_project."id", save_milestone.attrs ->> 'name', nullif(save_milestone.attrs ->> 'description', ''), nullif(save_milestone.attrs ->> 'targetOn', '')::date, coalesce(nullif(save_milestone.attrs ->> 'rank', ''), 'V'))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'work_project_milestone.created',
-    jsonb_build_object(
+    perform "better_supabase".emit_event('work_project_milestone.created', jsonb_build_object(
       'organizationId', v_row."tenant_id",
       'workProjectId', v_row."work_project_id",
       'milestoneId', v_row."id",
@@ -4286,12 +2443,7 @@ begin
       'subjectId', v_row."id"::text,
       'key', v_project."key",
       'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'milestones/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   else
     update "better_supabase"."milestones" x set
       "name" = coalesce(save_milestone.attrs ->> 'name', x."name"),
@@ -4304,9 +2456,7 @@ begin
     if v_row."id" is null then
       raise exception 'milestone not found' using errcode = 'P0002', hint = 'TASK_MILESTONE_NOT_FOUND';
     end if;
-    perform "better_supabase".emit_event(
-    'work_project_milestone.updated',
-    jsonb_build_object(
+    perform "better_supabase".emit_event('work_project_milestone.updated', jsonb_build_object(
       'organizationId', v_row."tenant_id",
       'workProjectId', v_row."work_project_id",
       'milestoneId', v_row."id",
@@ -4314,12 +2464,7 @@ begin
       'subjectId', v_row."id"::text,
       'key', v_project."key",
       'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'milestones/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return to_jsonb(v_row);
 end;
@@ -4371,9 +2516,7 @@ begin
   end if;
   select * into v_project from "better_supabase"."work_projects" p
   where p."id" = v_row."work_project_id";
-  perform "better_supabase".emit_event(
-    'work_project_milestone.deleted',
-    jsonb_build_object(
+  perform "better_supabase".emit_event('work_project_milestone.deleted', jsonb_build_object(
       'organizationId', v_row."tenant_id",
       'workProjectId', v_row."work_project_id",
       'milestoneId', v_row."id",
@@ -4381,12 +2524,7 @@ begin
       'subjectId', v_row."id"::text,
       'key', v_project."key",
       'name', v_row."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'milestones/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    ), 'milestones/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -4744,36 +2882,22 @@ begin
     and task."iteration_id" = ended."id"
     and task."state" not in ('completed', 'canceled');
   for v_iteration in select * from "better_supabase"."iterations" i where i."starts_on" = current_date loop
-    perform "better_supabase".emit_event(
-    'iteration.started',
-    jsonb_build_object(
+    perform "better_supabase".emit_event('iteration.started', jsonb_build_object(
         'organizationId', v_iteration."tenant_id",
         'iterationId', v_iteration."id",
         'subjectType', 'iteration',
         'subjectId', v_iteration."id"::text,
         'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-      ),
-    'iterations/' || v_iteration."id"::text,
-    (v_iteration."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      ), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   for v_iteration in select * from "better_supabase"."iterations" i where i."ends_on" = current_date - 1 loop
-    perform "better_supabase".emit_event(
-    'iteration.completed',
-    jsonb_build_object(
+    perform "better_supabase".emit_event('iteration.completed', jsonb_build_object(
         'organizationId', v_iteration."tenant_id",
         'iterationId', v_iteration."id",
         'subjectType', 'iteration',
         'subjectId', v_iteration."id"::text,
         'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-      ),
-    'iterations/' || v_iteration."id"::text,
-    (v_iteration."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      ), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end loop;
   return v_count;
 end;
@@ -4835,20 +2959,7 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation then
     raise exception 'a checklist item needs a title of 1 to 500 characters and a valid rank' using errcode = '22023', hint = 'TASK_CHECKLIST_ITEM_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'work_item.updated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'fields', jsonb_build_array('checklist'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('checklist'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return (select jsonb_build_object('id', y."id", 'workItemId', y."work_item_id", 'title', y."title", 'done', y."done", 'doneAt', y."done_at", 'doneBy', y."done_by", 'rank', y."rank", 'createdAt', y."created_at") from "better_supabase"."work_item_checklist_items" y where y."id" = v_id);
 end;
 $$;
@@ -4881,20 +2992,7 @@ begin
     return false;
   end if;
   delete from "better_supabase"."work_item_checklist_items" y where y."id" = delete_work_item_checklist_item.checklist_item;
-  perform "better_supabase".emit_event(
-    'work_item.updated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'fields', jsonb_build_array('checklist'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('checklist'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -4958,27 +3056,7 @@ create or replace function "better_supabase"."get_work_item" (
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = get_work_item.task
 $$;
 
@@ -5026,20 +3104,7 @@ begin
     on conflict ("tenant_id", "subject_type", "subject_id")
     do update set "dtstart" = excluded."dtstart", "tzid" = excluded."tzid", "rrule" = excluded."rrule";
   end if;
-  perform "better_supabase".emit_event(
-    'work_item.updated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'fields', jsonb_build_array('recurrence'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('recurrence'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -5061,27 +3126,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) -> 'recurrence' from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -5139,27 +3184,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
   end if;
   v_shift := coalesce(repeat_work_item.due_at - coalesce(v_src."due_at", v_src."end_at", v_src."start_at"), interval '0');
@@ -5196,27 +3221,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_id);
 end;
 $$;
@@ -5311,28 +3316,9 @@ begin
   begin
     if v_id is null then
       insert into "better_supabase"."work_projects" ("tenant_id", "key", "name", "owner_id", "description", "team_id", "priority", "icon", "color", "rank", "health", "health_at", "start_resolution", "target_resolution", "completed_at", "canceled_at", "status", "start_on", "target_on", "budget_amount", "budget_currency", "budget_hours")
-      values (upsert_work_project.tenant,
-        upper(upsert_work_project.attrs ->> 'key'),
-        upsert_work_project.attrs ->> 'name',
-        (upsert_work_project.attrs ->> 'ownerId')::uuid,
-        nullif(upsert_work_project.attrs ->> 'description', '')::text,
-        nullif(upsert_work_project.attrs ->> 'teamId', '')::uuid,
-        coalesce(nullif(upsert_work_project.attrs ->> 'priority', '')::smallint, 0),
-        nullif(upsert_work_project.attrs ->> 'icon', '')::text,
-        nullif(upsert_work_project.attrs ->> 'color', '')::text,
-        coalesce(nullif(upsert_work_project.attrs ->> 'rank', ''), 'V'),
-        nullif(upsert_work_project.attrs ->> 'health', '')::text,
-        nullif(upsert_work_project.attrs ->> 'healthAt', '')::timestamptz,
-        nullif(upsert_work_project.attrs ->> 'startResolution', '')::text,
-        nullif(upsert_work_project.attrs ->> 'targetResolution', '')::text,
-        nullif(upsert_work_project.attrs ->> 'completedAt', '')::timestamptz,
-        nullif(upsert_work_project.attrs ->> 'canceledAt', '')::timestamptz,
-        coalesce(upsert_work_project.attrs ->> 'status', 'planned'),
-        (upsert_work_project.attrs ->> 'startOn')::date,
-        (upsert_work_project.attrs ->> 'targetOn')::date,
-        (upsert_work_project.attrs ->> 'budgetAmount')::bigint,
-        upper(upsert_work_project.attrs ->> 'budgetCurrency'),
-        (upsert_work_project.attrs ->> 'budgetHours')::numeric)
+      values (upsert_work_project.tenant, upper(upsert_work_project.attrs ->> 'key'), upsert_work_project.attrs ->> 'name', (upsert_work_project.attrs ->> 'ownerId')::uuid, nullif(upsert_work_project.attrs ->> 'description', '')::text, nullif(upsert_work_project.attrs ->> 'teamId', '')::uuid, coalesce(nullif(upsert_work_project.attrs ->> 'priority', '')::smallint, 0), nullif(upsert_work_project.attrs ->> 'icon', '')::text, nullif(upsert_work_project.attrs ->> 'color', '')::text, coalesce(nullif(upsert_work_project.attrs ->> 'rank', ''), 'V'), nullif(upsert_work_project.attrs ->> 'health', '')::text, nullif(upsert_work_project.attrs ->> 'healthAt', '')::timestamptz, nullif(upsert_work_project.attrs ->> 'startResolution', '')::text, nullif(upsert_work_project.attrs ->> 'targetResolution', '')::text, nullif(upsert_work_project.attrs ->> 'completedAt', '')::timestamptz, nullif(upsert_work_project.attrs ->> 'canceledAt', '')::timestamptz,
+        coalesce(upsert_work_project.attrs ->> 'status', 'planned'), (upsert_work_project.attrs ->> 'startOn')::date, (upsert_work_project.attrs ->> 'targetOn')::date,
+        (upsert_work_project.attrs ->> 'budgetAmount')::bigint, upper(upsert_work_project.attrs ->> 'budgetCurrency'), (upsert_work_project.attrs ->> 'budgetHours')::numeric)
       returning "id" into v_id;
     else
       update "better_supabase"."work_projects" x set
@@ -5378,41 +3364,13 @@ begin
   end;
   select * into v_project from "better_supabase"."work_projects" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event(
-    'work_project.created',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_project.created', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
   else
-    perform "better_supabase".emit_event(
-    'work_project.updated',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_project.updated', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
     if v_project."archived_at" is not null and v_was is null then
-      perform "better_supabase".emit_event(
-    'work_project.archived',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      perform "better_supabase".emit_event('work_project.archived', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
     elsif v_project."archived_at" is null and v_was is not null then
-      perform "better_supabase".emit_event(
-    'work_project.restored',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      perform "better_supabase".emit_event('work_project.restored', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
     end if;
   end if;
 
@@ -5459,32 +3417,11 @@ begin
   if v_project."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'work_project.updated',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_project.updated', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
   if archive_work_project.archived and v_was is null then
-    perform "better_supabase".emit_event(
-    'work_project.archived',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_project.archived', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
   elsif not archive_work_project.archived and v_was is not null then
-    perform "better_supabase".emit_event(
-    'work_project.restored',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_project.restored', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return true;
 end;
@@ -5519,14 +3456,7 @@ begin
   end if;
   update "better_supabase"."work_items" y set "work_project_id" = null where y."work_project_id" = v_project."id";
   delete from "better_supabase"."work_projects" x where x."id" = v_project."id";
-  perform "better_supabase".emit_event(
-    'work_project.deleted',
-    jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'work_projects/' || v_project."id"::text,
-    (v_project."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_project.deleted', jsonb_build_object('organizationId', v_project."tenant_id", 'workProjectId', v_project."id", 'subjectType', 'work_project', 'subjectId', v_project."id"::text, 'key', v_project."key", 'name', v_project."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_projects/' || v_project."id"::text, (v_project."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -5581,36 +3511,8 @@ begin
       select (case v_facet when 'status' then (x."status"::text)::text end) as v
       from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
@@ -5627,36 +3529,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
@@ -5685,36 +3559,8 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -5738,45 +3584,11 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5797,36 +3609,8 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -5850,45 +3634,11 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5909,36 +3659,8 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -5962,45 +3684,11 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."key" <= (v_after ->> 0)::text
-          and (
-            (x."key" < (v_after ->> 0)::text)
-            or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6021,36 +3709,8 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -6074,45 +3734,11 @@ begin
     from (
       select * from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6125,36 +3751,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."work_projects" x
       where x."tenant_id" = page_work_projects.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id" = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id" = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::uuid[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false) or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
       limit v_total_cap + 1
@@ -6237,23 +3835,9 @@ begin
   end;
   select * into v_iteration from "better_supabase"."iterations" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event(
-    'iteration.created',
-    jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'iterations/' || v_iteration."id"::text,
-    (v_iteration."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('iteration.created', jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   else
-    perform "better_supabase".emit_event(
-    'iteration.updated',
-    jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'iterations/' || v_iteration."id"::text,
-    (v_iteration."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('iteration.updated', jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return (select to_jsonb(x) from "better_supabase"."iterations" x where x."id" = v_id);
 end;
@@ -6347,14 +3931,7 @@ begin
   if v_iteration."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'iteration.deleted',
-    jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'),
-    'iterations/' || v_iteration."id"::text,
-    (v_iteration."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('iteration.deleted', jsonb_build_object('organizationId', v_iteration."tenant_id", 'iterationId', v_iteration."id", 'subjectType', 'iteration', 'subjectId', v_iteration."id"::text, 'name', v_iteration."name", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'iterations/' || v_iteration."id"::text, (v_iteration."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -6418,20 +3995,7 @@ begin
     if v_next is distinct from v_was then
       update "better_supabase"."work_items" x set "waiting_on" = v_next where x."id" = v_row."id" returning * into v_row;
       if v_next = 0 and v_row."closed_at" is null then
-        perform "better_supabase".emit_event(
-    'work_item.unblocked',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'waitingOn', 0, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+        perform "better_supabase".emit_event('work_item.unblocked', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'waitingOn', 0, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
       end if;
     end if;
   end loop;
@@ -6591,27 +4155,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -6723,27 +4267,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) order by array_position(v_ids, x."id")) from "better_supabase"."work_items" x where x."id" = any (v_ids)), '[]'::jsonb),
     'keys', coalesce((select jsonb_object_agg(k.key, v_ids[(k.value #>> '{}')::integer]) from jsonb_each(v_keys) k), '{}'::jsonb));
 end;
@@ -6819,20 +4343,7 @@ begin
   if v_row."delegate_profile" is not null and not (v_row."delegate_profile" ->> 'name' is not distinct from v_actor ->> 'name' and (v_row."delegate_profile" ->> 'userId') is not distinct from auth.uid()::text) then
     update "better_supabase"."work_items" x set "delegate_profile" = null where x."id" = v_row."id";
   end if;
-  perform "better_supabase".emit_event(
-    'work_item.claimed',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(claim_work_item.profile) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(claim_work_item.profile) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.claimed', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(claim_work_item.profile) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(claim_work_item.profile) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return jsonb_build_object('task', (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -6854,27 +4365,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id"), 'claim', jsonb_build_object('token', v_claim."token", 'epoch', v_claim."epoch", 'holderId', v_claim."holder_id", 'profile', v_claim."profile", 'claimedAt', v_claim."claimed_at", 'expiresAt', v_claim."expires_at"));
 end;
 $$;
@@ -7022,20 +4513,7 @@ begin
   end if;
   update "better_supabase"."work_item_claims" c set "expires_at" = now(), "expired_at" = now() where c."work_item_id" = release_work_item_claim.task;
   select * into v_row from "better_supabase"."work_items" x where x."id" = release_work_item_claim.task;
-  perform "better_supabase".emit_event(
-    'work_item.released',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'note', nullif(trim(release_work_item_claim.note), ''), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.released', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'note', nullif(trim(release_work_item_claim.note), ''), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return true;
 end;
 $$;
@@ -7096,35 +4574,9 @@ begin
   v_added := found;
   delete from "better_supabase"."work_item_claims" c where c."work_item_id" = v_row."id" and c."holder_id" is distinct from delegate_work_item.to_user;
   update "better_supabase"."work_items" x set "delegate_profile" = case when v_name is null then null else jsonb_build_object('name', v_name, 'userId', delegate_work_item.to_user) end where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'work_item.delegated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'delegateId', delegate_work_item.to_user, 'toProfile', v_name, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(delegate_work_item.profile) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(delegate_work_item.profile) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.delegated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'delegateId', delegate_work_item.to_user, 'toProfile', v_name, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(delegate_work_item.profile) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(delegate_work_item.profile) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   if v_added then
-    perform "better_supabase".emit_event(
-    'work_item.assigned',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'assigneeIds', to_jsonb(array(select y."user_id" from "better_supabase"."work_item_assignees" y where y."work_item_id" = v_row."id")), 'addedIds', jsonb_build_array(delegate_work_item.to_user), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.assigned', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'assigneeIds', to_jsonb(array(select y."user_id" from "better_supabase"."work_item_assignees" y where y."work_item_id" = v_row."id")), 'addedIds', jsonb_build_array(delegate_work_item.to_user), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
@@ -7147,27 +4599,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -7220,20 +4652,7 @@ begin
     v_count := v_count + 1;
     select * into v_row from "better_supabase"."work_items" x where x."id" = v_claim."work_item_id";
     if found and v_row."closed_at" is null then
-      perform "better_supabase".emit_event(
-    'work_item.claim_expired',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'returnStageId', v_row."stage_id", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+      perform "better_supabase".emit_event('work_item.claim_expired', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'holderId', v_claim."holder_id", 'epoch', v_claim."epoch", 'expiresAt', v_claim."expires_at", 'returnStageId', v_row."stage_id", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(v_claim."profile") ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
     end if;
   end loop;
   return v_count;
@@ -7301,20 +4720,7 @@ begin
       jsonb_build_object('mentions', to_jsonb(v_ask)), '{}');
   end if;
   select * into v_row from "better_supabase"."work_items" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'work_item.held',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'kind', hold_work_item.kind, 'note', v_note, 'askUserIds', to_jsonb(v_ask), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.held', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'kind', hold_work_item.kind, 'note', v_note, 'askUserIds', to_jsonb(v_ask), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -7336,27 +4742,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -7402,20 +4788,7 @@ begin
   end if;
   v_kind := v_row."hold_kind";
   update "better_supabase"."work_items" x set "held_at" = null, "hold_kind" = null, "hold_return_stage_id" = null where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'work_item.hold_released',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'kind', v_kind, 'returnStageId', v_row."stage_id", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.hold_released', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'kind', v_kind, 'returnStageId', v_row."stage_id", 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -7437,27 +4810,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -7529,27 +4882,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
   end if;
   if close_work_item.outcome <> 'open' and v_row."closed_at" is not null then
@@ -7584,20 +4917,7 @@ begin
   perform set_config('bsb.close_note', '', true);
   select * into v_row from "better_supabase"."work_items" x where x."id" = v_row."id";
   if close_work_item.outcome = 'failed' then
-    perform "better_supabase".emit_event(
-    'work_item.failed',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'note', v_note, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+    perform "better_supabase".emit_event('work_item.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'note', v_note, 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   end if;
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
@@ -7620,27 +4940,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -7729,20 +5029,7 @@ begin
   v_rank := "better_supabase"."rank_between"(v_prev, v_next);
   update "better_supabase"."work_items" x set "stage_id" = v_stage, "rank" = v_rank where x."id" = v_row."id";
   select * into v_row from "better_supabase"."work_items" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'work_item.updated',
-    jsonb_build_object(
-      'organizationId', v_row."tenant_id",
-      'workItemId', v_row."id",
-      'subjectType', 'work_item',
-      'subjectId', v_row."id"::text,
-      'title', v_row."title", 'fields', jsonb_build_array('stageId', 'rank'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'
-    ),
-    'work_items/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'workItemId', v_row."id", 'subjectType', 'work_item', 'subjectId', v_row."id"::text, 'title', v_row."title", 'fields', jsonb_build_array('stageId', 'rank'), 'actorId', auth.uid(), 'actorKind', "better_supabase"."work_item_actor"(null) ->> 'kind', 'actorName', "better_supabase"."work_item_actor"(null) ->> 'name'), 'work_items/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/tasks');
   return (select to_jsonb(x)
     || jsonb_build_object('number', x."number"::text)
     || jsonb_build_object(
@@ -7764,27 +5051,7 @@ begin
           and ch."archived_at" is null
       )
     )
-    || jsonb_build_object(
-      'checklist', (
-        select jsonb_build_object(
-          'total', count(*),
-          'done', count(*) filter (where rk."done")
-        )
-        from "better_supabase"."work_item_checklist_items" rk
-        where rk."work_item_id" = x."id"
-      ),
-      'recurrence', (
-        select jsonb_build_object(
-          'rrule', rr."rrule",
-          'tzid', rr."tzid",
-          'dtstart', rr."dtstart"
-        )
-        from "better_supabase"."recurrence_rules" rr
-        where rr."tenant_id" = x."tenant_id"
-          and rr."subject_type" = 'work_item'
-          and rr."subject_id" = x."id"::text
-      )
-    )
+    || jsonb_build_object('checklist', (select jsonb_build_object('total', count(*), 'done', count(*) filter (where rk."done")) from "better_supabase"."work_item_checklist_items" rk where rk."work_item_id" = x."id"), 'recurrence', (select jsonb_build_object('rrule', rr."rrule", 'tzid', rr."tzid", 'dtstart', rr."dtstart") from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = x."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = x."id"::text))
     || jsonb_build_object('claim', "better_supabase"."work_item_claim"(x."id")) from "better_supabase"."work_items" x where x."id" = v_row."id");
 end;
 $$;
@@ -8022,14 +5289,7 @@ begin
   values (v_tenant, add_work_item_blocker.task, add_work_item_blocker.kind, add_work_item_blocker.subject_type, add_work_item_blocker.subject_id, add_work_item_blocker.note)
   returning id into v_id;
   
-  perform "better_supabase".emit_event(
-    'work_item.blocker_added',
-    jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id),
-    'work_items/' || add_work_item_blocker.task::text,
-    (v_tenant)::text,
-    'task.blocker_added:' || v_id::text,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.blocker_added', jsonb_build_object('organizationId', v_tenant, 'workItemId', add_work_item_blocker.task, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_id, 'kind', add_work_item_blocker.kind, 'subjectType', add_work_item_blocker.subject_type, 'subjectId', add_work_item_blocker.subject_id), 'work_items/' || add_work_item_blocker.task::text, (v_tenant)::text, 'task.blocker_added:' || v_id::text, 'better-supabase/tasks');
   return v_id;
 end;
 $$;
@@ -8076,14 +5336,7 @@ begin
   select x."title" into v_title from "better_supabase"."work_items" x where x."id" = v_row.item_id;
   update "better_supabase"."work_item_blockers" set released_at = now() where id = v_row.id;
   
-  perform "better_supabase".emit_event(
-    'work_item.blocker_released',
-    jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id),
-    'work_items/' || v_row.item_id::text,
-    (v_row.tenant_id)::text,
-    'task.blocker_released:' || v_row.id::text,
-    'better-supabase/tasks'
-  );
+  perform "better_supabase".emit_event('work_item.blocker_released', jsonb_build_object('organizationId', v_row.tenant_id, 'workItemId', v_row.item_id, 'title', v_title, 'actorId', auth.uid(), 'actorKind', 'user', 'actorName', null, 'blockerId', v_row.id, 'kind', v_row.kind, 'subjectType', v_row.subject_type, 'subjectId', v_row.subject_id), 'work_items/' || v_row.item_id::text, (v_row.tenant_id)::text, 'task.blocker_released:' || v_row.id::text, 'better-supabase/tasks');
   
   return true;
 end;

@@ -1,6 +1,6 @@
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:c1be8ecb2933bb4d058506a781adc9f7f60b228e79162b1a3fcec5ded943b0b4
+-- @bsb-hash sha256:96440537b2d8491f51b67e100876130bf9c38d8feb6dfa7802c72554484e832b
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -298,14 +298,7 @@ begin
   update "better_supabase"."donation_funds" x set "archived_at" = coalesce(x."archived_at", now()), "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'donation_fund.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
-    'donation-funds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('donation_fund.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'donation-funds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation_fund.archived',
     category => 'data',
@@ -346,14 +339,7 @@ begin
   update "better_supabase"."donation_funds" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'donation_fund.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"),
-    'donation-funds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('donation_fund.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key"), 'donation-funds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation_fund.restored',
     category => 'data',
@@ -458,14 +444,7 @@ begin
     if not better_supabase.import_run() is not null then
     perform "better_supabase"."accounting_post_source"('gift', v_row."id"::text);
   end if;
-    perform "better_supabase".emit_event(
-    'donation.received',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"),
-    'donations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+    perform "better_supabase".emit_event('donation.received', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"), 'donations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation.received',
     category => 'billing',
@@ -479,14 +458,7 @@ begin
     update "better_supabase"."donations" x set "status" = 'failed', "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'donation.failed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"),
-    'donations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+    perform "better_supabase".emit_event('donation.failed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"), 'donations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation.failed',
     category => 'billing',
@@ -514,14 +486,7 @@ begin
       where x."id" = v_row."id"
       returning * into v_row;
     perform "better_supabase"."accounting_reverse_source"(v_row."tenant_id", 'gift', v_row."id"::text);
-    perform "better_supabase".emit_event(
-    'donation.refunded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"),
-    'donations/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+    perform "better_supabase".emit_event('donation.refunded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'pledgeId', v_row."pledge_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'status', v_row."status"), 'donations/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation.refunded',
     category => 'billing',
@@ -947,81 +912,11 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'fundId' then (x."fund_id")::text end) as v
       from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -1037,81 +932,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1136,90 +961,13 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (
-          x."received_on" >= (v_after ->> 0)::date
-          and (
-            (x."received_on" > (v_after ->> 0)::date)
-            or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1237,81 +985,11 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
@@ -1331,90 +1009,13 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (
-          x."received_on" >= (v_after ->> 0)::date
-          and (
-            (x."received_on" > (v_after ->> 0)::date)
-            or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz)
-            or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid)
-          )
-        ))
+        and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1432,81 +1033,11 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
@@ -1526,89 +1057,13 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1626,81 +1081,11 @@ begin
     from (
       select * from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -1715,81 +1100,11 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."donations" x
       where x."tenant_id" = list_gifts.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'fundId' is not null
-        and jsonb_typeof(v_filters -> 'fundId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fundId') = 'array'
-          and jsonb_array_length(v_filters -> 'fundId') = 0
-        )
-      )
-      or x."fund_id" = any((case
-        when jsonb_typeof(v_filters -> 'fundId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'fundId'))
-        else array[v_filters ->> 'fundId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'pledgeId' is not null
-        and jsonb_typeof(v_filters -> 'pledgeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pledgeId') = 'array'
-          and jsonb_array_length(v_filters -> 'pledgeId') = 0
-        )
-      )
-      or x."pledge_id" = any((case
-        when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pledgeId'))
-        else array[v_filters ->> 'pledgeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'fundId' is not null and jsonb_typeof(v_filters -> 'fundId') <> 'null' and not (jsonb_typeof(v_filters -> 'fundId') = 'array' and jsonb_array_length(v_filters -> 'fundId') = 0)) or x."fund_id" = any((case when jsonb_typeof(v_filters -> 'fundId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'fundId')) else array[v_filters ->> 'fundId'] end)::uuid[]))
+        and (not (v_filters -> 'pledgeId' is not null and jsonb_typeof(v_filters -> 'pledgeId') <> 'null' and not (jsonb_typeof(v_filters -> 'pledgeId') = 'array' and jsonb_array_length(v_filters -> 'pledgeId') = 0)) or x."pledge_id" = any((case when jsonb_typeof(v_filters -> 'pledgeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pledgeId')) else array[v_filters ->> 'pledgeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1930,14 +1245,7 @@ begin
     coalesce(create_pledge.frequency, 'monthly'), coalesce(create_pledge.starts_on, current_date), create_pledge.ends_on,
     nullif(trim(create_pledge.provider), ''), nullif(trim(create_pledge.provider_customer), ''), nullif(trim(create_pledge.note), ''), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'pledge.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'frequency', v_row."frequency", 'status', v_row."status"),
-    'pledges/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('pledge.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'frequency', v_row."frequency", 'status', v_row."status"), 'pledges/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'pledge.created',
     category => 'billing',
@@ -2006,14 +1314,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'pledge.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'frequency', v_row."frequency", 'status', v_row."status"),
-    'pledges/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('pledge.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'donorType', v_row."donor_type", 'donorId', v_row."donor_id", 'fundId', v_row."fund_id", 'amount', v_row."amount"::text, 'currency', v_row."currency", 'frequency', v_row."frequency", 'status', v_row."status"), 'pledges/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'pledge.updated',
     category => 'billing',
@@ -2081,51 +1382,9 @@ begin
       select (case v_facet when 'status' then (x."status")::text end) as v
       from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -2141,51 +1400,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2210,59 +1427,11 @@ begin
     from (
       select * from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2280,51 +1449,9 @@ begin
     from (
       select * from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2344,59 +1471,11 @@ begin
     from (
       select * from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
-        and (v_after is null or (
-          x."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" > (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2414,51 +1493,9 @@ begin
     from (
       select * from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
@@ -2473,51 +1510,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."pledges" x
       where x."tenant_id" = list_pledges.tenant
-        and (
-      not (
-        v_filters -> 'donorType' is not null
-        and jsonb_typeof(v_filters -> 'donorType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorType') = 'array'
-          and jsonb_array_length(v_filters -> 'donorType') = 0
-        )
-      )
-      or (x."donor_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorType'))
-        else array[v_filters ->> 'donorType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'donorId' is not null
-        and jsonb_typeof(v_filters -> 'donorId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'donorId') = 'array'
-          and jsonb_array_length(v_filters -> 'donorId') = 0
-        )
-      )
-      or (x."donor_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'donorId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'donorId'))
-        else array[v_filters ->> 'donorId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'donorType' is not null and jsonb_typeof(v_filters -> 'donorType') <> 'null' and not (jsonb_typeof(v_filters -> 'donorType') = 'array' and jsonb_array_length(v_filters -> 'donorType') = 0)) or (x."donor_type")::text = any((case when jsonb_typeof(v_filters -> 'donorType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorType')) else array[v_filters ->> 'donorType'] end)::text[]))
+        and (not (v_filters -> 'donorId' is not null and jsonb_typeof(v_filters -> 'donorId') <> 'null' and not (jsonb_typeof(v_filters -> 'donorId') = 'array' and jsonb_array_length(v_filters -> 'donorId') = 0)) or (x."donor_id")::text = any((case when jsonb_typeof(v_filters -> 'donorId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'donorId')) else array[v_filters ->> 'donorId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2639,14 +1634,7 @@ begin
     v_row."amount", v_row."currency")
   returning * into v_receipt;
   update "better_supabase"."donations" x set "receipt_id" = v_receipt."id", "updated_at" = now() where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'donation_receipt.issued',
-    jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"),
-    'donation-receipts/' || v_receipt."id"::text,
-    (v_receipt."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('donation_receipt.issued', jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"), 'donation-receipts/' || v_receipt."id"::text, (v_receipt."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation_receipt.issued',
     category => 'billing',
@@ -2725,14 +1713,7 @@ begin
   values (issue_yearly_receipt.tenant, issue_yearly_receipt.donor_type, issue_yearly_receipt.donor_id, v_seq, v_number, 'yearly',
     issue_yearly_receipt.year, v_amount, issue_yearly_receipt.currency)
   returning * into v_receipt;
-  perform "better_supabase".emit_event(
-    'donation_receipt.issued',
-    jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"),
-    'donation-receipts/' || v_receipt."id"::text,
-    (v_receipt."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('donation_receipt.issued', jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"), 'donation-receipts/' || v_receipt."id"::text, (v_receipt."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation_receipt.issued',
     category => 'billing',
@@ -2783,14 +1764,7 @@ begin
     where x."id" = v_receipt."id"
     returning * into v_receipt;
   update "better_supabase"."donations" x set "receipt_id" = null, "updated_at" = now() where x."receipt_id" = v_receipt."id";
-  perform "better_supabase".emit_event(
-    'donation_receipt.voided',
-    jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"),
-    'donation-receipts/' || v_receipt."id"::text,
-    (v_receipt."tenant_id")::text,
-    null,
-    'better-supabase/donations'
-  );
+  perform "better_supabase".emit_event('donation_receipt.voided', jsonb_build_object('organizationId', v_receipt."tenant_id", 'id', v_receipt."id", 'number', v_receipt."number", 'kind', v_receipt."kind", 'donorType', v_receipt."donor_type", 'donorId', v_receipt."donor_id", 'amount', v_receipt."amount"::text, 'currency', v_receipt."currency"), 'donation-receipts/' || v_receipt."id"::text, (v_receipt."tenant_id")::text, null, 'better-supabase/donations');
   perform better_supabase.audit_event(
     event_type => 'donation_receipt.voided',
     category => 'billing',

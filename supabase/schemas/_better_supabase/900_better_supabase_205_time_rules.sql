@@ -1,6 +1,6 @@
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:f547d8e26b26915f73e94fa9b3f176551129b9d57436cd40d82bb1b99ff600a4
+-- @bsb-hash sha256:be3373f2595af6f52a137785df57ffd79606595a93740d11c37104ee821bf11d
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -285,14 +285,7 @@ begin
       v_position := v_position + 1;
     end loop;
   end if;
-  perform "better_supabase".emit_event(
-    'time_rule_profile.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")),
-    'time-rule-profiles/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/time-rules'
-  );
+  perform "better_supabase".emit_event('time_rule_profile.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")), 'time-rule-profiles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
   perform better_supabase.audit_event(
     event_type => 'time_rule_profile.updated',
     category => 'configuration',
@@ -426,14 +419,7 @@ begin
         'hourType', y."hour_type", 'component', y."component", 'multiplierBps', y."multiplier_bps",
         'conditions', y."conditions") order by y."position"), '[]'::jsonb)
         from "better_supabase"."time_rules" y where y."profile_id" = v_row."id"));
-  perform "better_supabase".emit_event(
-    'time_rule_profile.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")),
-    'time-rule-profiles/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/time-rules'
-  );
+  perform "better_supabase".emit_event('time_rule_profile.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'rules', (select count(*) from "better_supabase"."time_rules" y where y."profile_id" = v_row."id")), 'time-rule-profiles/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
   perform better_supabase.audit_event(
     event_type => 'time_rule_profile.deleted',
     category => 'configuration',
@@ -655,14 +641,7 @@ begin
     select v_run."tenant_id", v_run."id", s."userId", s."entryId", s."on", s."startsAt", s."endsAt", s.minutes, s."ruleId", s."ruleName", s."hourType", s.component, s."multiplierBps"
     from jsonb_to_recordset(v_spans) as s("userId" uuid, "entryId" uuid, "on" date, "startsAt" timestamptz, "endsAt" timestamptz, minutes integer,
       "ruleId" uuid, "ruleName" text, "hourType" text, component text, "multiplierBps" integer);
-    perform "better_supabase".emit_event(
-    'time_rule_run.applied',
-    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'profileId', v_run."profile_id", 'userId', v_run."user_id", 'fromDate', v_run."from_date", 'toDate', v_run."to_date", 'minutes', v_run."minutes"),
-    'time-rule-runs/' || v_run."id"::text,
-    (v_run."tenant_id")::text,
-    null,
-    'better-supabase/time-rules'
-  );
+    perform "better_supabase".emit_event('time_rule_run.applied', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run."id", 'profileId', v_run."profile_id", 'userId', v_run."user_id", 'fromDate', v_run."from_date", 'toDate', v_run."to_date", 'minutes', v_run."minutes"), 'time-rule-runs/' || v_run."id"::text, (v_run."tenant_id")::text, null, 'better-supabase/time-rules');
   perform better_supabase.audit_event(
     event_type => 'time_rule_run.applied',
     category => 'data',
@@ -729,14 +708,7 @@ begin
   end if;
   update "better_supabase"."time_rule_runs" x set "status" = 'reversed', "reversed_at" = now(), "reversed_by" = (select auth.uid())
   where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'time_rule_run.reversed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'profileId', v_row."profile_id", 'userId', v_row."user_id", 'fromDate', v_row."from_date", 'toDate', v_row."to_date", 'minutes', v_row."minutes"),
-    'time-rule-runs/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/time-rules'
-  );
+  perform "better_supabase".emit_event('time_rule_run.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'profileId', v_row."profile_id", 'userId', v_row."user_id", 'fromDate', v_row."from_date", 'toDate', v_row."to_date", 'minutes', v_row."minutes"), 'time-rule-runs/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/time-rules');
   perform better_supabase.audit_event(
     event_type => 'time_rule_run.reversed',
     category => 'data',
@@ -883,11 +855,7 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'applied>reversed' then 'reverse'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end);
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -926,27 +894,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'time_rule_run.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'time_rule_run',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'applied>reversed' then 'reverse'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'time-rule-runs/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/time-rules'
-  );
+  perform "better_supabase".emit_event('time_rule_run.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'time_rule_run', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'applied>reversed' then 'reverse' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'time-rule-runs/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/time-rules');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'time_rule_run', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;

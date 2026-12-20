@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
 -- @bsb-block workflows@5 managed
--- @bsb-hash sha256:0f0a84313716713bfbbc03d9327225be893bbfa1447bd0a7ff46f20ed746320e
+-- @bsb-hash sha256:7e4c0c636368e3d73037e8913cc0ee8b0851bdb2a2750df98848c73b1c8555b3
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -271,32 +271,11 @@ begin
   end if;
   case new."status"
     when 'completed' then
-      perform "better_supabase".emit_event(
-    'workflow_run.completed',
-    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
-    'workflow-runs/' || new."id",
-    (new."tenant_id")::text,
-    'workflow_run.completed:' || new."id",
-    'better-supabase/workflows'
-  );
+      perform "better_supabase".emit_event('workflow_run.completed', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.completed:' || new."id", 'better-supabase/workflows');
     when 'failed' then
-      perform "better_supabase".emit_event(
-    'workflow_run.failed',
-    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
-    'workflow-runs/' || new."id",
-    (new."tenant_id")::text,
-    'workflow_run.failed:' || new."id",
-    'better-supabase/workflows'
-  );
+      perform "better_supabase".emit_event('workflow_run.failed', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.failed:' || new."id", 'better-supabase/workflows');
     when 'cancelled' then
-      perform "better_supabase".emit_event(
-    'workflow_run.cancelled',
-    jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"),
-    'workflow-runs/' || new."id",
-    (new."tenant_id")::text,
-    'workflow_run.cancelled:' || new."id",
-    'better-supabase/workflows'
-  );
+      perform "better_supabase".emit_event('workflow_run.cancelled', jsonb_build_object('runId', new."id", 'organizationId', new."tenant_id"::text, 'engine', new."engine", 'externalId', new."external_id", 'definition', new."definition", 'status', new."status", 'error', new."error", 'subjectType', new."subject_type", 'subjectId', new."subject_id"), 'workflow-runs/' || new."id", (new."tenant_id")::text, 'workflow_run.cancelled:' || new."id", 'better-supabase/workflows');
     else null;
   end case;
   return null;

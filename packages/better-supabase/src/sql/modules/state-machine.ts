@@ -296,12 +296,7 @@ function approvalGate(ctx: BlockSqlContext, item: Machine): string {
 
 /** The trigger's event payload start: tenant, machine and record. */
 function subjectPayload(item: Machine): string {
-  return [
-    `'organizationId', new.${sqlIdent(item.tenantColumn)}::text`,
-    `'subjectType', ${sqlString(item.name)}`,
-    `'subjectId', new.${sqlIdent(item.idColumn)}::text`,
-    `'id', new.${sqlIdent(item.idColumn)}::text`,
-  ].join(",\n      ");
+  return `'organizationId', new.${sqlIdent(item.tenantColumn)}::text, 'subjectType', ${sqlString(item.name)}, 'subjectId', new.${sqlIdent(item.idColumn)}::text, 'id', new.${sqlIdent(item.idColumn)}::text`;
 }
 
 /**
@@ -327,15 +322,15 @@ function changedRecord(
   const move =
     item.moves === undefined
       ? "null"
-      : `case ${from} || '>' || ${to}\n        ${Object.entries(item.moves)
+      : `case ${from} || '>' || ${to} ${Object.entries(item.moves)
           .map(
             ([pair, name]) => `when ${sqlString(pair)} then ${sqlString(name)}`,
           )
-          .join("\n        ")}\n      end`;
+          .join(" ")} end`;
 
   return ctx.record({
     type,
-    payload: `jsonb_build_object(\n      'organizationId', ${tenant},\n      'subjectType', ${sqlString(item.name)},\n      'subjectId', ${subjectId},\n      'id', ${subjectId},\n      'from', ${from},\n      'to', ${to},\n      'transition', ${move},\n      'reason', ${REASON}\n    )`,
+    payload: `jsonb_build_object('organizationId', ${tenant}, 'subjectType', ${sqlString(item.name)}, 'subjectId', ${subjectId}, 'id', ${subjectId}, 'from', ${from}, 'to', ${to}, 'transition', ${move}, 'reason', ${REASON})`,
     tenant,
     subject: `'statuses/${item.name}/' || ${subjectId}`,
     audit: false,

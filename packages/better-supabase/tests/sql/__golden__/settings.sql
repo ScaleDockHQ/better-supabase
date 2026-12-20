@@ -308,7 +308,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_029_settings.sql
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:bacefb0563207c97b21f2792cf03a344735f5f119c7d444b7b7f394a629b756a
+-- @bsb-hash sha256:eeb6d09d9e0aa8ee5ccac141d9e59ddcbdf9eb5a3c5127ffea57ec5860ab98fe
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -566,14 +566,7 @@ declare
 begin
   if tg_op = 'DELETE' then
     v_row := old;
-    perform "better_supabase".emit_event(
-    'organization_setting.reset',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'key', v_row."key"),
-    'organizations/' || v_row."tenant_id"::text || '/settings/' || v_row."key",
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/settings'
-  );
+    perform "better_supabase".emit_event('organization_setting.reset', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'key', v_row."key"), 'organizations/' || v_row."tenant_id"::text || '/settings/' || v_row."key", (v_row."tenant_id")::text, null, 'better-supabase/settings');
   perform better_supabase.audit_event(
     event_type => 'organization_setting.reset',
     category => 'configuration',
@@ -584,14 +577,7 @@ begin
   );
   else
     v_row := new;
-    perform "better_supabase".emit_event(
-    'organization_setting.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'key', v_row."key"),
-    'organizations/' || v_row."tenant_id"::text || '/settings/' || v_row."key",
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/settings'
-  );
+    perform "better_supabase".emit_event('organization_setting.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'key', v_row."key"), 'organizations/' || v_row."tenant_id"::text || '/settings/' || v_row."key", (v_row."tenant_id")::text, null, 'better-supabase/settings');
   perform better_supabase.audit_event(
     event_type => 'organization_setting.updated',
     category => 'configuration',
@@ -619,14 +605,7 @@ declare
 begin
   if tg_op = 'DELETE' then
     v_row := old;
-    perform "better_supabase".emit_event(
-    'platform_setting.reset',
-    jsonb_build_object('key', v_row."key"),
-    'settings/' || v_row."key",
-    null,
-    null,
-    'better-supabase/settings'
-  );
+    perform "better_supabase".emit_event('platform_setting.reset', jsonb_build_object('key', v_row."key"), 'settings/' || v_row."key", null, null, 'better-supabase/settings');
   perform better_supabase.audit_event(
     event_type => 'platform_setting.reset',
     category => 'configuration',
@@ -636,14 +615,7 @@ begin
   );
   else
     v_row := new;
-    perform "better_supabase".emit_event(
-    'platform_setting.updated',
-    jsonb_build_object('key', v_row."key"),
-    'settings/' || v_row."key",
-    null,
-    null,
-    'better-supabase/settings'
-  );
+    perform "better_supabase".emit_event('platform_setting.updated', jsonb_build_object('key', v_row."key"), 'settings/' || v_row."key", null, null, 'better-supabase/settings');
   perform better_supabase.audit_event(
     event_type => 'platform_setting.updated',
     category => 'configuration',

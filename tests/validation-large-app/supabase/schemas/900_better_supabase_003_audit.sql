@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:aeb4872b53e2b876857d876393032397d0e27de21378bb08db820fbe9d14de5c
+-- @bsb-hash sha256:48d95676ab4e2dc27623c60aa529553011ce2c44cbd0d016854cb920f9b50428
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2054,14 +2054,7 @@ begin
   end if;
   select jsonb_build_object('entry', entry, 'ip', d."ip_address", 'userAgent', d."user_agent", 'metadata', d."restricted_metadata") into details
   from "large_app"."audit_log_restricted_details" d where d."event_id" = better_supabase.try_column_type(entry, (null::"large_app"."audit_log_restricted_details")."event_id");
-  perform "better_supabase".emit_event(
-    'audit.revealed',
-    jsonb_build_object('organizationId', owner::text, 'entries', jsonb_build_array(entry)),
-    'audit-entries/' || entry,
-    (owner)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('audit.revealed', jsonb_build_object('organizationId', owner::text, 'entries', jsonb_build_array(entry)), 'audit-entries/' || entry, (owner)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'audit.revealed',
     category => 'security',
@@ -2112,14 +2105,7 @@ begin
     from jsonb_array_elements(visible) with ordinality as e(v, n)
     group by v ->> 'owner'
   loop
-    perform "better_supabase".emit_event(
-    'audit.revealed',
-    jsonb_build_object('organizationId', revealed.owner, 'entries', revealed.ids),
-    'audit-entries/' || coalesce(revealed.owner, 'platform'),
-    ((revealed.owner)::uuid)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('audit.revealed', jsonb_build_object('organizationId', revealed.owner, 'entries', revealed.ids), 'audit-entries/' || coalesce(revealed.owner, 'platform'), ((revealed.owner)::uuid)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'audit.revealed',
     category => 'security',

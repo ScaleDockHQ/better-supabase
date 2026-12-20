@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
 -- @bsb-block organizations@2 managed
--- @bsb-hash sha256:34fac7ae088dd5b154c43447230cf1b956fcd31896d4edee15825ed3c517828d
+-- @bsb-hash sha256:c153382e3ff4706a74fc094af3681908d64533af88a181bda74f27fc2f540477
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -113,14 +113,7 @@ begin
         using organization, owner;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.created',
-    jsonb_build_object('organizationId', organization::text, 'userId', owner, 'role', 'owner'),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.created', jsonb_build_object('organizationId', organization::text, 'userId', owner, 'role', 'owner'), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.created',
     category => 'configuration',
@@ -190,14 +183,7 @@ begin
         using organization, attrs;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.updated',
-    jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.updated', jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.updated',
     category => 'configuration',
@@ -232,14 +218,7 @@ begin
     return false;
   end if;
   delete from "public"."memberships" where "organization_id" = organization;
-  perform "better_supabase".emit_event(
-    'organization.deleted',
-    jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.deleted', jsonb_build_object('organizationId', organization::text, 'userId', auth.uid()), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.deleted',
     category => 'configuration',
@@ -418,14 +397,7 @@ begin
         using organization, member, 'role';
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.role_changed',
-    jsonb_build_object('organizationId', organization::text, 'userId', member, 'role', role, 'previousRole', previous),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.role_changed', jsonb_build_object('organizationId', organization::text, 'userId', member, 'role', role, 'previousRole', previous), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.role_changed',
     category => 'membership',
@@ -476,14 +448,7 @@ begin
         using organization, member, 'removed';
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.member_removed',
-    jsonb_build_object('organizationId', organization::text, 'userId', member),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', organization::text, 'userId', member), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.member_removed',
     category => 'membership',
@@ -523,14 +488,7 @@ begin
         using organization, me, 'left';
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.member_left',
-    jsonb_build_object('organizationId', organization::text, 'userId', me),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.member_left', jsonb_build_object('organizationId', organization::text, 'userId', me), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.member_left',
     category => 'membership',
@@ -664,14 +622,7 @@ begin
         using organization, new_owner, 'owner';
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'organization.ownership_transferred',
-    jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner'),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.ownership_transferred', jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner'), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.ownership_transferred',
     category => 'membership',
@@ -759,14 +710,7 @@ begin
     end if;
   end;
   end loop;
-  perform "better_supabase".emit_event(
-    'organization.ownership_transferred',
-    jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner', 'previousOwnerIds', to_jsonb(v_previous), 'reason', reason),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.ownership_transferred', jsonb_build_object('organizationId', organization::text, 'userId', new_owner, 'role', 'owner', 'previousOwnerIds', to_jsonb(v_previous), 'reason', reason), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   perform better_supabase.audit_event(
     event_type => 'organization.ownership_transferred',
     category => 'membership',
@@ -865,14 +809,7 @@ begin
   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || jsonb_build_object('tenant_id', organization::text)
   where id = me;
   update "public"."memberships" set "last_used_at" = now() where "organization_id" = organization and "user_id" = me;
-  perform "better_supabase".emit_event(
-    'organization.switched',
-    jsonb_build_object('organizationId', organization::text, 'userId', me),
-    'organizations/' || organization::text,
-    (organization)::text,
-    null,
-    'better-supabase/organizations'
-  );
+  perform "better_supabase".emit_event('organization.switched', jsonb_build_object('organizationId', organization::text, 'userId', me), 'organizations/' || organization::text, (organization)::text, null, 'better-supabase/organizations');
   return jsonb_build_object('organization_id', organization, 'refresh', true);
 end;
 $$;
@@ -965,21 +902,7 @@ begin
       select (case v_facet when 'role' then (m."role"::text)::text end) as v
       from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -994,21 +917,7 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1032,21 +941,7 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
       limit v_limit + 1
@@ -1065,28 +960,8 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
-        and (v_after is null or (
-          m."role"::text <= (v_after ->> 0)::text
-          and (
-            (m."role"::text < (v_after ->> 0)::text)
-            or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
       limit v_limit + 1
     ) m
@@ -1104,21 +979,7 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
       limit v_limit + 1
@@ -1137,28 +998,8 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
-        and (v_after is null or (
-          m."role"::text <= (v_after ->> 0)::text
-          and (
-            (m."role"::text < (v_after ->> 0)::text)
-            or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
+        and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
       limit v_limit + 1
     ) m
@@ -1176,21 +1017,7 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
       order by m."user_id" asc
       limit v_limit + 1
@@ -1209,21 +1036,7 @@ begin
     from (
       select * from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
       order by m."user_id" desc
       limit v_limit + 1
@@ -1237,21 +1050,7 @@ begin
     select count(*) into v_total from (
       select 1 from "public"."memberships" m
       where m."organization_id" = page_organization_members.tenant
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or m."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1335,21 +1134,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1367,21 +1152,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1408,29 +1179,9 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (
-          coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
       limit v_limit + 1
     ) i
@@ -1450,21 +1201,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
@@ -1486,29 +1223,9 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (
-          coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz)
-            or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
       limit v_limit + 1
     ) i
@@ -1528,21 +1245,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
@@ -1564,21 +1267,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (lower(i."email"), i."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(i."email") asc, i."id" asc
@@ -1600,29 +1289,9 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
-        and (v_after is null or (
-          lower(i."email") <= (v_after ->> 0)::text
-          and (
-            (lower(i."email") < (v_after ->> 0)::text)
-            or (lower(i."email") = (v_after ->> 0)::text and i."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(i."email") <= (v_after ->> 0)::text and ((lower(i."email") < (v_after ->> 0)::text) or (lower(i."email") = (v_after ->> 0)::text and i."id" > (v_after ->> 1)::uuid))))
       order by lower(i."email") desc, i."id" asc
       limit v_limit + 1
     ) i
@@ -1637,21 +1306,7 @@ begin
       where i."tenant_id" = page_organization_invitations.tenant
         and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
         and i."expires_at" >= now()
-        and (
-      not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      )
-      or i."role"::text = any((case
-        when jsonb_typeof(v_filters -> 'role') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'role'))
-        else array[v_filters ->> 'role']
-      end)::text[])
-    )
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or i."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_search is null or i."email" ilike v_search)
       limit v_total_cap + 1
     ) c;

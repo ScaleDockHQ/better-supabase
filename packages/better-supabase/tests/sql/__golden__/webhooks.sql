@@ -838,7 +838,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_025_webhooks.sql
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:59cdafce12643d228a545321015de68d15111385a74aa91184a0097bb68d2d37
+-- @bsb-hash sha256:5c11433a850ae7ff50eb001b1b5c7758392d5d09a21501fd6e942bf445a811c4
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1299,14 +1299,7 @@ begin
       where d."id" = v_endpoint and d."enabled";
       if found then
         v_result := 'disabled';
-        perform "better_supabase".emit_event(
-    'webhook_endpoint.disabled',
-    jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
-    'webhooks/' || v_endpoint::text,
-    (v_tenant::text)::text,
-    'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text,
-    'better-supabase/webhooks'
-  );
+        perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'better-supabase/webhooks');
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.disabled',
     category => 'integration',
@@ -1325,14 +1318,7 @@ begin
     returning coalesce(d."first_failed_at", now()), d."tenant_id" into v_since, v_tenant;
     if found then
       v_result := 'disabled';
-      perform "better_supabase".emit_event(
-    'webhook_endpoint.disabled',
-    jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
-    'webhooks/' || v_endpoint::text,
-    (v_tenant::text)::text,
-    'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text,
-    'better-supabase/webhooks'
-  );
+      perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'better-supabase/webhooks');
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.disabled',
     category => 'integration',
@@ -1528,14 +1514,7 @@ begin
   );
   insert into "better_supabase"."webhook_endpoint_secrets" ("endpoint_id", "vault_secret_id", "tenant_id")
   values (rotate_webhook_secret.endpoint, v_vault, v_tenant);
-  perform "better_supabase".emit_event(
-    'webhook_endpoint.secret_rotated',
-    jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text),
-    'webhooks/' || rotate_webhook_secret.endpoint::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/webhooks'
-  );
+  perform "better_supabase".emit_event('webhook_endpoint.secret_rotated', jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text), 'webhooks/' || rotate_webhook_secret.endpoint::text, (v_tenant)::text, null, 'better-supabase/webhooks');
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.secret_rotated',
     category => 'security',

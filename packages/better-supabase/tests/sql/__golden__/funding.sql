@@ -1272,7 +1272,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_158_funding.sql
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:1dcc52683eb7911424fec17bb2cc68db6cef6e14a2f9d1677a92f493b7bf96ef
+-- @bsb-hash sha256:437d4d36ce6ef52b63bcf6fd739fabf5a769dc0a0fb0651072b31e34fc192c59
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1629,14 +1629,7 @@ begin
     insert into "better_supabase"."funding_awards" ("tenant_id", "subject_type", "subject_id", "funder_id", "product_id", "units", "period", "starts_on", "ends_on", "reference", "status", "created_by")
     values (upsert_funding_award.tenant, upsert_funding_award.subject_type, upsert_funding_award.subject_id, v_funder, v_product, v_units, v_period, v_starts, v_ends, v_reference, v_status, (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'funding_award.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'funding-awards/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+    perform "better_supabase".emit_event('funding_award.created', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'funding-awards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_award.created',
     category => 'data',
@@ -1658,14 +1651,7 @@ begin
     "status" = v_status, "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'funding_award.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'funding-awards/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+    perform "better_supabase".emit_event('funding_award.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'funding-awards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_award.updated',
     category => 'data',
@@ -1735,14 +1721,7 @@ begin
     "ends_on" = v_ends, "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event(
-    'funding_award.ended',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'endsOn', v_row."ends_on"),
-    'funding-awards/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_award.ended', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."id", 'fundingProductId', v_row."product_id", 'funderId', v_row."funder_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'endsOn', v_row."ends_on"), 'funding-awards/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_award.ended',
     category => 'data',
@@ -1917,14 +1896,7 @@ begin
   insert into "better_supabase"."funding_deliveries" ("tenant_id", "award_id", "source_type", "source_id", "delivered_on", "units", "performer_id", "note")
   values (v_award."tenant_id", v_award."id", v_source, v_source_id, register_funding_delivery.delivered_on, register_funding_delivery.units, coalesce(register_funding_delivery.performer_id, (select auth.uid())), v_note)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'funding_delivery.registered',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."award_id", 'fundingDeliveryId', v_row."id", 'subjectType', v_award."subject_type", 'subjectId', v_award."subject_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'deliveredOn', v_row."delivered_on", 'units', v_row."units"),
-    'funding-awards/' || v_row."award_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_delivery.registered', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingAwardId', v_row."award_id", 'fundingDeliveryId', v_row."id", 'subjectType', v_award."subject_type", 'subjectId', v_award."subject_id", 'sourceType', v_row."source_type", 'sourceId', v_row."source_id", 'deliveredOn', v_row."delivered_on", 'units', v_row."units"), 'funding-awards/' || v_row."award_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_delivery.registered',
     category => 'data',
@@ -1939,14 +1911,7 @@ begin
   where x."tenant_id" = v_award."tenant_id" and x."award_id" = v_award."id" and x."status" <> 'rejected'
     and x."delivered_on" >= v_start and x."delivered_on" < (case v_award."period" when 'week' then (v_start + 7) when 'month' then (v_start + interval '1 month')::date else coalesce(v_award."ends_on" + 1, 'infinity'::date) end);
   if v_used > v_award."units" and v_used - v_row."units" <= v_award."units" then
-    perform "better_supabase".emit_event(
-    'funding_award.exceeded',
-    jsonb_build_object('organizationId', v_award."tenant_id", 'fundingAwardId', v_award."id", 'fundingProductId', v_award."product_id", 'funderId', v_award."funder_id", 'subjectType', v_award."subject_type", 'subjectId', v_award."subject_id", 'status', v_award."status", 'periodStart', v_start, 'awarded', v_award."units", 'used', v_used),
-    'funding-awards/' || v_award."id"::text,
-    (v_award."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+    perform "better_supabase".emit_event('funding_award.exceeded', jsonb_build_object('organizationId', v_award."tenant_id", 'fundingAwardId', v_award."id", 'fundingProductId', v_award."product_id", 'funderId', v_award."funder_id", 'subjectType', v_award."subject_type", 'subjectId', v_award."subject_id", 'status', v_award."status", 'periodStart', v_start, 'awarded', v_award."units", 'used', v_used), 'funding-awards/' || v_award."id"::text, (v_award."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_award.exceeded',
     category => 'data',
@@ -2243,14 +2208,7 @@ begin
   )
   where x."id" = v_claim."id"
   returning x.* into v_claim;
-  perform "better_supabase".emit_event(
-    'funding_claim.created',
-    jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"),
-    'funding-claims/' || v_claim."id"::text,
-    (v_claim."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.created', jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"), 'funding-claims/' || v_claim."id"::text, (v_claim."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.created',
     category => 'data',
@@ -2423,14 +2381,7 @@ begin
   update "better_supabase"."funding_claims" x set "status" = 'sent', "sent_at" = now(), "external_ref" = v_ref, "payload_sha256" = v_sha, "updated_at" = now()
   where x."id" = v_claim."id"
   returning x.* into v_claim;
-  perform "better_supabase".emit_event(
-    'funding_claim.sent',
-    jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'externalRef', v_claim."external_ref"),
-    'funding-claims/' || v_claim."id"::text,
-    (v_claim."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.sent', jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'externalRef', v_claim."external_ref"), 'funding-claims/' || v_claim."id"::text, (v_claim."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.sent',
     category => 'data',
@@ -2533,14 +2484,7 @@ begin
       'funding-claims', v_claim."id"::text, 'Funding claim ' || v_claim."number" || ' accepted',
       'funding_claim:' || v_claim."id"::text || ':accepted', null, null, null, null, null);
   end if;
-  perform "better_supabase".emit_event(
-    'funding_claim.responded',
-    jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"),
-    'funding-claims/' || v_claim."id"::text,
-    (v_claim."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.responded', jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"), 'funding-claims/' || v_claim."id"::text, (v_claim."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.responded',
     category => 'data',
@@ -2618,14 +2562,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'funding_claim.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency"),
-    'funding-claims/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency"), 'funding-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.archived',
     category => 'data',
@@ -2699,14 +2636,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'funding_claim.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency"),
-    'funding-claims/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency"), 'funding-claims/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.restored',
     category => 'data',
@@ -2769,14 +2699,7 @@ begin
   update "better_supabase"."funding_deliveries" x set "status" = 'approved', "claim_line_id" = null
   where x."claim_line_id" in (select z."id" from "better_supabase"."funding_claim_lines" z where z."tenant_id" = v_claim."tenant_id" and z."claim_id" = v_claim."id");
   delete from "better_supabase"."funding_claims" x where x."id" = v_claim."id";
-  perform "better_supabase".emit_event(
-    'funding_claim.purged',
-    jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"),
-    'funding-claims/' || v_claim."id"::text,
-    (v_claim."tenant_id")::text,
-    null,
-    'better-supabase/funding'
-  );
+  perform "better_supabase".emit_event('funding_claim.purged', jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"), 'funding-claims/' || v_claim."id"::text, (v_claim."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.purged',
     category => 'data',

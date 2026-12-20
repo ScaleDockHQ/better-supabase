@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:d2b64d49c06a0a00989f32b7968d2301fcd603966a14e4a31f2857a0a031c5ef
+-- @bsb-hash sha256:f91384bea515d7eef658c0611e664c36d559668d97f47bddd1dc80a4e652a187
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -474,36 +474,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -522,36 +494,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -579,44 +523,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -637,36 +547,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -689,44 +571,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -747,36 +595,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -799,44 +619,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -857,36 +643,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -904,36 +662,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1083,7 +813,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:dcf5e88623cca80c5c7f420da3b33af36434ad89f70348c951e6e25373314b2d
+-- @bsb-hash sha256:6e1db245b602029a0cc4aa0b56db66448b4ef73f81b56d8304be20a315129e25
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,14 +989,7 @@ begin
     set "rating" = excluded."rating", "title" = excluded."title", "body" = excluded."body", "author_name" = excluded."author_name", "verified" = excluded."verified", "status" = excluded."status", "published_at" = excluded."published_at", "rejection_reason" = null, "updated_at" = now()
   returning * into v_row;
   perform "better_supabase"."moderation_track"(v_row."tenant_id", 'review', v_row."id"::text, v_me, 'pending');
-  perform "better_supabase".emit_event(
-    'review.submitted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"),
-    'reviews/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reviews'
-  );
+  perform "better_supabase".emit_event('review.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"), 'reviews/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reviews');
   
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_review_submit"(uuid)');
@@ -1308,14 +1031,7 @@ begin
     raise exception 'not allowed to delete this review' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
   delete from "better_supabase"."reviews" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'review.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"),
-    'reviews/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reviews'
-  );
+  perform "better_supabase".emit_event('review.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"), 'reviews/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reviews');
   perform better_supabase.audit_event(
     event_type => 'review.deleted',
     category => 'data',
@@ -1356,14 +1072,7 @@ begin
     return null;
   end if;
   if new."status" = 'visible' then
-    perform "better_supabase".emit_event(
-    'review.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"),
-    'reviews/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reviews'
-  );
+    perform "better_supabase".emit_event('review.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"), 'reviews/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reviews');
   perform better_supabase.audit_event(
     event_type => 'review.published',
     category => 'data',
@@ -1391,14 +1100,7 @@ begin
     end if;
   end if;
   elsif old."status" not in ('hidden', 'removed') then
-    perform "better_supabase".emit_event(
-    'review.rejected',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"),
-    'reviews/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reviews'
-  );
+    perform "better_supabase".emit_event('review.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"), 'reviews/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reviews');
   perform better_supabase.audit_event(
     event_type => 'review.rejected',
     category => 'data',
@@ -1559,14 +1261,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'review.replied',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"),
-    'reviews/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/reviews'
-  );
+  perform "better_supabase".emit_event('review.replied', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'authorId', v_row."author_id", 'rating', v_row."rating", 'status', v_row."status", 'verified', v_row."verified"), 'reviews/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/reviews');
   perform better_supabase.audit_event(
     event_type => 'review.replied',
     category => 'data',
@@ -1689,36 +1384,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -1737,36 +1404,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1794,44 +1433,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1852,36 +1457,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -1904,44 +1481,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -1962,36 +1505,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -2014,44 +1529,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2072,36 +1553,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -2119,36 +1572,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2301,7 +1726,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:80fae9b9c86e676084c653fb561f169c0f6ebcd9251faef30705f0fcbbe71a44
+-- @bsb-hash sha256:18a86fc77b5938c9f5f68f9f54d375bb0837d454d20bb2d34f6285ec88eac793
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2779,36 +2204,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -2827,36 +2224,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2884,44 +2253,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -2942,36 +2277,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -2994,44 +2301,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3052,36 +2325,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -3104,44 +2349,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -3162,36 +2373,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -3209,36 +2392,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3388,7 +2543,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:87fe762e830e99193a518c90a5f9e720251df88068ea0dc55e0a1bf7fa394bef
+-- @bsb-hash sha256:81666d72058e7a8e432530f349e8d95d419a1eb1657f22a8d88d14796e9395ac
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3861,36 +3016,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -3909,36 +3036,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3966,44 +3065,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4024,36 +3089,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -4076,44 +3113,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4134,36 +3137,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -4186,44 +3161,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -4244,36 +3185,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -4291,36 +3204,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4579,7 +3464,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:ba2f17f0801928af99018143d6b3ce273aa6a378729e57e7833f2f3b3a7434ef
+-- @bsb-hash sha256:af02145b8fa6bea89388beb81aed13e2ca154873a5f46744d329cb8766d9be4b
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5049,36 +3934,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -5097,36 +3954,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5154,44 +3983,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5212,36 +4007,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -5264,44 +4031,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5322,36 +4055,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -5374,44 +4079,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -5432,36 +4103,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -5479,36 +4122,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5658,7 +4273,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:a3e68ffdd389413be57d9779191dfb1aa7ecc33c47239d93d07ecc372383c78a
+-- @bsb-hash sha256:3772f85e3ee9f369237e22d6093b4c927d0a218c445e49be2cbdda2a4b23575e
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6131,36 +4746,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -6179,36 +4766,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6236,44 +4795,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6294,36 +4819,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -6346,44 +4843,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6404,36 +4867,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
@@ -6456,44 +4891,10 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
-        and (v_after is null or (
-          x."rating" >= (v_after ->> 0)::integer
-          and (
-            (x."rating" > (v_after ->> 0)::integer)
-            or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
       limit v_limit + 1
     ) x
@@ -6514,36 +4915,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
@@ -6561,36 +4934,8 @@ begin
         and x."subject_type" = v_subject_type
         and x."subject_id" = v_subject_id
         and x."status" = 'published'
-        and (
-      not (
-        v_filters -> 'rating' is not null
-        and jsonb_typeof(v_filters -> 'rating') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'rating') = 'array'
-          and jsonb_array_length(v_filters -> 'rating') = 0
-        )
-      )
-      or x."rating"::text = any((case
-        when jsonb_typeof(v_filters -> 'rating') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'rating'))
-        else array[v_filters ->> 'rating']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'verified' is not null
-        and jsonb_typeof(v_filters -> 'verified') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'verified') = 'array'
-          and jsonb_array_length(v_filters -> 'verified') = 0
-        )
-      )
-      or x."verified"::text = any((case
-        when jsonb_typeof(v_filters -> 'verified') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'verified'))
-        else array[v_filters ->> 'verified']
-      end)::text[])
-    )
+        and (not (v_filters -> 'rating' is not null and jsonb_typeof(v_filters -> 'rating') <> 'null' and not (jsonb_typeof(v_filters -> 'rating') = 'array' and jsonb_array_length(v_filters -> 'rating') = 0)) or x."rating"::text = any((case when jsonb_typeof(v_filters -> 'rating') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'rating')) else array[v_filters ->> 'rating'] end)::text[]))
+        and (not (v_filters -> 'verified' is not null and jsonb_typeof(v_filters -> 'verified') <> 'null' and not (jsonb_typeof(v_filters -> 'verified') = 'array' and jsonb_array_length(v_filters -> 'verified') = 0)) or x."verified"::text = any((case when jsonb_typeof(v_filters -> 'verified') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'verified')) else array[v_filters ->> 'verified'] end)::text[]))
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
       limit v_total_cap + 1
     ) c;

@@ -278,15 +278,11 @@ describe("hooks and events", () => {
       modules: { outbox: { schema: "events" } },
     });
 
-    expect(ctx.emit(event).replaceAll(/\s+/g, " ")).toBe(
-      `perform "events".emit_event( 'item.created', jsonb_build_object('id', new_id), 'items/' || new_id, (organization)::text, null, 'better-supabase/demo' );`,
+    expect(ctx.emit(event)).toBe(
+      `perform "events".emit_event('item.created', jsonb_build_object('id', new_id), 'items/' || new_id, (organization)::text, null, 'better-supabase/demo');`,
     );
-    expect(
-      ctx
-        .emit({ type: "x", payload: "'{}'", key: "k" })
-        .replaceAll(/\s+/g, " "),
-    ).toBe(
-      `perform "events".emit_event( 'x', '{}', null, null, k, 'better-supabase/demo' );`,
+    expect(ctx.emit({ type: "x", payload: "'{}'", key: "k" })).toBe(
+      `perform "events".emit_event('x', '{}', null, null, k, 'better-supabase/demo');`,
     );
     expect(
       createModuleContext("demo", () => names, {
@@ -300,9 +296,9 @@ describe("hooks and events", () => {
       modules: { outbox: { options: { blockSource: "app/{module}" } } },
     });
 
-    expect(
-      sourced.emit({ type: "x", payload: "'{}'" }).replaceAll(/\s+/g, " "),
-    ).toContain("'app/demo' );");
+    expect(sourced.emit({ type: "x", payload: "'{}'" })).toContain(
+      "'app/demo');",
+    );
     expect(() =>
       createModuleContext("demo", () => names, {
         installed: ["demo", "outbox"],
@@ -325,16 +321,12 @@ describe("hooks and events", () => {
     };
 
     expect(
-      payloaded({ "item.created": { customerId: "customer_id" } })
-        .emit(event)
-        .replaceAll(/\s+/g, " "),
+      payloaded({ "item.created": { customerId: "customer_id" } }).emit(event),
     ).toContain(
-      `emit_event( 'item.created', (jsonb_build_object('id', v_row.id) || jsonb_build_object('customerId', v_row."customer_id")), null`,
+      `emit_event('item.created', (jsonb_build_object('id', v_row.id) || jsonb_build_object('customerId', v_row."customer_id")), null`,
     );
     expect(
-      payloaded({ "item.updated": { customerId: "customer_id" } })
-        .emit(event)
-        .replaceAll(/\s+/g, " "),
+      payloaded({ "item.updated": { customerId: "customer_id" } }).emit(event),
     ).toContain("jsonb_build_object('id', v_row.id), null");
     expect(() =>
       payloaded({ "item.created": { customerId: "customer_id" } }).emit({
@@ -764,10 +756,8 @@ describe("statement helpers", () => {
     } as const;
 
     expect(
-      catalog({ "organization.member_added": spec })
-        .record(member)
-        .replaceAll(/\s+/g, " "),
-    ).toContain("emit_event( 'organization.member_added'");
+      catalog({ "organization.member_added": spec }).record(member),
+    ).toContain("emit_event('organization.member_added'");
     expect(() => catalog({}).record(member)).toThrow(
       'Module "demo" records "organization.member_added", which its names.events doesn\'t declare',
     );

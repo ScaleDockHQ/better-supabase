@@ -1,6 +1,6 @@
 -- better-supabase module: promotions
 -- @bsb-block promotions@3 managed
--- @bsb-hash sha256:13e54ceb6953c8ee5018391e8483ce5fc8d9a0ff83d47a553150e6050368ea3d
+-- @bsb-hash sha256:bac92d8ae19183a6e77abaea4fb001023b899befa2aacb1c3e5d3c24b20f5e34
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -928,14 +928,7 @@ begin
     values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
-    perform "better_supabase".emit_event(
-    'promotion.redeemed',
-    jsonb_build_object('organizationId', v_order.tenant, 'id', v_id, 'promotionId', v_promo.id, 'code', v_entry ->> 'code', 'orderId', v_order.id, 'currency', v_order.currency, 'amount', v_entry ->> 'amount'),
-    'promotion-redemptions/' || v_id::text,
-    (v_order.tenant)::text,
-    null,
-    'better-supabase/promotions'
-  );
+    perform "better_supabase".emit_event('promotion.redeemed', jsonb_build_object('organizationId', v_order.tenant, 'id', v_id, 'promotionId', v_promo.id, 'code', v_entry ->> 'code', 'orderId', v_order.id, 'currency', v_order.currency, 'amount', v_entry ->> 'amount'), 'promotion-redemptions/' || v_id::text, (v_order.tenant)::text, null, 'better-supabase/promotions');
     v_count := v_count + 1;
   end loop;
   return v_count;
@@ -1265,14 +1258,7 @@ begin
     values (v_doc.tenant, v_code.promotion, v_code.id, apply_document_promotion.subject_type, apply_document_promotion.subject_id, v_doc.currency, v_amount)
     returning "id" into v_redemption;
   end if;
-  perform "better_supabase".emit_event(
-    'promotion.redeemed',
-    jsonb_strip_nulls(jsonb_build_object('organizationId', v_doc.tenant, 'id', v_redemption, 'promotionId', v_code.promotion, 'code', v_code.code, 'orderId', null, 'documentType', apply_document_promotion.subject_type, 'documentId', apply_document_promotion.subject_id::text, 'currency', v_doc.currency, 'amount', v_amount::text)),
-    'promotion-redemptions/' || v_redemption::text,
-    (v_doc.tenant)::text,
-    null,
-    'better-supabase/promotions'
-  );
+  perform "better_supabase".emit_event('promotion.redeemed', jsonb_strip_nulls(jsonb_build_object('organizationId', v_doc.tenant, 'id', v_redemption, 'promotionId', v_code.promotion, 'code', v_code.code, 'orderId', null, 'documentType', apply_document_promotion.subject_type, 'documentId', apply_document_promotion.subject_id::text, 'currency', v_doc.currency, 'amount', v_amount::text)), 'promotion-redemptions/' || v_redemption::text, (v_doc.tenant)::text, null, 'better-supabase/promotions');
   return jsonb_build_object('discountId', v_discount, 'promotionId', v_code.promotion, 'codeId', v_code.id,
     'code', v_code.code, 'applied', true, 'amount', v_amount::text);
 end;

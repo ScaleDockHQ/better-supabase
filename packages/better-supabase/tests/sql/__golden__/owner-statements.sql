@@ -322,7 +322,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_212_owner_statements.sql
 -- better-supabase module: owner-statements
 -- @bsb-block owner-statements@1 managed
--- @bsb-hash sha256:37ae087312a3f36bd2a23203e1df73bd06baa10f9686cf6e66044bb0066a9810
+-- @bsb-hash sha256:15618c57f899cfaad7ebf3536df37ee9b24721f5594647e434418477e09a1351
 -- Periodic owner payout statements over leases and rentals: owner agreements with management fee in basis points, owner costs, idempotent statement runs per owner and period, approval and payout.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -530,14 +530,7 @@ begin
         and statement_id is null
         and occurred_on between run_owner_statements.period_start and run_owner_statements.period_end;
     v_created := v_created + 1;
-    perform "better_supabase".emit_event(
-    'owner_statement.created',
-    jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency),
-    'owner-statements/' || v_stmt.id::text,
-    (v_stmt.tenant_id)::text,
-    'owner_statement.created:' || v_stmt.id::text,
-    'better-supabase/owner-statements'
-  );
+    perform "better_supabase".emit_event('owner_statement.created', jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency), 'owner-statements/' || v_stmt.id::text, (v_stmt.tenant_id)::text, 'owner_statement.created:' || v_stmt.id::text, 'better-supabase/owner-statements');
   end loop;
   return jsonb_build_object('created', v_created);
 end;
@@ -574,14 +567,7 @@ begin
   if v_stmt.status = 'draft' then
     update "better_supabase"."owner_statements" set status = 'approved', approved_at = now(), updated_at = now()
       where id = v_stmt.id returning * into v_stmt;
-    perform "better_supabase".emit_event(
-    'owner_statement.approved',
-    jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency),
-    'owner-statements/' || v_stmt.id::text,
-    (v_stmt.tenant_id)::text,
-    'owner_statement.approved:' || v_stmt.id::text,
-    'better-supabase/owner-statements'
-  );
+    perform "better_supabase".emit_event('owner_statement.approved', jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency), 'owner-statements/' || v_stmt.id::text, (v_stmt.tenant_id)::text, 'owner_statement.approved:' || v_stmt.id::text, 'better-supabase/owner-statements');
   end if;
   return to_jsonb(v_stmt);
 end;
@@ -626,14 +612,7 @@ begin
         updated_at = now()
     where id = v_stmt.id
     returning * into v_stmt;
-  perform "better_supabase".emit_event(
-    'owner_statement.paid',
-    jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency),
-    'owner-statements/' || v_stmt.id::text,
-    (v_stmt.tenant_id)::text,
-    'owner_statement.paid:' || v_stmt.id::text,
-    'better-supabase/owner-statements'
-  );
+  perform "better_supabase".emit_event('owner_statement.paid', jsonb_build_object('organizationId', v_stmt.tenant_id, 'id', v_stmt.id, 'ownerType', v_stmt.owner_type, 'ownerId', v_stmt.owner_id, 'periodStart', v_stmt.period_start::text, 'periodEnd', v_stmt.period_end::text, 'netAmount', v_stmt.net_amount::text, 'currency', v_stmt.currency), 'owner-statements/' || v_stmt.id::text, (v_stmt.tenant_id)::text, 'owner_statement.paid:' || v_stmt.id::text, 'better-supabase/owner-statements');
   return to_jsonb(v_stmt);
 end;
 $$;

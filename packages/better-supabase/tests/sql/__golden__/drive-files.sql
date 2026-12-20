@@ -25,7 +25,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:8ec96b91e76f39464304e9358a44520bb9a22563826a2d26c3a9ab0122f6e6a4
+-- @bsb-hash sha256:2ebb7761e3bca2d56a4d20f57031a2482fafca97552d3b987c17f2136bccd6cc
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -61,14 +61,7 @@ as $$
 declare
   v_objects jsonb := (select coalesce(jsonb_agg(jsonb_build_object('bucket', pa."bucket", 'path', pa."object_path")), '[]'::jsonb) from "better_supabase"."attachments" pa where pa."subject_type" = 'drive_node' and pa."subject_id" = old."id"::text and pa."uploaded_at" is not null);
 begin
-  perform "better_supabase".emit_event(
-    'drive_node.purged',
-    jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects),
-    'drive-nodes/' || old."id"::text,
-    (old."tenant_id")::text,
-    null,
-    'better-supabase/drive-files'
-  );
+  perform "better_supabase".emit_event('drive_node.purged', jsonb_build_object('organizationId', old."tenant_id"::text, 'subjectType', 'drive_node', 'subjectId', old."id"::text, 'objects', v_objects), 'drive-nodes/' || old."id"::text, (old."tenant_id")::text, null, 'better-supabase/drive-files');
   perform better_supabase.audit_event(
     event_type => 'drive_node.purged',
     category => 'data',

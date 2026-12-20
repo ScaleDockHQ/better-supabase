@@ -1,6 +1,6 @@
 -- better-supabase module: sick-leave
 -- @bsb-block sick-leave@2 managed
--- @bsb-hash sha256:82ac74b8eaaaeaeac79911e76bea128327cbdc27d6d50659e8d46a789c35137e
+-- @bsb-hash sha256:e4d26f08a70d9abfb1af08772815e6f4837a5ab88dc3e87543d5ab62897faa94
 -- Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -140,14 +140,7 @@ begin
   end;
   insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
   values (v_row."tenant_id", v_row."id", v_row."started_on", v_row."absence_bps", v_row."expected_return_on", null, (select auth.uid()));
-  perform "better_supabase".emit_event(
-    'sick_leave.reported',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"),
-    'sick-leave-cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/sick-leave'
-  );
+  perform "better_supabase".emit_event('sick_leave.reported', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.reported',
     category => 'data',
@@ -216,14 +209,7 @@ begin
   end;
   insert into "better_supabase"."sick_leave_updates" ("tenant_id", "case_id", "on_date", "absence_bps", "expected_return_on", "note", "created_by")
   values (v_row."tenant_id", v_row."id", coalesce(update_sick_leave.on_date, current_date), v_row."absence_bps", v_row."expected_return_on", nullif(trim(update_sick_leave.note), ''), (select auth.uid()));
-  perform "better_supabase".emit_event(
-    'sick_leave.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"),
-    'sick-leave-cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/sick-leave'
-  );
+  perform "better_supabase".emit_event('sick_leave.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.updated',
     category => 'data',
@@ -284,14 +270,7 @@ begin
     when check_violation then
       raise exception 'the person cannot be back before the first sick day' using errcode = '22023', hint = 'SICK_LEAVE_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'sick_leave.recovered',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"),
-    'sick-leave-cases/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/sick-leave'
-  );
+  perform "better_supabase".emit_event('sick_leave.recovered', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'startedOn', v_row."started_on", 'expectedReturnOn', v_row."expected_return_on", 'returnedOn', v_row."returned_on", 'absenceBps', v_row."absence_bps", 'status', v_row."status"), 'sick-leave-cases/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/sick-leave');
   perform better_supabase.audit_event(
     event_type => 'sick_leave.recovered',
     category => 'data',

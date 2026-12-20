@@ -771,7 +771,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_005_invitations.sql
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:44403d76c1677d679e35e36dd2283967f4edecd3db988ef6e3d994b3b9b729e5
+-- @bsb-hash sha256:22b9801339f5351ab526a6f812209f543e349eb4be7b4fc047a2b2ff374e4aaf
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -915,14 +915,7 @@ begin
   insert into "better_supabase"."invitations" ("tenant_id", "email", "role", "token_hash", "invited_by", "expires_at")
   values (tenant, lower(btrim(invitee_email)), invitee_role, encode(extensions.digest(token, 'sha256'), 'hex'), auth.uid(), now() + valid_for)
   returning * into created;
-  perform "better_supabase".emit_event(
-    'invitation.created',
-    jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role"),
-    'invitations/' || created."id"::text,
-    (tenant)::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('invitation.created', jsonb_build_object('invitationId', created."id", 'organizationId', tenant::text, 'email', created."email", 'role', created."role"), 'invitations/' || created."id"::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.created',
     category => 'membership',
@@ -990,14 +983,7 @@ begin
   if updated."id" is null then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
-  perform "better_supabase".emit_event(
-    'invitation.resent',
-    jsonb_build_object('invitationId', updated."id", 'organizationId', updated."tenant_id"::text, 'email', updated."email"),
-    'invitations/' || updated."id"::text,
-    (updated."tenant_id")::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('invitation.resent', jsonb_build_object('invitationId', updated."id", 'organizationId', updated."tenant_id"::text, 'email', updated."email"), 'invitations/' || updated."id"::text, (updated."tenant_id")::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.resent',
     category => 'membership',
@@ -1164,14 +1150,7 @@ begin
       "role" = updated."role"
     where i."id" = invitation_id
     returning * into updated;
-  perform "better_supabase".emit_event(
-    'invitation.updated',
-    jsonb_build_object('invitationId', updated."id", 'organizationId', tenant::text, 'email', updated."email", 'role', updated."role"),
-    'invitations/' || updated."id"::text,
-    (tenant)::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('invitation.updated', jsonb_build_object('invitationId', updated."id", 'organizationId', tenant::text, 'email', updated."email", 'role', updated."role"), 'invitations/' || updated."id"::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.updated',
     category => 'membership',
@@ -1215,14 +1194,7 @@ begin
   update "better_supabase"."invitations" i set "revoked_at" = now() where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."tenant_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   returning i."tenant_id"::text into tenant;
   if found then
-    perform "better_supabase".emit_event(
-    'invitation.revoked',
-    jsonb_build_object('invitationId', invitation_id, 'organizationId', tenant),
-    'invitations/' || invitation_id::text,
-    (tenant)::text,
-    null,
-    'better-supabase/invitations'
-  );
+    perform "better_supabase".emit_event('invitation.revoked', jsonb_build_object('invitationId', invitation_id, 'organizationId', tenant), 'invitations/' || invitation_id::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.revoked',
     category => 'membership',
@@ -1255,14 +1227,7 @@ begin
   update "better_supabase"."invitations" i set "declined_at" = now() where i."token_hash" = encode(extensions.digest(token, 'sha256'), 'hex') and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   returning i."id", i."tenant_id"::text into declined_id, tenant;
   if declined_id is not null then
-    perform "better_supabase".emit_event(
-    'invitation.declined',
-    jsonb_build_object('invitationId', declined_id, 'organizationId', tenant),
-    'invitations/' || declined_id::text,
-    (tenant)::text,
-    null,
-    'better-supabase/invitations'
-  );
+    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -1301,14 +1266,7 @@ begin
   update "better_supabase"."invitations" i set "declined_at" = now() where i."id" = invitation_id and lower(i."email") = invitee_email and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
   returning i."id", i."tenant_id"::text into declined_id, tenant;
   if declined_id is not null then
-    perform "better_supabase".emit_event(
-    'invitation.declined',
-    jsonb_build_object('invitationId', declined_id, 'organizationId', tenant),
-    'invitations/' || declined_id::text,
-    (tenant)::text,
-    null,
-    'better-supabase/invitations'
-  );
+    perform "better_supabase".emit_event('invitation.declined', jsonb_build_object('invitationId', declined_id, 'organizationId', tenant), 'invitations/' || declined_id::text, (tenant)::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.declined',
     category => 'membership',
@@ -1448,14 +1406,7 @@ begin
         using invite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'invitation.accepted',
-    jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role"),
-    'invitations/' || invite."id"::text,
-    (invite."tenant_id")::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role"), 'invitations/' || invite."id"::text, (invite."tenant_id")::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -1464,14 +1415,7 @@ begin
     tenant => (invite."tenant_id")::uuid,
     metadata => jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role")
   );
-  perform "better_supabase".emit_event(
-    'organization.member_added',
-    jsonb_build_object('organizationId', invite."tenant_id"::text, 'userId', me, 'role', invite."role"),
-    'organizations/' || invite."tenant_id"::text,
-    (invite."tenant_id")::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', invite."tenant_id"::text, 'userId', me, 'role', invite."role"), 'organizations/' || invite."tenant_id"::text, (invite."tenant_id")::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
@@ -1556,14 +1500,7 @@ begin
         using invite."id", me;
     end if;
   end;
-  perform "better_supabase".emit_event(
-    'invitation.accepted',
-    jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role"),
-    'invitations/' || invite."id"::text,
-    (invite."tenant_id")::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('invitation.accepted', jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role"), 'invitations/' || invite."id"::text, (invite."tenant_id")::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'invitation.accepted',
     category => 'membership',
@@ -1572,14 +1509,7 @@ begin
     tenant => (invite."tenant_id")::uuid,
     metadata => jsonb_build_object('invitationId', invite."id", 'organizationId', invite."tenant_id"::text, 'email', invite."email", 'role', invite."role")
   );
-  perform "better_supabase".emit_event(
-    'organization.member_added',
-    jsonb_build_object('organizationId', invite."tenant_id"::text, 'userId', me, 'role', invite."role"),
-    'organizations/' || invite."tenant_id"::text,
-    (invite."tenant_id")::text,
-    null,
-    'better-supabase/invitations'
-  );
+  perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', invite."tenant_id"::text, 'userId', me, 'role', invite."role"), 'organizations/' || invite."tenant_id"::text, (invite."tenant_id")::text, null, 'better-supabase/invitations');
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',

@@ -51,11 +51,7 @@ const FACET_VALUE_LIMIT = 100;
 function filterValues(key: string, filters: string): string {
   const value = `${filters} -> '${key}'`;
 
-  return `case
-        when jsonb_typeof(${value}) = 'array' then
-          array(select jsonb_array_elements_text(${value}))
-        else array[${filters} ->> '${key}']
-      end`;
+  return `case when jsonb_typeof(${value}) = 'array' then array(select jsonb_array_elements_text(${value})) else array[${filters} ->> '${key}'] end`;
 }
 
 /**
@@ -65,14 +61,7 @@ function filterValues(key: string, filters: string): string {
 export function filterSet(key: string, filters = "v_filters"): string {
   const value = `${filters} -> '${key}'`;
 
-  return `(
-        ${value} is not null
-        and jsonb_typeof(${value}) <> 'null'
-        and not (
-          jsonb_typeof(${value}) = 'array'
-          and jsonb_array_length(${value}) = 0
-        )
-      )`;
+  return `(${value} is not null and jsonb_typeof(${value}) <> 'null' and not (jsonb_typeof(${value}) = 'array' and jsonb_array_length(${value}) = 0))`;
 }
 
 /**
@@ -91,10 +80,7 @@ export function filterAny(
   const value =
     type === "text" && !expr.endsWith("::text") ? `(${expr})::text` : expr;
 
-  return `(
-      not ${filterSet(key, filters)}
-      or ${value} = any((${filterValues(key, filters)})::${type}[])
-    )`;
+  return `(not ${filterSet(key, filters)} or ${value} = any((${filterValues(key, filters)})::${type}[]))`;
 }
 
 const UUID_PATTERN =
@@ -117,17 +103,7 @@ export function filterHasInvalid(
       ? `s !~ '${UUID_PATTERN}'`
       : `s not in (${allowed.map((name) => `'${name}'`).join(", ")})`;
 
-  return `exists (
-      select 1
-      from jsonb_array_elements_text(
-        case
-          when jsonb_typeof(${value}) = 'array' then ${value}
-          when jsonb_typeof(${value}) in ('string', 'number') then jsonb_build_array(${value})
-          else '[]'::jsonb
-        end
-      ) s
-      where ${test}
-    )`;
+  return `exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(${value}) = 'array' then ${value} when jsonb_typeof(${value}) in ('string', 'number') then jsonb_build_array(${value}) else '[]'::jsonb end) s where ${test})`;
 }
 
 /**
@@ -202,12 +178,7 @@ export function keysetPredicate(
 
   const bound = `${first.expr} ${first.dir === "asc" ? ">=" : "<="} ${cast(first, 0)}`;
 
-  return `(${cursor} is null or (
-          ${bound}
-          and (
-            ${branches.join("\n            or ")}
-          )
-        ))`;
+  return `(${cursor} is null or (${bound} and (${branches.join(" or ")})))`;
 }
 
 /** The `order by` list of `keys`. */

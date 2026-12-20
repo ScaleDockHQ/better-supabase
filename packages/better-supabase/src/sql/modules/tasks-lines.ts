@@ -183,17 +183,10 @@ begin
   if v_id is null then
     select max(y.${k("rank")}) into v_last from ${t(logical)} y where y.${k("item")} = v_row.${w("id")};
     insert into ${t(logical)} (${k("tenant")}, ${k("item")}, ${listed}, ${k("rank")})
-    values (
-      v_row.${w("tenant")},
-      v_row.${w("id")},
-      ${values.join(",\n      ")},
-      coalesce(nullif(${functionName}.attrs ->> 'rank', ''), ${rankAfter("v_last")})
-    )
+    values (v_row.${w("tenant")}, v_row.${w("id")}, ${values.join(", ")}, coalesce(nullif(${functionName}.attrs ->> 'rank', ''), ${rankAfter("v_last")}))
     returning * into v_line;
   else${guard}
-    update ${t(logical)} y
-    set
-      ${sets.join(",\n      ")}
+    update ${t(logical)} y set ${sets.join(", ")}
     where y.${k("id")} = v_id and y.${k("item")} = v_row.${w("id")}
     returning * into v_line;
     if v_line.${k("id")} is null then
@@ -244,21 +237,7 @@ ${userGrant(`${fn(functionName)}(uuid)`)}
     has(logical) ? `y.${m(logical)}` : "null";
 
   const materialObject = materials
-    ? `jsonb_build_object(
-      'id', y.${m("id")},
-      'taskId', y.${m("item")},
-      'variantId', y.${m("variant")},
-      'description', ${or("description")},
-      'quantity', y.${m("quantity")},
-      'unit', y.${m("unit")},
-      'unitAmount', ${or("unitAmount")},
-      'unitCost', ${or("unitCost")},
-      'taxRateBps', ${or("taxRateBps")},
-      'billable', ${has("billable") ? `y.${m("billable")}` : "true"},
-      'invoicedAt', ${or("invoicedAt")},
-      'invoiceRef', ${or("invoiceRef")},
-      'rank', y.${m("rank")}
-    )`
+    ? `jsonb_build_object('id', y.${m("id")}, 'taskId', y.${m("item")}, 'variantId', y.${m("variant")}, 'description', ${or("description")}, 'quantity', y.${m("quantity")}, 'unit', y.${m("unit")}, 'unitAmount', ${or("unitAmount")}, 'unitCost', ${or("unitCost")}, 'taxRateBps', ${or("taxRateBps")}, 'billable', ${has("billable") ? `y.${m("billable")}` : "true"}, 'invoicedAt', ${or("invoicedAt")}, 'invoiceRef', ${or("invoiceRef")}, 'rank', y.${m("rank")})`
     : "";
 
   // [logical column, attrs key, value]. billable keeps its default when attrs

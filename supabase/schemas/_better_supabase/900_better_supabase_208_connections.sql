@@ -1,6 +1,6 @@
 -- better-supabase module: connections
 -- @bsb-block connections@1 managed
--- @bsb-hash sha256:959c3014da894391d2f2935648077d7eb54ee4e8dccd5cc7620ab729bfc91204
+-- @bsb-hash sha256:5ac3cb4440006d55ebb6856dc5428e1d832efc19d282c187fb0a6aa08d7a2141
 -- Accounts at external providers per tenant or member, with the token held through a credential_ref and a lease so one worker refreshes it; the sync state of each resource with its cursor or sync token, a full resync flag, health, backoff and a disable after repeated failures; and a map from external ids to local records with the etag each was written from, so a sync applies only what changed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -232,14 +232,7 @@ begin
     "updated_at" = now()
   returning x.* into v_row;
   if v_created then
-    perform "better_supabase".emit_event(
-    'connection.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"),
-    'connections/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connections'
-  );
+    perform "better_supabase".emit_event('connection.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"), 'connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connections');
   perform better_supabase.audit_event(
     event_type => 'connection.created',
     category => 'integration',
@@ -250,14 +243,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event(
-    'connection.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"),
-    'connections/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connections'
-  );
+    perform "better_supabase".emit_event('connection.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"), 'connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connections');
   perform better_supabase.audit_event(
     event_type => 'connection.updated',
     category => 'integration',
@@ -346,14 +332,7 @@ begin
     raise exception 'not allowed to disconnect this account' using errcode = '42501', hint = 'CONNECTION_FORBIDDEN';
   end if;
   delete from "better_supabase"."connections" where "id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'connection.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"),
-    'connections/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connections'
-  );
+  perform "better_supabase".emit_event('connection.deleted', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"), 'connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connections');
   perform better_supabase.audit_event(
     event_type => 'connection.deleted',
     category => 'integration',
@@ -481,14 +460,7 @@ begin
     return false;
   end if;
   if fail_connection_refresh.reauthorize then
-    perform "better_supabase".emit_event(
-    'connection.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"),
-    'connections/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/connections'
-  );
+    perform "better_supabase".emit_event('connection.updated', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'connectionId', v_row."id", 'provider', v_row."provider", 'accountId', v_row."account_id", 'userId', v_row."user_id", 'status', v_row."status"), 'connections/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/connections');
   perform better_supabase.audit_event(
     event_type => 'connection.updated',
     category => 'integration',

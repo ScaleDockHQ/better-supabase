@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:965b100d77029cb2e9b0346dc5b73e4b96fac49c2f8b2c4f0b1a2289985ea730
+-- @bsb-hash sha256:0e479e2642ca2b15b7d61115a1f631f93934bec4e2e9abf6fc0d889d672e2e16
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -403,36 +403,8 @@ begin
       select (case v_facet when 'source' then (r."source")::text when 'status' then (r."status")::text end) as v
       from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -447,36 +419,8 @@ begin
     select count(*) into v_total from (
       select 1 from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -518,43 +462,9 @@ begin
     from (
       select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          r."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (r."created_at" > (v_after ->> 0)::timestamptz)
-            or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
       limit v_limit + 1
     ) r
@@ -590,36 +500,8 @@ begin
     from (
       select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
       limit v_limit + 1
@@ -656,43 +538,9 @@ begin
     from (
       select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          r."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (r."created_at" > (v_after ->> 0)::timestamptz)
-            or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
       limit v_limit + 1
     ) r
@@ -728,36 +576,8 @@ begin
     from (
       select * from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
       limit v_limit + 1
@@ -771,36 +591,8 @@ begin
     select count(*) into v_total from (
       select 1 from "large_app"."import_runs" r
       where r."tenant_id" = list_import_runs.tenant
-        and (
-      not (
-        v_filters -> 'source' is not null
-        and jsonb_typeof(v_filters -> 'source') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'source') = 'array'
-          and jsonb_array_length(v_filters -> 'source') = 0
-        )
-      )
-      or (r."source")::text = any((case
-        when jsonb_typeof(v_filters -> 'source') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'source'))
-        else array[v_filters ->> 'source']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or r."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'source' is not null and jsonb_typeof(v_filters -> 'source') <> 'null' and not (jsonb_typeof(v_filters -> 'source') = 'array' and jsonb_array_length(v_filters -> 'source') = 0)) or (r."source")::text = any((case when jsonb_typeof(v_filters -> 'source') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'source')) else array[v_filters ->> 'source'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -915,23 +707,9 @@ begin
     raise exception 'import not found' using errcode = 'P0002', hint = 'IMPORT_NOT_FOUND';
   end if;
   if finish_import.status = 'failed' then
-    perform "better_supabase".emit_event(
-    'import.failed',
-    jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'error', finish_import.error),
-    'imports/' || finish_import.id::text,
-    (v_tenant)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('import.failed', jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'error', finish_import.error), 'imports/' || finish_import.id::text, (v_tenant)::text, null, 'domain');
   else
-    perform "better_supabase".emit_event(
-    'import.completed',
-    jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'count', finish_import.count),
-    'imports/' || finish_import.id::text,
-    (v_tenant)::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('import.completed', jsonb_build_object('organizationId', v_tenant, 'id', finish_import.id, 'count', finish_import.count), 'imports/' || finish_import.id::text, (v_tenant)::text, null, 'domain');
   end if;
   return true;
 end;
@@ -2377,23 +2155,9 @@ begin
   if not v_run."dry_run" then
     for v_entity in select k.key from jsonb_object_keys(v_counts) k(key) loop
       v_total := v_total + coalesce((v_counts -> v_entity ->> 'inserted')::integer, 0) + coalesce((v_counts -> v_entity ->> 'updated')::integer, 0);
-      perform "better_supabase".emit_event(
-    'import.entity_completed',
-    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'entity', v_entity, 'counts', v_counts -> v_entity),
-    'imports/' || v_run_id::text,
-    (v_run."tenant_id")::text,
-    null,
-    'domain'
-  );
+      perform "better_supabase".emit_event('import.entity_completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'entity', v_entity, 'counts', v_counts -> v_entity), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'domain');
     end loop;
-    perform "better_supabase".emit_event(
-    'import.completed',
-    jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'count', v_total),
-    'imports/' || v_run_id::text,
-    (v_run."tenant_id")::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('import.completed', jsonb_build_object('organizationId', v_run."tenant_id", 'id', v_run_id, 'count', v_total), 'imports/' || v_run_id::text, (v_run."tenant_id")::text, null, 'domain');
   else
     delete from "better_supabase"."import_dry_run_keys" d where d."run_id" = v_run_id;
   end if;

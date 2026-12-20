@@ -1,6 +1,6 @@
 -- better-supabase module: tills
 -- @bsb-block tills@1 managed
--- @bsb-hash sha256:620583f5ba6513642f252c5332aab04cd251ca3bfecf10e56808bd0f83869685
+-- @bsb-hash sha256:f18ab32e4f77a62cf6f5b66c313041c9a045937158e9a6243f4905dfe211f06a
 -- Till sessions with an opening float, cash in and out, end-of-day counts that book their difference in accounting, and cash deposits that reconcile to bank transactions.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -235,14 +235,7 @@ begin
   when check_violation then
     raise exception 'a till needs a name of up to 100 characters and a location of up to 200' using errcode = '22023', hint = 'TILL_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'till.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'currency', v_row."currency"),
-    'tills/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'currency', v_row."currency"), 'tills/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till.created',
     category => 'data',
@@ -327,14 +320,7 @@ begin
   when check_violation then
     raise exception 'a till needs a name of up to 100 characters and a location of up to 200' using errcode = '22023', hint = 'TILL_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'till.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'currency', v_row."currency"),
-    'tills/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'currency', v_row."currency"), 'tills/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till.updated',
     category => 'data',
@@ -402,21 +388,7 @@ begin
       select (case v_facet when 'currency' then (x."currency")::text end) as v
       from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -433,21 +405,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -473,21 +431,7 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -508,30 +452,10 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -549,21 +473,7 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -584,30 +494,10 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -625,21 +515,7 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -660,30 +536,10 @@ begin
     from (
       select * from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -696,21 +552,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."tills" x
       where x."tenant_id" = list_tills.tenant
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or v_filters ->> 'archived' = 'true' or x."archived_at" is null)
         and (v_search is null or x."name" ilike v_search)
       limit v_total_cap + 1
@@ -809,14 +651,7 @@ begin
   when check_violation then
     raise exception 'notes are up to 2000 characters' using errcode = '22023', hint = 'TILL_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'till_session.opened',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'tillId', v_row."till_id", 'status', v_row."status"),
-    'tills/' || v_row."till_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till_session.opened', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'tillId', v_row."till_id", 'status', v_row."status"), 'tills/' || v_row."till_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till_session.opened',
     category => 'data',
@@ -922,36 +757,8 @@ begin
       select (case v_facet when 'status' then (x."status")::text when 'tillId' then (x."till_id")::text end) as v
       from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
       limit v_total_cap + 1
     )
@@ -967,36 +774,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1021,36 +800,8 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
         and (v_after is null or (x."opened_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."opened_at" asc, x."id" asc
@@ -1070,44 +821,10 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
-        and (v_after is null or (
-          x."opened_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."opened_at" < (v_after ->> 0)::timestamptz)
-            or (x."opened_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."opened_at" <= (v_after ->> 0)::timestamptz and ((x."opened_at" < (v_after ->> 0)::timestamptz) or (x."opened_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."opened_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1125,36 +842,8 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
         and (v_after is null or (x."opened_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."opened_at" asc, x."id" asc
@@ -1174,44 +863,10 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
-        and (v_after is null or (
-          x."opened_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."opened_at" < (v_after ->> 0)::timestamptz)
-            or (x."opened_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."opened_at" <= (v_after ->> 0)::timestamptz and ((x."opened_at" < (v_after ->> 0)::timestamptz) or (x."opened_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."opened_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1229,36 +884,8 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
         and (v_after is null or (coalesce(x."closed_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."closed_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -1278,44 +905,10 @@ begin
     from (
       select * from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
-        and (v_after is null or (
-          coalesce(x."closed_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."closed_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."closed_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."closed_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."closed_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."closed_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."closed_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1328,36 +921,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."till_sessions" x
       where x."tenant_id" = list_till_sessions.tenant
-        and (
-      not (
-        v_filters -> 'tillId' is not null
-        and jsonb_typeof(v_filters -> 'tillId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'tillId') = 'array'
-          and jsonb_array_length(v_filters -> 'tillId') = 0
-        )
-      )
-      or x."till_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'tillId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'tillId'))
-        else array[v_filters ->> 'tillId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or (x."status")::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'tillId' is not null and jsonb_typeof(v_filters -> 'tillId') <> 'null' and not (jsonb_typeof(v_filters -> 'tillId') = 'array' and jsonb_array_length(v_filters -> 'tillId') = 0)) or x."till_id"::text = any((case when jsonb_typeof(v_filters -> 'tillId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'tillId')) else array[v_filters ->> 'tillId'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_search is null or coalesce(x."notes", '') ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1426,14 +991,7 @@ begin
     raise exception 'a reason is up to 500 and a reference up to 200 characters' using errcode = '22023', hint = 'TILL_INVALID';
   end;
   select * into v_till from "better_supabase"."tills" x where x."id" = v_session."till_id";
-  perform "better_supabase".emit_event(
-    'till_movement.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'kind', v_row."kind", 'amount', v_row."amount"::text),
-    'tills/' || v_till."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till_movement.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'kind', v_row."kind", 'amount', v_row."amount"::text), 'tills/' || v_till."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till_movement.recorded',
     category => 'data',
@@ -1537,14 +1095,7 @@ begin
       update "better_supabase"."till_counts" x set "entry_id" = v_entry where x."id" = v_count."id";
     end if;
   end if;
-  perform "better_supabase".emit_event(
-    'till_session.closed',
-    jsonb_build_object('organizationId', v_session."tenant_id", 'id', v_session."id", 'tillId', v_session."till_id", 'status', v_session."status"),
-    'tills/' || v_session."till_id"::text,
-    (v_session."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till_session.closed', jsonb_build_object('organizationId', v_session."tenant_id", 'id', v_session."id", 'tillId', v_session."till_id", 'status', v_session."status"), 'tills/' || v_session."till_id"::text, (v_session."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till_session.closed',
     category => 'data',
@@ -1651,14 +1202,7 @@ begin
   if v_entry is not null then
     update "better_supabase"."till_deposits" x set "entry_id" = v_entry where x."id" = v_row."id" returning * into v_row;
   end if;
-  perform "better_supabase".emit_event(
-    'till_deposit.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'bankTransactionId', v_row."bank_transaction_id"),
-    'tills/' || v_till."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till_deposit.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'bankTransactionId', v_row."bank_transaction_id"), 'tills/' || v_till."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till_deposit.recorded',
     category => 'data',
@@ -1726,14 +1270,7 @@ begin
   update "better_supabase"."till_deposits" x set "status" = 'reconciled', "bank_transaction_id" = reconcile_till_deposit.bank_transaction_id, "reconciled_at" = now()
   where x."id" = v_row."id" returning * into v_row;
   select y.* into v_till from "better_supabase"."tills" y join "better_supabase"."till_sessions" z on z."till_id" = y."id" where z."id" = v_row."session_id";
-  perform "better_supabase".emit_event(
-    'till_deposit.reconciled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'bankTransactionId', v_row."bank_transaction_id"),
-    'tills/' || v_till."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/tills'
-  );
+  perform "better_supabase".emit_event('till_deposit.reconciled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'sessionId', v_row."session_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'bankTransactionId', v_row."bank_transaction_id"), 'tills/' || v_till."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/tills');
   perform better_supabase.audit_event(
     event_type => 'till_deposit.reconciled',
     category => 'data',

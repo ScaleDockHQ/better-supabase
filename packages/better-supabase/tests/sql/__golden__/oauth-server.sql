@@ -821,7 +821,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:75cbc5a14951f57a79a748bce80a87115f6fde38946d31f5b034c65568eb1bb8
+-- @bsb-hash sha256:430bf2d8f007b57d420f5748427677d3ffba2638f39490d65816a49d37aaf2ed
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -957,14 +957,7 @@ begin
       array(select distinct s from unnest(oauth_grant_for.scopes) s order by s),
       array(select distinct r from unnest(coalesce(oauth_grant_for.resource, '{}')) r order by r))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'oauth_grant.created',
-    jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"),
-    'oauth-grants/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+    perform "better_supabase".emit_event('oauth_grant.created', jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"), 'oauth-grants/' || v_row."id"::text, null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_grant.created',
     category => 'access',
@@ -1005,14 +998,7 @@ begin
     register_oauth_client.scope, coalesce(register_oauth_client.metadata, '{}'::jsonb),
     register_oauth_client.created_by)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'oauth_client.registered',
-    jsonb_build_object('clientId', v_row."client_id"),
-    'oauth-clients/' || v_row."client_id",
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+  perform "better_supabase".emit_event('oauth_client.registered', jsonb_build_object('clientId', v_row."client_id"), 'oauth-clients/' || v_row."client_id", null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_client.registered',
     category => 'security',
@@ -1192,14 +1178,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'oauth_client.deleted',
-    jsonb_build_object('clientId', delete_oauth_client.client_id),
-    'oauth-clients/' || delete_oauth_client.client_id,
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+  perform "better_supabase".emit_event('oauth_client.deleted', jsonb_build_object('clientId', delete_oauth_client.client_id), 'oauth-clients/' || delete_oauth_client.client_id, null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_client.deleted',
     category => 'security',
@@ -1286,14 +1265,7 @@ begin
     where g."id" = v_code."grant_id" and g."revoked_at" is null
     returning g.* into v_grant;
     if v_grant."id" is not null then
-      perform "better_supabase".emit_event(
-    'oauth_grant.revoked',
-    jsonb_build_object('grantId', v_grant."id"::text, 'userId', v_grant."user_id"::text, 'clientId', v_grant."client_id"),
-    'oauth-grants/' || v_grant."id"::text,
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+      perform "better_supabase".emit_event('oauth_grant.revoked', jsonb_build_object('grantId', v_grant."id"::text, 'userId', v_grant."user_id"::text, 'clientId', v_grant."client_id"), 'oauth-grants/' || v_grant."id"::text, null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_grant.revoked',
     category => 'access',
@@ -1539,14 +1511,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'oauth_grant.revoked',
-    jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"),
-    'oauth-grants/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+  perform "better_supabase".emit_event('oauth_grant.revoked', jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"), 'oauth-grants/' || v_row."id"::text, null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_grant.revoked',
     category => 'access',
@@ -1611,14 +1576,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'oauth_grant.revoked',
-    jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"),
-    'oauth-grants/' || v_row."id"::text,
-    null,
-    null,
-    'better-supabase/oauth-server'
-  );
+  perform "better_supabase".emit_event('oauth_grant.revoked', jsonb_build_object('grantId', v_row."id"::text, 'userId', v_row."user_id"::text, 'clientId', v_row."client_id"), 'oauth-grants/' || v_row."id"::text, null, null, 'better-supabase/oauth-server');
   perform better_supabase.audit_event(
     event_type => 'oauth_grant.revoked',
     category => 'access',

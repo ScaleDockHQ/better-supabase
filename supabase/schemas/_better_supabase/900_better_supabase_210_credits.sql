@@ -1,6 +1,6 @@
 -- better-supabase module: credits
 -- @bsb-block credits@1 managed
--- @bsb-hash sha256:3c79969a118fa28dfe363ba0c650334b5f712d7a557b07f712e7e783a26a8456
+-- @bsb-hash sha256:243c52d321a9a4190a7a6fdde9ddb256833c6d10b9f0517bb8d9d0e94616defe
 -- A credit balance per tenant: plan allowances that reset each period, top-up packs with or without an expiry and manual adjustments, spent expiring first by usage on metered actions at a rate card's price, with estimates before an action, a balance broken down by grant and meter, a history, low-balance notices and quota_exceeded when the balance is short.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -364,15 +364,8 @@ begin
   values (credit_grant_add.tenant, 'grant', credit_grant_add.amount, v_grant."id", (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_grant_add.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now())), credit_grant_add.reason, auth.uid())
   returning "id" into v_tx;
   perform "better_supabase"."credit_post"(credit_grant_add.tenant, v_tx, credit_grant_add.amount);
-  perform "better_supabase".emit_event(
-    'credit_grant.created',
-    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
-    'credit-grants/' || v_grant."id"::text,
-    (v_grant."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_grant.created', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_grant.created',
     category => 'billing',
@@ -438,15 +431,8 @@ begin
     perform "better_supabase"."credit_post"(v_grant."tenant_id", v_tx, -v_left);
   end if;
   if credit_grant_close.status = 'expired' then
-    perform "better_supabase".emit_event(
-    'credit_grant.expired',
-    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
-    'credit-grants/' || v_grant."id"::text,
-    (v_grant."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_grant.expired', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_grant.expired',
     category => 'billing',
@@ -458,15 +444,8 @@ begin
         'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason")
   );
   else
-    perform "better_supabase".emit_event(
-    'credit_grant.revoked',
-    jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
-        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"),
-    'credit-grants/' || v_grant."id"::text,
-    (v_grant."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_grant.revoked', jsonb_build_object('organizationId', v_grant."tenant_id", 'id', v_grant."id", 'kind', v_grant."kind", 'amount', v_grant."amount"::text,
+        'remaining', v_grant."remaining"::text, 'expiresAt', v_grant."expires_at", 'status', v_grant."status", 'reason', v_grant."reason"), 'credit-grants/' || v_grant."id"::text, (v_grant."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_grant.revoked',
     category => 'billing',
@@ -541,14 +520,7 @@ begin
   end if;
   update "better_supabase"."credit_accounts" x set "low_notified_at" = v_now where x."tenant_id" = credit_low_check.tenant
     returning * into v_account;
-  perform "better_supabase".emit_event(
-    'credit_account.low_balance_reached',
-    jsonb_build_object('organizationId', credit_low_check.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_low_check.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text),
-    'credit-accounts/' || credit_low_check.tenant::text,
-    (credit_low_check.tenant)::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_account.low_balance_reached', jsonb_build_object('organizationId', credit_low_check.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_low_check.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text), 'credit-accounts/' || credit_low_check.tenant::text, (credit_low_check.tenant)::text, null, 'better-supabase/credits');
   if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
       perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
@@ -642,15 +614,8 @@ begin
     (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = credit_debit.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now())), credit_debit.reason, credit_debit.request_key, auth.uid())
   returning * into v_tx;
   perform "better_supabase"."credit_post"(credit_debit.tenant, v_tx."id", v_tx."amount");
-  perform "better_supabase".emit_event(
-    'credit_transaction.consumed',
-    jsonb_build_object('organizationId', v_tx."tenant_id", 'id', v_tx."id", 'kind', v_tx."kind", 'amount', (-v_tx."amount")::text,
-      'uncovered', v_tx."uncovered"::text, 'meter', v_tx."meter", 'quantity', v_tx."quantity"::text, 'balance', v_tx."balance_after"::text),
-    'credit-transactions/' || v_tx."id"::text,
-    (v_tx."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_transaction.consumed', jsonb_build_object('organizationId', v_tx."tenant_id", 'id', v_tx."id", 'kind', v_tx."kind", 'amount', (-v_tx."amount")::text,
+      'uncovered', v_tx."uncovered"::text, 'meter', v_tx."meter", 'quantity', v_tx."quantity"::text, 'balance', v_tx."balance_after"::text), 'credit-transactions/' || v_tx."id"::text, (v_tx."tenant_id")::text, null, 'better-supabase/credits');
   perform "better_supabase"."credit_low_check"(credit_debit.tenant);
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_credit_account_consume"(uuid)');
@@ -1228,14 +1193,7 @@ begin
   insert into "better_supabase"."credit_accounts" as x ("tenant_id", "low_threshold") values (set_credit_threshold.tenant, set_credit_threshold.threshold)
   on conflict ("tenant_id") do update set "low_threshold" = excluded."low_threshold", "low_notified_at" = null, "updated_at" = now()
   returning * into v_account;
-  perform "better_supabase".emit_event(
-    'credit_account.updated',
-    jsonb_build_object('organizationId', set_credit_threshold.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = set_credit_threshold.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text),
-    'credit-accounts/' || set_credit_threshold.tenant::text,
-    (set_credit_threshold.tenant)::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_account.updated', jsonb_build_object('organizationId', set_credit_threshold.tenant, 'balance', (select coalesce(sum(b."remaining"), 0) from "better_supabase"."credit_grants" b where b."tenant_id" = set_credit_threshold.tenant and b."status" = 'active' and (b."expires_at" is null or b."expires_at" > now()))::text, 'threshold', v_account."low_threshold"::text), 'credit-accounts/' || set_credit_threshold.tenant::text, (set_credit_threshold.tenant)::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_account.updated',
     category => 'configuration',
@@ -1306,14 +1264,7 @@ begin
     "unit" = excluded."unit", "label" = excluded."label", "updated_at" = now()
   returning * into v_rate;
   if v_new then
-    perform "better_supabase".emit_event(
-    'credit_rate.created',
-    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
-    'credit-rates/' || v_rate."meter",
-    null,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_rate.created', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_rate.created',
     category => 'configuration',
@@ -1323,14 +1274,7 @@ begin
     metadata => jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit")
   );
   else
-    perform "better_supabase".emit_event(
-    'credit_rate.updated',
-    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
-    'credit-rates/' || v_rate."meter",
-    null,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_rate.updated', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_rate.updated',
     category => 'configuration',
@@ -1381,14 +1325,7 @@ begin
   if v_rate."meter" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'credit_rate.deleted',
-    jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"),
-    'credit-rates/' || v_rate."meter",
-    null,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_rate.deleted', jsonb_build_object('meter', v_rate."meter", 'credits', v_rate."credits"::text, 'per', v_rate."per"::text, 'unit', v_rate."unit"), 'credit-rates/' || v_rate."meter", null, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_rate.deleted',
     category => 'configuration',
@@ -1471,14 +1408,7 @@ begin
     insert into "better_supabase"."credit_allowances" ("tenant_id", "plan", "amount", "period")
     values (set_credit_allowance.tenant, set_credit_allowance.plan, set_credit_allowance.amount, coalesce(set_credit_allowance.period, 'billing'))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'credit_allowance.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
-    'credit-allowances/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_allowance.created', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.created',
     category => 'configuration',
@@ -1493,14 +1423,7 @@ begin
       "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'credit_allowance.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
-    'credit-allowances/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+    perform "better_supabase".emit_event('credit_allowance.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.updated',
     category => 'configuration',
@@ -1555,14 +1478,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'credit_allowance.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"),
-    'credit-allowances/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_allowance.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'plan', v_row."plan", 'amount', v_row."amount"::text, 'period', v_row."period"), 'credit-allowances/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/credits');
   perform better_supabase.audit_event(
     event_type => 'credit_allowance.deleted',
     category => 'configuration',
@@ -1672,13 +1588,7 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'active>exhausted' then 'exhaust'
-        when 'active>expired' then 'expire'
-        when 'active>revoked' then 'revoke'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end);
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -1717,29 +1627,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'credit_grant.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'credit_grant',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'active>exhausted' then 'exhaust'
-        when 'active>expired' then 'expire'
-        when 'active>revoked' then 'revoke'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'credit-grants/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/credits'
-  );
+  perform "better_supabase".emit_event('credit_grant.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'credit_grant', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'active>exhausted' then 'exhaust' when 'active>expired' then 'expire' when 'active>revoked' then 'revoke' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'credit-grants/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/credits');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'credit_grant', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;

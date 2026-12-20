@@ -1,6 +1,6 @@
 -- better-supabase module: field-encryption
 -- @bsb-block field-encryption@2 managed
--- @bsb-hash sha256:a439e6e11bd244420f574c2ec49d964279726079c4f98e9cbaaa345b742f9480
+-- @bsb-hash sha256:77bdc4051ee6ad3a40dcf434de41f85c908fa6ea6ae7bb4002302aaf37e5cb2a
 -- Encrypts app table columns and custom field values at rest with a data key per tenant, user or app, kept in Supabase Vault as bs:field-key:<owner>. Only security definer read paths that check the caller's scope decrypt; a lookup column keeps an HMAC of the value under the owner's lookup key for equality searches; drop_field_key deletes both keys so the values can no longer be read or found. Members read which of their owners have keys, with the key dates and what they encrypt, through field_key_status(), and rotate_field_key replaces a data key and encrypts its values again.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -287,14 +287,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'field_key.dropped',
-    jsonb_build_object('owner', drop_field_key.owner),
-    'field-keys/' || drop_field_key.owner,
-    null,
-    null,
-    'better-supabase/field-encryption'
-  );
+  perform "better_supabase".emit_event('field_key.dropped', jsonb_build_object('owner', drop_field_key.owner), 'field-keys/' || drop_field_key.owner, null, null, 'better-supabase/field-encryption');
   perform better_supabase.audit_event(
     event_type => 'field_key.dropped',
     category => 'security',
@@ -358,14 +351,7 @@ begin
   where 'tenant:' || (x."tenant_id")::text = rotate_field_key.owner and (left(x."value_text", 5) = 'bsf1:');
   get diagnostics v_rows = row_count;
   v_values := v_values + v_rows;
-  perform "better_supabase".emit_event(
-    'field_key.rotated',
-    jsonb_build_object('owner', rotate_field_key.owner, 'values', v_values),
-    'field-keys/' || rotate_field_key.owner,
-    null,
-    null,
-    'better-supabase/field-encryption'
-  );
+  perform "better_supabase".emit_event('field_key.rotated', jsonb_build_object('owner', rotate_field_key.owner, 'values', v_values), 'field-keys/' || rotate_field_key.owner, null, null, 'better-supabase/field-encryption');
   perform better_supabase.audit_event(
     event_type => 'field_key.rotated',
     category => 'security',

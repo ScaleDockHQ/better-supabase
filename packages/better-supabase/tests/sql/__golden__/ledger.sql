@@ -988,7 +988,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:fb3fbf5b6d29f845c71fb16b5aacf9d161edff4ef72adde631bd32f522107303
+-- @bsb-hash sha256:a00a5c190254e34e0e3818cec896581621d87db0dce13604a33d3730ab9cb329
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1329,14 +1329,7 @@ begin
   from jsonb_array_elements(ledger_post.lines) with ordinality as l(value, n)
   join "better_supabase"."ledger_accounts" x on x."id" = (l.value ->> 'account')::uuid
   order by l.n;
-  perform "better_supabase".emit_event(
-    'ledger_transaction.posted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'reverses', v_row."reverses", 'entries', (select count(*)::integer from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id")),
-    'ledger-transactions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_transaction.posted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'reverses', v_row."reverses", 'entries', (select count(*)::integer from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id")), 'ledger-transactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_ledger_transaction_post"(uuid)');
   begin
@@ -1399,14 +1392,7 @@ begin
     coalesce(open_ledger_account.scale, 0), open_ledger_account.holder_type, open_ledger_account.holder_id, open_ledger_account.owner_id,
     coalesce(open_ledger_account.allow_negative, false), open_ledger_account.read_permission, coalesce(open_ledger_account.metadata, '{}'::jsonb))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'ledger_account.opened',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'code', v_row."code", 'unit', v_row."unit", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id"),
-    'ledger-accounts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_account.opened', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'code', v_row."code", 'unit', v_row."unit", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id"), 'ledger-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   perform better_supabase.audit_event(
     event_type => 'ledger_account.opened',
     category => 'billing',
@@ -1457,14 +1443,7 @@ begin
     update "better_supabase"."ledger_accounts" x set "closed_at" = now(), "updated_at" = now()
       where x."id" = v_row."id"
       returning * into v_row;
-    perform "better_supabase".emit_event(
-    'ledger_account.closed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'code', v_row."code", 'unit', v_row."unit", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id"),
-    'ledger-accounts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+    perform "better_supabase".emit_event('ledger_account.closed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'code', v_row."code", 'unit', v_row."unit", 'holderType', v_row."holder_type", 'holderId', v_row."holder_id"), 'ledger-accounts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   perform better_supabase.audit_event(
     event_type => 'ledger_account.closed',
     category => 'billing',
@@ -1569,14 +1548,7 @@ begin
     case when reverse_ledger_transaction.memo is null then v_old."memo_key" end,
     case when reverse_ledger_transaction.memo is null then v_old."memo_params" end);
   select * into v_row from "better_supabase"."ledger_transactions" x where x."id" = v_id;
-  perform "better_supabase".emit_event(
-    'ledger_transaction.reversed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'reverses', v_row."reverses", 'entries', (select count(*)::integer from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id")),
-    'ledger-transactions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_transaction.reversed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'referenceType', v_row."reference_type", 'referenceId', v_row."reference_id", 'reverses', v_row."reverses", 'entries', (select count(*)::integer from "better_supabase"."ledger_entries" y where y."transaction_id" = v_row."id")), 'ledger-transactions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   perform better_supabase.audit_event(
     event_type => 'ledger_transaction.reversed',
     category => 'billing',
@@ -1626,14 +1598,7 @@ begin
   insert into "better_supabase"."ledger_holds" ("tenant_id", "account_id", "amount", "reference_type", "reference_id", "expires_at", "created_by")
   values (v_account."tenant_id", v_account."id", ledger_hold.amount, ledger_hold.reference_type, ledger_hold.reference_id, ledger_hold.expires_at, auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'ledger_hold.placed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"),
-    'ledger-holds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_hold.placed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"), 'ledger-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   return v_row;
 end;
 $$;
@@ -1725,14 +1690,7 @@ begin
       v_row."reference_type", v_row."reference_id", ledger_capture.memo)
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'ledger_hold.captured',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"),
-    'ledger-holds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_hold.captured', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"), 'ledger-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   return v_row;
 end;
 $$;
@@ -1784,14 +1742,7 @@ declare
   v_row "better_supabase"."ledger_holds"%rowtype;
 begin
   v_row := "better_supabase"."ledger_unhold"(ledger_release.hold_id, 'released');
-  perform "better_supabase".emit_event(
-    'ledger_hold.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"),
-    'ledger-holds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+  perform "better_supabase".emit_event('ledger_hold.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"), 'ledger-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
   return v_row;
 end;
 $$;
@@ -1846,14 +1797,7 @@ begin
     for update skip locked
   loop
     v_row := "better_supabase"."ledger_unhold"(v_id, 'expired');
-    perform "better_supabase".emit_event(
-    'ledger_hold.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"),
-    'ledger-holds/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/ledger'
-  );
+    perform "better_supabase".emit_event('ledger_hold.released', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'accountId', v_row."account_id", 'amount', v_row."amount"::text, 'status', v_row."status", 'transactionId', v_row."transaction_id"), 'ledger-holds/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ledger');
     v_count := v_count + 1;
   end loop;
   return v_count;

@@ -451,7 +451,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_068_relations.sql
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:ea51a776e6f1f7c674ae8973579aa9bc279917b50a941ac93c4613c88498e19f
+-- @bsb-hash sha256:a7209e24af12f3ec7c5691a596fc4b10f3a61443ebc08025ef42ce46ea3263c2
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -611,28 +611,14 @@ begin
         returning * into v_old;
       if v_old."id" is not null then
         v_replaced := jsonb_build_object('targetType', v_old."target_type", 'targetId', v_old."target_id", 'data', v_old."data");
-        perform "better_supabase".emit_event(
-    'subject.unlinked',
-    jsonb_build_object('organizationId', link.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_old."target_type", 'targetId', v_old."target_id"),
-    'subjects/' || v_source_type || '/' || v_source_id,
-    (link.tenant)::text,
-    null,
-    'better-supabase/relations'
-  );
+        perform "better_supabase".emit_event('subject.unlinked', jsonb_build_object('organizationId', link.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_old."target_type", 'targetId', v_old."target_id"), 'subjects/' || v_source_type || '/' || v_source_id, (link.tenant)::text, null, 'better-supabase/relations');
       end if;
     end if;
     insert into "better_supabase"."relations" ("tenant_id", "kind", "source_type", "source_id", "target_type", "target_id", "data", "created_by")
     values (link.tenant, v_kind, v_source_type, v_source_id, v_target_type, v_target_id, coalesce(link.data, '{}'::jsonb), auth.uid())
     returning "id" into v_id;
     v_created := true;
-    perform "better_supabase".emit_event(
-    'subject.linked',
-    jsonb_build_object('organizationId', link.tenant, 'id', v_id, 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id),
-    'subjects/' || v_source_type || '/' || v_source_id,
-    (link.tenant)::text,
-    null,
-    'better-supabase/relations'
-  );
+    perform "better_supabase".emit_event('subject.linked', jsonb_build_object('organizationId', link.tenant, 'id', v_id, 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id), 'subjects/' || v_source_type || '/' || v_source_id, (link.tenant)::text, null, 'better-supabase/relations');
   elsif link.data is not null then
     if v_kind = 'represents' and not coalesce((jsonb_typeof(link.data) = 'object'
       and (link.data ->> 'role') in ('legal_representative', 'guardian', 'mentor', 'curator', 'parent', 'contact_person', 'emergency_contact', 'other')
@@ -720,14 +706,7 @@ begin
   if v_old."id" is null then
     return jsonb_build_object('removed', false, 'data', null);
   end if;
-  perform "better_supabase".emit_event(
-    'subject.unlinked',
-    jsonb_build_object('organizationId', unlink.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id),
-    'subjects/' || v_source_type || '/' || v_source_id,
-    (unlink.tenant)::text,
-    null,
-    'better-supabase/relations'
-  );
+  perform "better_supabase".emit_event('subject.unlinked', jsonb_build_object('organizationId', unlink.tenant, 'id', v_old."id", 'kind', v_kind, 'subjectType', v_source_type, 'subjectId', v_source_id, 'targetType', v_target_type, 'targetId', v_target_id), 'subjects/' || v_source_type || '/' || v_source_id, (unlink.tenant)::text, null, 'better-supabase/relations');
   return jsonb_build_object('removed', true, 'data', v_old."data");
 end;
 $$;

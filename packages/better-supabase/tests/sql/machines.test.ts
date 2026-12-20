@@ -126,9 +126,7 @@ describe("a declared machine", () => {
 
     expect(moves({})).toContain("'draft>sent'");
     expect(moves({})).not.toContain("'viewed>sent'");
-    expect(on.replace(/^\s*when 'viewed>sent' then 'send'\n/m, "")).toBe(
-      moves({}),
-    );
+    expect(on.replace("when 'viewed>sent' then 'send' ", "")).toBe(moves({}));
     expect(on).not.toBe(moves({}));
   });
 

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:b25e53d6cf7c44fd74db56cea8facacd16742fbfab14aa219f3b93111f2b882e
+-- @bsb-hash sha256:830b576c239abdb26d66ab39bfe659eac55aaae06744c0d5db1313e193f6729f
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -876,59 +876,10 @@ begin
       from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -945,59 +896,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1023,59 +925,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1096,67 +949,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1175,59 +973,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1248,67 +997,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1327,59 +1021,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1400,67 +1045,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1479,59 +1069,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -1552,67 +1093,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1626,59 +1112,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1734,59 +1171,10 @@ begin
       from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1803,59 +1191,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1881,59 +1220,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -1954,67 +1244,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2033,59 +1268,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -2106,67 +1292,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2185,59 +1316,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2258,67 +1340,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2337,59 +1364,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -2410,67 +1388,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2484,59 +1407,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3838,7 +2712,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:417113e6a6945d28bcd0e253671838f2fc8e578abb025944a1d778ec5adce794
+-- @bsb-hash sha256:97c730e7e5e5322add77bfdc86505b2a7f6bdaf0034adb5cfd35d192659edee8
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4195,23 +3069,9 @@ begin
   end;
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") into v_row from "better_supabase"."companies" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event(
-    'company.created',
-    jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'),
-    'companies/' || v_id::text,
-    (upsert_company.tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('company.created', jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'), 'companies/' || v_id::text, (upsert_company.tenant::text)::text, null, 'better-supabase/contacts');
   else
-    perform "better_supabase".emit_event(
-    'company.updated',
-    jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'),
-    'companies/' || v_id::text,
-    (upsert_company.tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('company.updated', jsonb_build_object('organizationId', upsert_company.tenant, 'companyId', v_id, 'name', v_row ->> 'name'), 'companies/' || v_id::text, (upsert_company.tenant::text)::text, null, 'better-supabase/contacts');
   end if;
   if v_owner is not null and v_owner is distinct from v_previous_owner then
     insert into "better_supabase"."notification_subscriptions" ("tenant_id", "user_id", "subject_type", "subject_id", "level")
@@ -4334,23 +3194,9 @@ begin
   end;
   select to_jsonb(x) || jsonb_build_object('roles', x."roles", 'customer_terms_id', x."customer_terms_id", 'supplier_terms_id', x."supplier_terms_id", 'credit_currency', x."credit_currency", 'credit_limit', x."credit_limit"::text, 'credit_block', x."credit_block", 'supplier_status', x."supplier_status", 'language', x."language") into v_row from "better_supabase"."people" x where x."id" = v_id;
   if v_created then
-    perform "better_supabase".emit_event(
-    'person.created',
-    jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'),
-    'persons/' || v_id::text,
-    (upsert_person.tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('person.created', jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'), 'persons/' || v_id::text, (upsert_person.tenant::text)::text, null, 'better-supabase/contacts');
   else
-    perform "better_supabase".emit_event(
-    'person.updated',
-    jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'),
-    'persons/' || v_id::text,
-    (upsert_person.tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('person.updated', jsonb_build_object('organizationId', upsert_person.tenant, 'personId', v_id, 'name', v_row ->> 'name'), 'persons/' || v_id::text, (upsert_person.tenant::text)::text, null, 'better-supabase/contacts');
   end if;
   if v_owner is not null and v_owner is distinct from v_previous_owner then
     insert into "better_supabase"."notification_subscriptions" ("tenant_id", "user_id", "subject_type", "subject_id", "level")
@@ -4404,23 +3250,9 @@ begin
     raise exception 'another company has this domain' using errcode = '23505', hint = 'PARTY_DOMAIN_TAKEN';
   end;
   if archive_company.archived then
-    perform "better_supabase".emit_event(
-    'company.archived',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name),
-    'companies/' || archive_company.id::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('company.archived', jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name), 'companies/' || archive_company.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   elsif v_was is not null then
-    perform "better_supabase".emit_event(
-    'company.restored',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name),
-    'companies/' || archive_company.id::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('company.restored', jsonb_build_object('organizationId', v_tenant, 'companyId', archive_company.id, 'name', v_name), 'companies/' || archive_company.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   end if;
   return true;
 end;
@@ -4461,23 +3293,9 @@ begin
     raise exception 'another person has this email' using errcode = '23505', hint = 'PARTY_EMAIL_TAKEN';
   end;
   if archive_person.archived then
-    perform "better_supabase".emit_event(
-    'person.archived',
-    jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name),
-    'persons/' || archive_person.id::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('person.archived', jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name), 'persons/' || archive_person.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   elsif v_was is not null then
-    perform "better_supabase".emit_event(
-    'person.restored',
-    jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name),
-    'persons/' || archive_person.id::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+    perform "better_supabase".emit_event('person.restored', jsonb_build_object('organizationId', v_tenant, 'personId', archive_person.id, 'name', v_name), 'persons/' || archive_person.id::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   end if;
   return true;
 end;
@@ -4520,14 +3338,7 @@ begin
   select x."tenant_id", set_company_person.company, set_company_person.person, v_role, coalesce(set_company_person.is_primary, false)
   from "better_supabase"."companies" x where x."id" = set_company_person.company
   on conflict ("company_id", "person_id") do update set "role" = excluded."role", "is_primary" = excluded."is_primary";
-  perform "better_supabase".emit_event(
-    'company.person_linked',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', set_company_person.company, 'personId', set_company_person.person, 'role', v_role),
-    'companies/' || set_company_person.company::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+  perform "better_supabase".emit_event('company.person_linked', jsonb_build_object('organizationId', v_tenant, 'companyId', set_company_person.company, 'personId', set_company_person.person, 'role', v_role), 'companies/' || set_company_person.company::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   return true;
 end;
 $$;
@@ -4559,14 +3370,7 @@ begin
     raise exception 'not allowed to change companies and people' using errcode = '42501', hint = 'PARTY_FORBIDDEN';
   end if;
   delete from "better_supabase"."company_people" l where l."company_id" = delete_company_person.company and l."person_id" = delete_company_person.person;
-  perform "better_supabase".emit_event(
-    'company.person_unlinked',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', delete_company_person.company, 'personId', delete_company_person.person, 'role', v_role),
-    'companies/' || delete_company_person.company::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+  perform "better_supabase".emit_event('company.person_unlinked', jsonb_build_object('organizationId', v_tenant, 'companyId', delete_company_person.company, 'personId', delete_company_person.person, 'role', v_role), 'companies/' || delete_company_person.company::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   return true;
 end;
 $$;
@@ -4618,14 +3422,7 @@ begin
   delete from "better_supabase"."company_people" l where l."company_id" = merge_companies.drop;
   update "better_supabase"."companies" x set "roles" = array(select distinct r from unnest(x."roles" || v_drop."roles") r order by 1) where x."id" = merge_companies.keep;
   perform better_supabase.merge_subject_refs('better_supabase.companies', merge_companies.keep::text, merge_companies.drop::text);
-  perform "better_supabase".emit_event(
-    'company.merged',
-    jsonb_build_object('organizationId', v_keep."tenant_id", 'companyId', merge_companies.keep, 'name', v_keep."name", 'mergedId', merge_companies.drop),
-    'companies/' || merge_companies.keep::text,
-    (v_keep."tenant_id"::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+  perform "better_supabase".emit_event('company.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'companyId', merge_companies.keep, 'name', v_keep."name", 'mergedId', merge_companies.drop), 'companies/' || merge_companies.keep::text, (v_keep."tenant_id"::text)::text, null, 'better-supabase/contacts');
   perform better_supabase.audit_event(
     event_type => 'company.merged',
     category => 'data',
@@ -4690,14 +3487,7 @@ begin
   update "better_supabase"."inbox_conversations" x set "contact_id" = merge_people.keep where x."contact_id" = merge_people.drop;
   update "better_supabase"."identity_links" x set "contact_id" = merge_people.keep where x."contact_id" = merge_people.drop;
   perform better_supabase.merge_subject_refs('better_supabase.people', merge_people.keep::text, merge_people.drop::text);
-  perform "better_supabase".emit_event(
-    'person.merged',
-    jsonb_build_object('organizationId', v_keep."tenant_id", 'personId', merge_people.keep, 'name', v_keep."name", 'mergedId', merge_people.drop),
-    'persons/' || merge_people.keep::text,
-    (v_keep."tenant_id"::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+  perform "better_supabase".emit_event('person.merged', jsonb_build_object('organizationId', v_keep."tenant_id", 'personId', merge_people.keep, 'name', v_keep."name", 'mergedId', merge_people.drop), 'persons/' || merge_people.keep::text, (v_keep."tenant_id"::text)::text, null, 'better-supabase/contacts');
   perform better_supabase.audit_event(
     event_type => 'person.merged',
     category => 'data',
@@ -4829,59 +3619,10 @@ begin
       from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4898,59 +3639,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4976,59 +3668,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5049,67 +3692,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5128,59 +3716,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5201,67 +3740,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5280,59 +3764,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5353,67 +3788,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5432,59 +3812,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -5505,67 +3836,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5579,59 +3855,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5687,59 +3914,10 @@ begin
       from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5756,59 +3934,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5834,59 +3963,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -5907,67 +3987,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5986,59 +4011,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -6059,67 +4035,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6138,59 +4059,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -6211,67 +4083,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6290,59 +4107,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -6363,67 +4131,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -6437,59 +4150,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -6903,27 +4567,13 @@ begin
     update "better_supabase"."companies" x set "roles" = v_roles, "updated_at" = now()
     where x."id" = set_party_roles.party and x."roles" is distinct from v_roles;
     if found then
-      perform "better_supabase".emit_event(
-    'company.updated',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', set_party_roles.party, 'name', v_name),
-    'companies/' || set_party_roles.party::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+      perform "better_supabase".emit_event('company.updated', jsonb_build_object('organizationId', v_tenant, 'companyId', set_party_roles.party, 'name', v_name), 'companies/' || set_party_roles.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
     end if;
   elsif v_kind = 'person' then
     update "better_supabase"."people" x set "roles" = v_roles, "updated_at" = now()
     where x."id" = set_party_roles.party and x."roles" is distinct from v_roles;
     if found then
-      perform "better_supabase".emit_event(
-    'person.updated',
-    jsonb_build_object('organizationId', v_tenant, 'personId', set_party_roles.party, 'name', v_name),
-    'persons/' || set_party_roles.party::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+      perform "better_supabase".emit_event('person.updated', jsonb_build_object('organizationId', v_tenant, 'personId', set_party_roles.party, 'name', v_name), 'persons/' || set_party_roles.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
     end if;
   end if;
   return case v_kind
@@ -6980,14 +4630,7 @@ begin
     update "better_supabase"."companies" x set "supplier_status" = v_status, "updated_at" = now()
     where x."id" = set_supplier_status.party and x."supplier_status" is distinct from v_status;
     if found then
-      perform "better_supabase".emit_event(
-    'company.supplier_status_changed',
-    jsonb_build_object('organizationId', v_tenant, 'companyId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason),
-    'companies/' || set_supplier_status.party::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+      perform "better_supabase".emit_event('company.supplier_status_changed', jsonb_build_object('organizationId', v_tenant, 'companyId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason), 'companies/' || set_supplier_status.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   perform better_supabase.audit_event(
     event_type => 'company.supplier_status_changed',
     category => 'data',
@@ -7004,14 +4647,7 @@ begin
     update "better_supabase"."people" x set "supplier_status" = v_status, "updated_at" = now()
     where x."id" = set_supplier_status.party and x."supplier_status" is distinct from v_status;
     if found then
-      perform "better_supabase".emit_event(
-    'person.supplier_status_changed',
-    jsonb_build_object('organizationId', v_tenant, 'personId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason),
-    'persons/' || set_supplier_status.party::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+      perform "better_supabase".emit_event('person.supplier_status_changed', jsonb_build_object('organizationId', v_tenant, 'personId', set_supplier_status.party, 'name', v_name, 'status', v_status, 'previousStatus', v_previous, 'reason', v_reason), 'persons/' || set_supplier_status.party::text, (v_tenant::text)::text, null, 'better-supabase/contacts');
   perform better_supabase.audit_event(
     event_type => 'person.supplier_status_changed',
     category => 'data',
@@ -7126,14 +4762,7 @@ begin
       insert into "better_supabase"."people" ("tenant_id", "name", "email", "phone", "lifecycle", "user_id", "avatar_url", "metadata", "created_by")
       values (resolve_person.tenant, v_name, v_email, nullif(trim(input ->> 'phone'), ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1], nullif(trim(input ->> 'user_id'), '')::uuid, nullif(trim(input ->> 'avatar_url'), ''), case when jsonb_typeof(input -> 'metadata') = 'object' then input -> 'metadata' else '{}'::jsonb end || case when v_email is null and nullif(trim(input ->> 'email'), '') is not null then jsonb_build_object('email', nullif(trim(input ->> 'email'), '')) else '{}'::jsonb end, auth.uid())
       returning "id" into v_person;
-      perform "better_supabase".emit_event(
-    'person.created',
-    jsonb_build_object('organizationId', resolve_person.tenant, 'personId', v_person, 'name', v_name),
-    'persons/' || v_person::text,
-    (resolve_person.tenant::text)::text,
-    null,
-    'better-supabase/contacts'
-  );
+      perform "better_supabase".emit_event('person.created', jsonb_build_object('organizationId', resolve_person.tenant, 'personId', v_person, 'name', v_name), 'persons/' || v_person::text, (resolve_person.tenant::text)::text, null, 'better-supabase/contacts');
     exception when unique_violation then
       select p."id" into v_person from "better_supabase"."people" p
       where p."tenant_id" = resolve_person.tenant and p."email" = v_email and p."archived_at" is null;
@@ -7954,7 +5583,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:7daff6fee8393086479634b7bf6f577de074b3d2f02c7582391ed3f00ea50caa
+-- @bsb-hash sha256:e8be65597cfdbd72ea5fa086dc7dbe793f65792d36f5d5a6d13dd766a824c670
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8834,59 +6463,10 @@ begin
       from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -8903,59 +6483,10 @@ begin
       select 1 from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -8981,59 +6512,10 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -9054,67 +6536,12 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9133,59 +6560,10 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -9206,67 +6584,12 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9285,59 +6608,10 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -9358,67 +6632,12 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9437,59 +6656,10 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -9510,67 +6680,12 @@ begin
       select * from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9584,59 +6699,10 @@ begin
       select 1 from "app_private"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9692,59 +6758,10 @@ begin
       from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -9761,59 +6778,10 @@ begin
       select 1 from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -9839,59 +6807,10 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -9912,67 +6831,12 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -9991,59 +6855,10 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -10064,67 +6879,12 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10143,59 +6903,10 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -10216,67 +6927,12 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10295,59 +6951,10 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -10368,67 +6975,12 @@ begin
       select * from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -10442,59 +6994,10 @@ begin
       select 1 from "app_private"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -11796,7 +8299,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:68b90e970935649a401b51189ab2e35c1f897f16388cce389b72ee0b8a18fd7a
+-- @bsb-hash sha256:eb9cd3f07be02aa2c6ea177b9c1142c34d9d44d4a51c646155524d82f3536a95
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12671,59 +9174,10 @@ begin
       from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -12740,59 +9194,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -12818,59 +9223,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -12891,67 +9247,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -12970,59 +9271,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -13043,67 +9295,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13122,59 +9319,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -13195,67 +9343,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13274,59 +9367,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -13347,67 +9391,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13421,59 +9410,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -13529,59 +9469,10 @@ begin
       from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -13598,59 +9489,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -13676,59 +9518,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -13749,67 +9542,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13828,59 +9566,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -13901,67 +9590,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -13980,59 +9614,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -14053,67 +9638,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14132,59 +9662,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -14205,67 +9686,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -14279,59 +9705,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -16037,7 +11414,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:c057d99803f9e2beba8323297616022b032d43cbe094cee31fdc4d26d131c8c8
+-- @bsb-hash sha256:e38f461ea250c2cb279fe986b849b5a29a6dc89f66fe6d573a231a95a9dad202
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16898,59 +12275,10 @@ begin
       from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -16967,59 +12295,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -17045,59 +12324,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -17118,67 +12348,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -17197,59 +12372,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -17270,67 +12396,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -17349,59 +12420,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -17422,67 +12444,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -17501,59 +12468,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -17574,67 +12492,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -17648,59 +12511,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."tenant_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -17756,59 +12570,10 @@ begin
       from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -17825,59 +12590,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -17903,59 +12619,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -17976,67 +12643,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18055,59 +12667,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -18128,67 +12691,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18207,59 +12715,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -18280,67 +12739,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18359,59 +12763,10 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -18432,67 +12787,12 @@ begin
       select * from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -18506,59 +12806,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."tenant_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or x."lifecycle"::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or x."lifecycle"::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -19846,7 +14097,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_093_contacts.sql
 -- better-supabase module: contacts
 -- @bsb-block contacts@4 managed
--- @bsb-hash sha256:7f590ccf5b117b2ab4e566e0c18378f2b106e40ccd99fce32ba2f9e6b1de2044
+-- @bsb-hash sha256:4d2ade0b557370cfbe066675fc49839c811dd9d7e7cb321e5c4e26f15e8d3e75
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20721,59 +14972,10 @@ begin
       from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     )
@@ -20790,59 +14992,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -20868,59 +15021,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -20941,67 +15045,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -21020,59 +15069,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -21093,67 +15093,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -21172,59 +15117,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -21245,67 +15141,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -21324,59 +15165,10 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -21397,67 +15189,12 @@ begin
       select * from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -21471,59 +15208,10 @@ begin
       select 1 from "better_supabase"."companies" x
       where x."org_id" = page_companies.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -21579,59 +15267,10 @@ begin
       from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     )
@@ -21648,59 +15287,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -21726,59 +15316,10 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -21799,67 +15340,12 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -21878,59 +15364,10 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
@@ -21951,67 +15388,12 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22030,59 +15412,10 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -22103,67 +15436,12 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22182,59 +15460,10 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -22255,67 +15484,12 @@ begin
       select * from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -22329,59 +15503,10 @@ begin
       select 1 from "better_supabase"."people" x
       where x."org_id" = page_people.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'lifecycle' is not null
-        and jsonb_typeof(v_filters -> 'lifecycle') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'lifecycle') = 'array'
-          and jsonb_array_length(v_filters -> 'lifecycle') = 0
-        )
-      )
-      or (x."lifecycle")::text = any((case
-        when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'lifecycle'))
-        else array[v_filters ->> 'lifecycle']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (not (
-        v_filters -> 'role' is not null
-        and jsonb_typeof(v_filters -> 'role') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'role') = 'array'
-          and jsonb_array_length(v_filters -> 'role') = 0
-        )
-      ) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
-        and (
-      not (
-        v_filters -> 'supplierStatus' is not null
-        and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'supplierStatus') = 'array'
-          and jsonb_array_length(v_filters -> 'supplierStatus') = 0
-        )
-      )
-      or x."supplier_status"::text = any((case
-        when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'supplierStatus'))
-        else array[v_filters ->> 'supplierStatus']
-      end)::text[])
-    )
+        and (not (v_filters -> 'lifecycle' is not null and jsonb_typeof(v_filters -> 'lifecycle') <> 'null' and not (jsonb_typeof(v_filters -> 'lifecycle') = 'array' and jsonb_array_length(v_filters -> 'lifecycle') = 0)) or (x."lifecycle")::text = any((case when jsonb_typeof(v_filters -> 'lifecycle') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'lifecycle')) else array[v_filters ->> 'lifecycle'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'role') = 'array' then v_filters -> 'role' else jsonb_build_array(v_filters ->> 'role') end) r where r = any (x."roles")))
+        and (not (v_filters -> 'supplierStatus' is not null and jsonb_typeof(v_filters -> 'supplierStatus') <> 'null' and not (jsonb_typeof(v_filters -> 'supplierStatus') = 'array' and jsonb_array_length(v_filters -> 'supplierStatus') = 0)) or x."supplier_status"::text = any((case when jsonb_typeof(v_filters -> 'supplierStatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'supplierStatus')) else array[v_filters ->> 'supplierStatus'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
       limit v_total_cap + 1
     ) c;

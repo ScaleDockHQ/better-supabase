@@ -67,12 +67,11 @@ export async function orphanedBlockFiles(
         continue;
       }
 
-      if (isDataDir) {
-        const base = path.slice(path.lastIndexOf("/") + 1);
+      const rel = path.slice(dir.length + 1);
+      const isNested = rel.includes("/");
 
-        if (!base.startsWith(`${prefix}_`)) {
-          continue;
-        }
+      if ((isDataDir || !isNested) && !rel.startsWith(`${prefix}_`)) {
+        continue;
       }
 
       const text = await readFile(resolve(config.root, path), "utf-8").catch(

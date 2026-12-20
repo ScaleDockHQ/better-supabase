@@ -628,7 +628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_147_acknowledgements.sql
 -- better-supabase module: acknowledgements
 -- @bsb-block acknowledgements@1 managed
--- @bsb-hash sha256:e0952827ed878b4300761b6cad00b1f3386336ac7fc2f29d7bd02d0eb82875de
+-- @bsb-hash sha256:455ceb53794857654fe8cabce358cb53e8d6eef4ba07d3779940799209248168
 -- Members confirm they read the current version of a record: assignments to a member, a team or a role, a due date per assignment, a click or a completed signature, and a reminder once a version is overdue.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -754,14 +754,7 @@ begin
   do update set "due_in_days" = excluded."due_in_days"
   returning * into v_row;
   if not v_existed then
-    perform "better_supabase".emit_event(
-    'acknowledgement_assignment.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
-    'acknowledgement-assignments/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/acknowledgements'
-  );
+    perform "better_supabase".emit_event('acknowledgement_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.created',
     category => 'data',
@@ -800,14 +793,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'acknowledgement_assignment.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
-    'acknowledgement-assignments/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/acknowledgements'
-  );
+  perform "better_supabase".emit_event('acknowledgement_assignment.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.deleted',
     category => 'data',
@@ -917,14 +903,7 @@ begin
     raise exception 'not allowed to remove acknowledgement assignments on this record' using errcode = '42501', hint = 'ACKNOWLEDGEMENT_FORBIDDEN';
   end if;
   delete from "better_supabase"."acknowledgement_assignments" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'acknowledgement_assignment.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"),
-    'acknowledgement-assignments/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/acknowledgements'
-  );
+  perform "better_supabase".emit_event('acknowledgement_assignment.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'assignmentId', v_row."id", 'principalType', v_row."principal_type", 'principalId', v_row."principal_id"), 'acknowledgement-assignments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
   perform better_supabase.audit_event(
     event_type => 'acknowledgement_assignment.deleted',
     category => 'data',
@@ -1052,14 +1031,7 @@ begin
   on conflict ("subject_type", "subject_id", "version_id", "user_id") do nothing
   returning * into v_row;
   if found then
-    perform "better_supabase".emit_event(
-    'acknowledgement.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'userId', v_row."user_id"),
-    'acknowledgements/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/acknowledgements'
-  );
+    perform "better_supabase".emit_event('acknowledgement.created', jsonb_build_object('organizationId', v_row."tenant_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'versionId', v_row."version_id", 'userId', v_row."user_id"), 'acknowledgements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/acknowledgements');
   perform better_supabase.audit_event(
     event_type => 'acknowledgement.created',
     category => 'data',
@@ -1299,14 +1271,7 @@ begin
     values (v_item.tenant, v_item.subject_type, v_item.subject_id, v_item.version_id, v_item.user_id)
     on conflict ("subject_type", "subject_id", "version_id", "user_id") do nothing;
     if found then
-      perform "better_supabase".emit_event(
-    'acknowledgement.reminded',
-    jsonb_build_object('organizationId', v_item.tenant, 'subjectType', v_item.subject_type, 'subjectId', v_item.subject_id, 'versionId', v_item.version_id, 'userId', v_item.user_id, 'dueOn', v_item.due_on),
-    'acknowledgements/' || v_item.subject_type || '/' || v_item.subject_id,
-    (v_item.tenant)::text,
-    null,
-    'better-supabase/acknowledgements'
-  );
+      perform "better_supabase".emit_event('acknowledgement.reminded', jsonb_build_object('organizationId', v_item.tenant, 'subjectType', v_item.subject_type, 'subjectId', v_item.subject_id, 'versionId', v_item.version_id, 'userId', v_item.user_id, 'dueOn', v_item.due_on), 'acknowledgements/' || v_item.subject_type || '/' || v_item.subject_id, (v_item.tenant)::text, null, 'better-supabase/acknowledgements');
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
       perform set_config('request.jwt.claims', '{"role": "service_role"}', true);

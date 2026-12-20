@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:ff8075a987c3af081dc7e4a2929308814775b5288a2cf47e8789ec8430eeeeb8
+-- @bsb-hash sha256:a3dba788dc1acda9d27b1931849a39319ce3b359d601533dd6c1143f84556c05
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -293,23 +293,9 @@ begin
     new."closed_at" := case when new."outcome" <> 'open' then now() end;
     if new."outcome" = 'open' then
       new."lost_reason" := null;
-      perform "better_supabase".emit_event(
-    'deal.reopened',
-    jsonb_build_object('organizationId', new."tenant_id", 'dealId', new."id", 'subjectType', 'deal', 'subjectId', new."id"::text, 'name', new."name"),
-    'deals/' || new."id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+      perform "better_supabase".emit_event('deal.reopened', jsonb_build_object('organizationId', new."tenant_id", 'dealId', new."id", 'subjectType', 'deal', 'subjectId', new."id"::text, 'name', new."name"), 'deals/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/deals');
     else
-      perform "better_supabase".emit_event(
-    'deal.closed',
-    jsonb_build_object('organizationId', new."tenant_id", 'dealId', new."id", 'subjectType', 'deal', 'subjectId', new."id"::text, 'name', new."name", 'outcome', new."outcome", 'amount', new."amount"::text, 'currency', new."currency", 'reason', new."lost_reason"),
-    'deals/' || new."id"::text,
-    (new."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+      perform "better_supabase".emit_event('deal.closed', jsonb_build_object('organizationId', new."tenant_id", 'dealId', new."id", 'subjectType', 'deal', 'subjectId', new."id"::text, 'name', new."name", 'outcome', new."outcome", 'amount', new."amount"::text, 'currency', new."currency", 'reason', new."lost_reason"), 'deals/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/deals');
     end if;
     if better_supabase.import_run() is null then
       v_claims := current_setting('request.jwt.claims', true);
@@ -521,14 +507,7 @@ begin
   if create_deal.contacts is not null then
     perform "better_supabase"."set_deal_contacts"(v_deal, create_deal.contacts);
   end if;
-  perform "better_supabase".emit_event(
-    'deal.created',
-    jsonb_build_object('organizationId', create_deal.tenant, 'dealId', v_deal, 'subjectType', 'deal', 'subjectId', v_deal::text, 'name', v_row."name"),
-    'deals/' || v_deal::text,
-    (create_deal.tenant::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+  perform "better_supabase".emit_event('deal.created', jsonb_build_object('organizationId', create_deal.tenant, 'dealId', v_deal, 'subjectType', 'deal', 'subjectId', v_deal::text, 'name', v_row."name"), 'deals/' || v_deal::text, (create_deal.tenant::text)::text, null, 'better-supabase/deals');
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_deal_create"(uuid)');
   begin
@@ -758,14 +737,7 @@ begin
     end;
   end loop;
   for v_row in select * from "better_supabase"."deals" x where x."id" = any (v_touched) loop
-    perform "better_supabase".emit_event(
-    'deal.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'dealId')::uuid = v_row."id")),
-    'deals/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+    perform "better_supabase".emit_event('deal.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name", 'fields', (select jsonb_agg(distinct a ->> 'field') from jsonb_array_elements(v_accepted) a where (a ->> 'dealId')::uuid = v_row."id")), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   end loop;
   return jsonb_build_object('accepted', v_accepted, 'rejected', v_rejected);
 end;
@@ -1318,23 +1290,9 @@ begin
     return false;
   end if;
   if archive_deal.archived then
-    perform "better_supabase".emit_event(
-    'deal.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"),
-    'deals/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+    perform "better_supabase".emit_event('deal.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   elsif v_was is not null then
-    perform "better_supabase".emit_event(
-    'deal.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"),
-    'deals/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+    perform "better_supabase".emit_event('deal.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   end if;
   return true;
 end;
@@ -1370,14 +1328,7 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'deal.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"),
-    'deals/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+  perform "better_supabase".emit_event('deal.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'dealId', v_row."id", 'subjectType', 'deal', 'subjectId', v_row."id"::text, 'name', v_row."name"), 'deals/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/deals');
   return true;
 end;
 $$;
@@ -1569,14 +1520,7 @@ declare
   v_result jsonb;
   v_field_sort uuid;
 begin
-  if jsonb_typeof(v_filters -> 'fields') not in ('object', 'null') and (
-        v_filters -> 'fields' is not null
-        and jsonb_typeof(v_filters -> 'fields') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'fields') = 'array'
-          and jsonb_array_length(v_filters -> 'fields') = 0
-        )
-      ) then
+  if jsonb_typeof(v_filters -> 'fields') not in ('object', 'null') and (v_filters -> 'fields' is not null and jsonb_typeof(v_filters -> 'fields') <> 'null' and not (jsonb_typeof(v_filters -> 'fields') = 'array' and jsonb_array_length(v_filters -> 'fields') = 0)) then
     raise exception 'fields is an object of field key to value' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_filters ->> 'sort' in ('field', 'fieldNumber') then
@@ -1597,141 +1541,15 @@ begin
       from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
       limit v_total_cap + 1
@@ -1749,141 +1567,15 @@ begin
       select 1 from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
       limit v_total_cap + 1
@@ -1912,141 +1604,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2070,150 +1636,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2234,141 +1668,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2392,150 +1700,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2556,141 +1732,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
@@ -2714,150 +1764,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          x."expected_close_on" <= (v_after ->> 0)::date
-          and (
-            (x."expected_close_on" < (v_after ->> 0)::date)
-            or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2878,141 +1796,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
@@ -3036,150 +1828,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          x."amount" <= (v_after ->> 0)::bigint
-          and (
-            (x."amount" < (v_after ->> 0)::bigint)
-            or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3200,141 +1860,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -3358,150 +1892,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          lower(x."name") <= (v_after ->> 0)::text
-          and (
-            (lower(x."name") < (v_after ->> 0)::text)
-            or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3522,141 +1924,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), ''), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -3680,150 +1956,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') <= (v_after ->> 0)::text
-          and (
-            (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') < (v_after ->> 0)::text)
-            or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') <= (v_after ->> 0)::text and ((coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') < (v_after ->> 0)::text) or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3844,141 +1988,15 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
@@ -4002,150 +2020,18 @@ begin
       select * from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
-        and (v_after is null or (
-          coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) <= (v_after ->> 0)::numeric
-          and (
-            (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) < (v_after ->> 0)::numeric)
-            or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) <= (v_after ->> 0)::numeric and ((coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) < (v_after ->> 0)::numeric) or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4159,141 +2045,15 @@ begin
       select 1 from "better_supabase"."deals" x
       where x."tenant_id" = page_deals.tenant
         and x."archived_at" is null
-        and (
-      not (
-        v_filters -> 'pipelineId' is not null
-        and jsonb_typeof(v_filters -> 'pipelineId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'pipelineId') = 'array'
-          and jsonb_array_length(v_filters -> 'pipelineId') = 0
-        )
-      )
-      or x."pipeline_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'pipelineId'))
-        else array[v_filters ->> 'pipelineId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'stageId' is not null
-        and jsonb_typeof(v_filters -> 'stageId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'stageId') = 'array'
-          and jsonb_array_length(v_filters -> 'stageId') = 0
-        )
-      )
-      or x."stage_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'stageId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'stageId'))
-        else array[v_filters ->> 'stageId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'outcome' is not null
-        and jsonb_typeof(v_filters -> 'outcome') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'outcome') = 'array'
-          and jsonb_array_length(v_filters -> 'outcome') = 0
-        )
-      )
-      or x."outcome"::text = any((case
-        when jsonb_typeof(v_filters -> 'outcome') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'outcome'))
-        else array[v_filters ->> 'outcome']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'ownerId' is not null
-        and jsonb_typeof(v_filters -> 'ownerId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'ownerId') = 'array'
-          and jsonb_array_length(v_filters -> 'ownerId') = 0
-        )
-      )
-      or x."owner_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'ownerId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'ownerId'))
-        else array[v_filters ->> 'ownerId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'motion' is not null
-        and jsonb_typeof(v_filters -> 'motion') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'motion') = 'array'
-          and jsonb_array_length(v_filters -> 'motion') = 0
-        )
-      )
-      or x."motion"::text = any((case
-        when jsonb_typeof(v_filters -> 'motion') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'motion'))
-        else array[v_filters ->> 'motion']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'priority' is not null
-        and jsonb_typeof(v_filters -> 'priority') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'priority') = 'array'
-          and jsonb_array_length(v_filters -> 'priority') = 0
-        )
-      )
-      or x."priority"::text = any((case
-        when jsonb_typeof(v_filters -> 'priority') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'priority'))
-        else array[v_filters ->> 'priority']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'forecast' is not null
-        and jsonb_typeof(v_filters -> 'forecast') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'forecast') = 'array'
-          and jsonb_array_length(v_filters -> 'forecast') = 0
-        )
-      )
-      or x."forecast_category"::text = any((case
-        when jsonb_typeof(v_filters -> 'forecast') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'forecast'))
-        else array[v_filters ->> 'forecast']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'currency' is not null
-        and jsonb_typeof(v_filters -> 'currency') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'currency') = 'array'
-          and jsonb_array_length(v_filters -> 'currency') = 0
-        )
-      )
-      or (x."currency")::text = any((case
-        when jsonb_typeof(v_filters -> 'currency') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'currency'))
-        else array[v_filters ->> 'currency']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'companyId' is not null
-        and jsonb_typeof(v_filters -> 'companyId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'companyId') = 'array'
-          and jsonb_array_length(v_filters -> 'companyId') = 0
-        )
-      )
-      or x."company_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'companyId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'companyId'))
-        else array[v_filters ->> 'companyId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'pipelineId' is not null and jsonb_typeof(v_filters -> 'pipelineId') <> 'null' and not (jsonb_typeof(v_filters -> 'pipelineId') = 'array' and jsonb_array_length(v_filters -> 'pipelineId') = 0)) or x."pipeline_id"::text = any((case when jsonb_typeof(v_filters -> 'pipelineId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'pipelineId')) else array[v_filters ->> 'pipelineId'] end)::text[]))
+        and (not (v_filters -> 'stageId' is not null and jsonb_typeof(v_filters -> 'stageId') <> 'null' and not (jsonb_typeof(v_filters -> 'stageId') = 'array' and jsonb_array_length(v_filters -> 'stageId') = 0)) or x."stage_id"::text = any((case when jsonb_typeof(v_filters -> 'stageId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'stageId')) else array[v_filters ->> 'stageId'] end)::text[]))
+        and (not (v_filters -> 'outcome' is not null and jsonb_typeof(v_filters -> 'outcome') <> 'null' and not (jsonb_typeof(v_filters -> 'outcome') = 'array' and jsonb_array_length(v_filters -> 'outcome') = 0)) or x."outcome"::text = any((case when jsonb_typeof(v_filters -> 'outcome') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'outcome')) else array[v_filters ->> 'outcome'] end)::text[]))
+        and (not (v_filters -> 'ownerId' is not null and jsonb_typeof(v_filters -> 'ownerId') <> 'null' and not (jsonb_typeof(v_filters -> 'ownerId') = 'array' and jsonb_array_length(v_filters -> 'ownerId') = 0)) or x."owner_id"::text = any((case when jsonb_typeof(v_filters -> 'ownerId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'ownerId')) else array[v_filters ->> 'ownerId'] end)::text[]))
+        and (not (v_filters -> 'motion' is not null and jsonb_typeof(v_filters -> 'motion') <> 'null' and not (jsonb_typeof(v_filters -> 'motion') = 'array' and jsonb_array_length(v_filters -> 'motion') = 0)) or x."motion"::text = any((case when jsonb_typeof(v_filters -> 'motion') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'motion')) else array[v_filters ->> 'motion'] end)::text[]))
+        and (not (v_filters -> 'priority' is not null and jsonb_typeof(v_filters -> 'priority') <> 'null' and not (jsonb_typeof(v_filters -> 'priority') = 'array' and jsonb_array_length(v_filters -> 'priority') = 0)) or x."priority"::text = any((case when jsonb_typeof(v_filters -> 'priority') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'priority')) else array[v_filters ->> 'priority'] end)::text[]))
+        and (not (v_filters -> 'forecast' is not null and jsonb_typeof(v_filters -> 'forecast') <> 'null' and not (jsonb_typeof(v_filters -> 'forecast') = 'array' and jsonb_array_length(v_filters -> 'forecast') = 0)) or x."forecast_category"::text = any((case when jsonb_typeof(v_filters -> 'forecast') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'forecast')) else array[v_filters ->> 'forecast'] end)::text[]))
+        and (not (v_filters -> 'currency' is not null and jsonb_typeof(v_filters -> 'currency') <> 'null' and not (jsonb_typeof(v_filters -> 'currency') = 'array' and jsonb_array_length(v_filters -> 'currency') = 0)) or (x."currency")::text = any((case when jsonb_typeof(v_filters -> 'currency') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'currency')) else array[v_filters ->> 'currency'] end)::text[]))
+        and (not (v_filters -> 'companyId' is not null and jsonb_typeof(v_filters -> 'companyId') <> 'null' and not (jsonb_typeof(v_filters -> 'companyId') = 'array' and jsonb_array_length(v_filters -> 'companyId') = 0)) or x."company_id"::text = any((case when jsonb_typeof(v_filters -> 'companyId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'companyId')) else array[v_filters ->> 'companyId'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
       limit v_total_cap + 1
@@ -4637,14 +2397,7 @@ begin
     if v_person is not null then
       perform "better_supabase"."set_deal_contacts"(v_id, case when v_person is not null then jsonb_build_array(jsonb_build_object('type', 'person', 'id', v_person, 'primary', true)) end);
     end if;
-    perform "better_supabase".emit_event(
-    'deal.updated',
-    jsonb_build_object('organizationId', v_tenant, 'dealId', v_id, 'subjectType', 'deal', 'subjectId', v_id::text, 'name', v_name, 'fields', jsonb_build_array('name', 'closeOn', 'amount', 'currency', 'company', 'owner', 'probability', 'note', 'stage')),
-    'deals/' || v_id::text,
-    (v_tenant::text)::text,
-    null,
-    'better-supabase/deals'
-  );
+    perform "better_supabase".emit_event('deal.updated', jsonb_build_object('organizationId', v_tenant, 'dealId', v_id, 'subjectType', 'deal', 'subjectId', v_id::text, 'name', v_name, 'fields', jsonb_build_array('name', 'closeOn', 'amount', 'currency', 'company', 'owner', 'probability', 'note', 'stage')), 'deals/' || v_id::text, (v_tenant::text)::text, null, 'better-supabase/deals');
   end if;
   select x."outcome"::text, x."pipeline_id" into v_current, v_pipeline from "better_supabase"."deals" x where x."id" = v_id;
   if v_outcome <> 'open' and v_current is distinct from v_outcome then

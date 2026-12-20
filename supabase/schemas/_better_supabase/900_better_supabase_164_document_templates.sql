@@ -1,6 +1,6 @@
 -- better-supabase module: document-templates
 -- @bsb-block document-templates@2 managed
--- @bsb-hash sha256:57e301eb98f5adcad045b20e23f3275e727007f8d9e7226dce994625fbce69b4
+-- @bsb-hash sha256:55024bbca7564b6ebe2f9483bc1045f9fb836c3156a3abf482fbf53010539479
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1209,14 +1209,7 @@ begin
       "updated_at" = now()
     where t."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'document_template.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+    perform "better_supabase".emit_event('document_template.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_template.updated',
     category => 'data',
@@ -1230,14 +1223,7 @@ begin
     insert into "better_supabase"."document_templates" ("tenant_id", "legal_entity_id", "document_type", "language", "name", "body", "active")
     values (upsert_document_template.tenant, upsert_document_template.legal_entity_id, upsert_document_template.document_type, v_language, v_name, upsert_document_template.body, v_active)
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'document_template.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+    perform "better_supabase".emit_event('document_template.created', jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_template.created',
     category => 'data',
@@ -1302,14 +1288,7 @@ begin
     update "better_supabase"."document_templates" t set "active" = coalesce(set_document_template_active.active, true), "updated_at" = now()
     where t."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'document_template.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+    perform "better_supabase".emit_event('document_template.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'templateId', v_row."id", 'documentType', v_row."document_type", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'name', v_row."name", 'version', v_row."version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_template.updated',
     category => 'data',
@@ -1432,66 +1411,10 @@ begin
       select (case v_facet when 'documentType' then (t."document_type")::text when 'active' then (t."active"::text)::text when 'language' then (t."language")::text end) as v
       from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1507,66 +1430,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1591,66 +1458,10 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
@@ -1670,74 +1481,12 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
-        and (v_after is null or (
-          t."name" <= (v_after ->> 0)::text
-          and (
-            (t."name" < (v_after ->> 0)::text)
-            or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
       limit v_limit + 1
     ) t
@@ -1755,66 +1504,10 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
@@ -1834,74 +1527,12 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
-        and (v_after is null or (
-          t."name" <= (v_after ->> 0)::text
-          and (
-            (t."name" < (v_after ->> 0)::text)
-            or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
       limit v_limit + 1
     ) t
@@ -1919,66 +1550,10 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
@@ -1998,74 +1573,12 @@ begin
     from (
       select * from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
-        and (v_after is null or (
-          t."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (t."updated_at" < (v_after ->> 0)::timestamptz)
-            or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
       limit v_limit + 1
     ) t
@@ -2078,66 +1591,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_templates" t
       where t."tenant_id" = page_document_templates.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (t."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'legalEntityId' is not null
-        and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'legalEntityId') = 'array'
-          and jsonb_array_length(v_filters -> 'legalEntityId') = 0
-        )
-      )
-      or t."legal_entity_id" = any((case
-        when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'legalEntityId'))
-        else array[v_filters ->> 'legalEntityId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'language' is not null
-        and jsonb_typeof(v_filters -> 'language') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'language') = 'array'
-          and jsonb_array_length(v_filters -> 'language') = 0
-        )
-      )
-      or (coalesce(t."language", ''))::text = any((case
-        when jsonb_typeof(v_filters -> 'language') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'language'))
-        else array[v_filters ->> 'language']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'active' is not null
-        and jsonb_typeof(v_filters -> 'active') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'active') = 'array'
-          and jsonb_array_length(v_filters -> 'active') = 0
-        )
-      )
-      or t."active"::text = any((case
-        when jsonb_typeof(v_filters -> 'active') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'active'))
-        else array[v_filters ->> 'active']
-      end)::text[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (t."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'legalEntityId' is not null and jsonb_typeof(v_filters -> 'legalEntityId') <> 'null' and not (jsonb_typeof(v_filters -> 'legalEntityId') = 'array' and jsonb_array_length(v_filters -> 'legalEntityId') = 0)) or t."legal_entity_id" = any((case when jsonb_typeof(v_filters -> 'legalEntityId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'legalEntityId')) else array[v_filters ->> 'legalEntityId'] end)::uuid[]))
+        and (not (v_filters -> 'language' is not null and jsonb_typeof(v_filters -> 'language') <> 'null' and not (jsonb_typeof(v_filters -> 'language') = 'array' and jsonb_array_length(v_filters -> 'language') = 0)) or (coalesce(t."language", ''))::text = any((case when jsonb_typeof(v_filters -> 'language') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'language')) else array[v_filters ->> 'language'] end)::text[]))
+        and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or t."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2217,14 +1674,7 @@ begin
     update "better_supabase"."document_text_blocks" b set "body" = upsert_document_text_block.body, "version" = b."version" + 1, "updated_at" = now()
     where b."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'document_text_block.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'textBlockId', v_row."id", 'key', v_row."key", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'version', v_row."version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+    perform "better_supabase".emit_event('document_text_block.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'textBlockId', v_row."id", 'key', v_row."key", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'version', v_row."version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_text_block.updated',
     category => 'data',
@@ -2238,14 +1688,7 @@ begin
     insert into "better_supabase"."document_text_blocks" ("tenant_id", "legal_entity_id", "key", "language", "body")
     values (upsert_document_text_block.tenant, upsert_document_text_block.legal_entity_id, upsert_document_text_block.key, v_language, upsert_document_text_block.body)
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'document_text_block.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'textBlockId', v_row."id", 'key', v_row."key", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'version', v_row."version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+    perform "better_supabase".emit_event('document_text_block.created', jsonb_build_object('organizationId', v_row."tenant_id", 'textBlockId', v_row."id", 'key', v_row."key", 'legalEntityId', v_row."legal_entity_id", 'language', v_row."language", 'version', v_row."version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_text_block.created',
     category => 'data',
@@ -2567,14 +2010,7 @@ begin
     nullif(v_live #>> '{template,id}', '')::uuid, nullif(v_live #>> '{template,version}', '')::integer,
     v_live -> 'template', v_live -> 'blocks', v_live -> 'variables')
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'document_snapshot.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'snapshotId', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'templateVersion', v_row."template_version"),
-    'document-templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-templates'
-  );
+  perform "better_supabase".emit_event('document_snapshot.created', jsonb_build_object('organizationId', v_row."tenant_id", 'snapshotId', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'templateVersion', v_row."template_version"), 'document-templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-templates');
   perform better_supabase.audit_event(
     event_type => 'document_snapshot.created',
     category => 'data',

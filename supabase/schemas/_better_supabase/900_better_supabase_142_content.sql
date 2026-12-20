@@ -1,6 +1,6 @@
 -- better-supabase module: content
 -- @bsb-block content@3 managed
--- @bsb-hash sha256:0740650da8a9965ee9501a5d234144903ed47bc7211030c2c367331d92916129
+-- @bsb-hash sha256:b4ad63f1bbe937c1a1c007e1410a46e7710a40d0b5a6cbeda18fb6b686231f52
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -224,14 +224,7 @@ begin
   insert into "better_supabase"."content_entries" ("tenant_id", "type", "locale", "slug", "title", "summary", "body", "cover_attachment_id", "translation_group_id", "author_id", "created_by", "ai_model", "ai_generated_at", "ai_reviewed_by", "ai_reviewed_at")
   values (create_content_entry.tenant, v_type, v_locale, v_slug, v_title, v_summary, v_body, v_cover, v_group, auth.uid(), auth.uid(), v_ai_model, v_ai_generated_at, v_ai_reviewed_by, v_ai_reviewed_at)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'content_entry.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
@@ -365,14 +358,7 @@ begin
   perform "better_supabase"."version_insert"(v_row."tenant_id", 'content_entry', v_row."id"::text,
     jsonb_build_object('title', v_row."title", 'slug', v_row."slug", 'summary', v_row."summary", 'body', v_row."body", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end),
     null, null, 'auto', false, auth.uid());
-  perform "better_supabase".emit_event(
-    'content_entry.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
 end;
 $$;
@@ -425,14 +411,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'content_entry.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   perform better_supabase.audit_event(
     event_type => 'content_entry.archived',
     category => 'data',
@@ -488,14 +467,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'content_entry.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   perform better_supabase.audit_event(
     event_type => 'content_entry.restored',
     category => 'data',
@@ -593,66 +565,10 @@ begin
       select (case v_facet when 'type' then (x."type")::text when 'locale' then (x."locale")::text when 'status' then (x."status")::text end) as v
       from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     )
@@ -668,66 +584,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -752,66 +612,10 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -831,74 +635,12 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -916,66 +658,10 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
@@ -995,74 +681,12 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."updated_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."updated_at" < (v_after ->> 0)::timestamptz)
-            or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1080,66 +704,10 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
@@ -1159,74 +727,12 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."title" <= (v_after ->> 0)::text
-          and (
-            (x."title" < (v_after ->> 0)::text)
-            or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1244,66 +750,10 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1323,74 +773,12 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1408,66 +796,10 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
@@ -1487,74 +819,12 @@ begin
     from (
       select * from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1567,66 +837,10 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."content_entries" x
       where x."tenant_id" = list_content_entries.tenant
-        and (
-      not (
-        v_filters -> 'type' is not null
-        and jsonb_typeof(v_filters -> 'type') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'type') = 'array'
-          and jsonb_array_length(v_filters -> 'type') = 0
-        )
-      )
-      or x."type"::text = any((case
-        when jsonb_typeof(v_filters -> 'type') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'type'))
-        else array[v_filters ->> 'type']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'locale' is not null
-        and jsonb_typeof(v_filters -> 'locale') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'locale') = 'array'
-          and jsonb_array_length(v_filters -> 'locale') = 0
-        )
-      )
-      or x."locale"::text = any((case
-        when jsonb_typeof(v_filters -> 'locale') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'locale'))
-        else array[v_filters ->> 'locale']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'translationGroupId' is not null
-        and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'translationGroupId') = 'array'
-          and jsonb_array_length(v_filters -> 'translationGroupId') = 0
-        )
-      )
-      or x."translation_group_id" = any((case
-        when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'translationGroupId'))
-        else array[v_filters ->> 'translationGroupId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
+        and (not (v_filters -> 'locale' is not null and jsonb_typeof(v_filters -> 'locale') <> 'null' and not (jsonb_typeof(v_filters -> 'locale') = 'array' and jsonb_array_length(v_filters -> 'locale') = 0)) or x."locale"::text = any((case when jsonb_typeof(v_filters -> 'locale') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locale')) else array[v_filters ->> 'locale'] end)::text[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'translationGroupId' is not null and jsonb_typeof(v_filters -> 'translationGroupId') <> 'null' and not (jsonb_typeof(v_filters -> 'translationGroupId') = 'array' and jsonb_array_length(v_filters -> 'translationGroupId') = 0)) or x."translation_group_id" = any((case when jsonb_typeof(v_filters -> 'translationGroupId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'translationGroupId')) else array[v_filters ->> 'translationGroupId'] end)::uuid[]))
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1680,14 +894,7 @@ begin
   perform "better_supabase"."version_insert"(v_row."tenant_id", 'content_entry', v_row."id"::text,
     jsonb_build_object('title', v_row."title", 'slug', v_row."slug", 'summary', v_row."summary", 'body', v_row."body", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end),
     null, 'published', 'manual', true, auth.uid());
-  perform "better_supabase".emit_event(
-    'content_entry.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   perform better_supabase.audit_event(
     event_type => 'content_entry.published',
     category => 'data',
@@ -1802,14 +1009,7 @@ begin
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'content_entry.unscheduled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+    perform "better_supabase".emit_event('content_entry.unscheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'title', v_row."title", 'summary', v_row."summary", 'body', v_row."body", 'status', v_row."status", 'publishAt', v_row."publish_at", 'publishedAt', v_row."published_at", 'authorId', v_row."author_id", 'translationGroupId', v_row."translation_group_id", 'coverAttachmentId', v_row."cover_attachment_id", 'approvalId', v_row."approval_id", 'approvalStatus', (select r."status" from "better_supabase"."approval_requests" r where r."id" = v_row."approval_id"), 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at", 'aiOrigin', case when v_row."ai_model" is not null then jsonb_strip_nulls(jsonb_build_object('model', v_row."ai_model", 'generatedAt', v_row."ai_generated_at", 'reviewedBy', v_row."ai_reviewed_by", 'reviewedAt', v_row."ai_reviewed_at")) end);
   end if;
   if v_row."status" = 'published' then
@@ -1828,14 +1028,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'content_entry.scheduled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+  perform "better_supabase".emit_event('content_entry.scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   perform better_supabase.audit_event(
     event_type => 'content_entry.scheduled',
     category => 'data',
@@ -1881,14 +1074,7 @@ begin
     update "better_supabase"."content_entries" x set "status" = 'scheduled', "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'content_entry.scheduled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"),
-    'content-entries/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/content'
-  );
+    perform "better_supabase".emit_event('content_entry.scheduled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'type', v_row."type", 'locale', v_row."locale", 'slug', v_row."slug", 'status', v_row."status", 'translationGroupId', v_row."translation_group_id"), 'content-entries/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/content');
   perform better_supabase.audit_event(
     event_type => 'content_entry.scheduled',
     category => 'data',

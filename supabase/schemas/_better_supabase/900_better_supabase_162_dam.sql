@@ -1,6 +1,6 @@
 -- better-supabase module: dam
 -- @bsb-block dam@2 managed
--- @bsb-hash sha256:10f93b6b23714aec5f537ec1d39c807d65f326c7caf32f4ebd74a3a264d49617
+-- @bsb-hash sha256:37115aaf5c2576c79fca5dd68d708737dc566c9684e0685704645dd60cbb9086
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -159,14 +159,7 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
     raise exception 'a rendition has a media type such as image/webp as its format, a width and height above 0, a size of 0 or more and a path of up to 1000 characters' using errcode = '22023', hint = 'DAM_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'dam_rendition.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status"),
-    'dam-renditions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/dam'
-  );
+  perform "better_supabase".emit_event('dam_rendition.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status"), 'dam-renditions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status", 'format', v_row."format", 'width', v_row."width", 'height', v_row."height", 'sizeBytes', v_row."size_bytes", 'path', v_row."path", 'error', v_row."error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 end;
 $$;
@@ -253,14 +246,7 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or invalid_datetime_format or datetime_field_overflow then
     raise exception 'a usage right needs a nodeId, a licensee of 1 to 200 characters and an expiresOn on or after startsOn' using errcode = '22023', hint = 'DAM_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'dam_usage_right.granted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
-    'dam-usage-rights/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/dam'
-  );
+  perform "better_supabase".emit_event('dam_usage_right.granted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.granted',
     category => 'data',
@@ -314,14 +300,7 @@ begin
   end if;
   if v_row."revoked_at" is null then
     update "better_supabase"."dam_usage_rights" x set "revoked_at" = now() where x."id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event(
-    'dam_usage_right.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
-    'dam-usage-rights/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/dam'
-  );
+    perform "better_supabase".emit_event('dam_usage_right.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.revoked',
     category => 'data',
@@ -415,36 +394,8 @@ begin
       select (case v_facet when 'status' then (case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end)::text end) as v
       from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     )
@@ -460,36 +411,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     ) c;
@@ -514,36 +437,8 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
@@ -563,44 +458,10 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (
-          coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -618,36 +479,8 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
@@ -667,44 +500,10 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (
-          coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -722,36 +521,8 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."starts_on", '-infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", '-infinity'::date) asc, x."id" asc
@@ -771,44 +542,10 @@ begin
     from (
       select * from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
-        and (v_after is null or (
-          coalesce(x."starts_on", '-infinity'::date) <= (v_after ->> 0)::date
-          and (
-            (coalesce(x."starts_on", '-infinity'::date) < (v_after ->> 0)::date)
-            or (coalesce(x."starts_on", '-infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."starts_on", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."starts_on", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."starts_on", '-infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", '-infinity'::date) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -821,36 +558,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."dam_usage_rights" x
       where x."tenant_id" = list_usage_rights.tenant
-        and (
-      not (
-        v_filters -> 'nodeId' is not null
-        and jsonb_typeof(v_filters -> 'nodeId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'nodeId') = 'array'
-          and jsonb_array_length(v_filters -> 'nodeId') = 0
-        )
-      )
-      or x."node_id" = any((case
-        when jsonb_typeof(v_filters -> 'nodeId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'nodeId'))
-        else array[v_filters ->> 'nodeId']
-      end)::uuid[])
-    )
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'nodeId' is not null and jsonb_typeof(v_filters -> 'nodeId') <> 'null' and not (jsonb_typeof(v_filters -> 'nodeId') = 'array' and jsonb_array_length(v_filters -> 'nodeId') = 0)) or x."node_id" = any((case when jsonb_typeof(v_filters -> 'nodeId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'nodeId')) else array[v_filters ->> 'nodeId'] end)::uuid[]))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."revoked_at" is not null then 'revoked' when x."starts_on" > current_date then 'upcoming' when x."expires_on" is not null and x."expires_on" < current_date then 'expired' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
       limit v_total_cap + 1
     ) c;
@@ -954,14 +663,7 @@ begin
       end if;
     end if;
     update "better_supabase"."dam_usage_rights" x set "reminded_for" = v_row."expires_on" where x."id" = v_row."id";
-    perform "better_supabase".emit_event(
-    'dam_usage_right.expiry_notified',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"),
-    'dam-usage-rights/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/dam'
-  );
+    perform "better_supabase".emit_event('dam_usage_right.expiry_notified', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'licensee', v_row."licensee", 'expiresOn', v_row."expires_on"), 'dam-usage-rights/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
   perform better_supabase.audit_event(
     event_type => 'dam_usage_right.expiry_notified',
     category => 'data',

@@ -1,6 +1,6 @@
 -- better-supabase module: record-shares
 -- @bsb-block record-shares@1 managed
--- @bsb-hash sha256:f4cfd0c89b40e842e0ac4fd0ac9495759758bd55220d8292486a37cde20594c6
+-- @bsb-hash sha256:a9a3ff21a747f4ee5f28426297c8e93db796aa70c6cdc00ad5badbc576733fb5
 -- Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -271,14 +271,7 @@ begin
     "granted_by" = excluded."granted_by",
     "expires_at" = excluded."expires_at"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'record_share.created',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"),
-    'record-shares/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/record-shares'
-  );
+  perform "better_supabase".emit_event('record_share.created', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"), 'record-shares/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/record-shares');
   perform better_supabase.audit_event(
     event_type => 'record_share.created',
     category => 'access',
@@ -326,14 +319,7 @@ begin
     return false;
   end if;
   delete from "better_supabase"."record_shares" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'record_share.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"),
-    'record-shares/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/record-shares'
-  );
+  perform "better_supabase".emit_event('record_share.revoked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'level', v_row."level", 'expiresAt', v_row."expires_at"), 'record-shares/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/record-shares');
   perform better_supabase.audit_event(
     event_type => 'record_share.revoked',
     category => 'access',

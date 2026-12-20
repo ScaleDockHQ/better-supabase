@@ -41,7 +41,7 @@ const addedColumns = (sql: string, table: string): string[] =>
   [
     ...unquote(sql).matchAll(
       new RegExp(
-        `alter table ${table.replace(".", "\\.")} add column if not exists (\\w+)`,
+        `alter table ${table.replace(".", "\\.")}\\s+add column if not exists (\\w+)`,
         "g",
       ),
     ),
@@ -289,7 +289,7 @@ create index if not exists customers_block_idx on public.customers (organization
 
     const named = [
       ...text.matchAll(
-        /(?:create|drop|alter) policy (?:if exists )?(\S+) on ([\w.]+)/gi,
+        /(?:create|drop|alter) policy (?:if exists )?(\S+)\s+on ([\w.]+)/gi,
       ),
       ...text.matchAll(
         /(?:create (?:or replace )?(?:constraint )?|drop |alter )trigger (?:if exists )?(\S+)\s[\s\S]*?\bon ([\w.]+)/gi,
@@ -300,8 +300,8 @@ create index if not exists customers_block_idx on public.customers (organization
 
     expect(named.length).toBeGreaterThan(0);
     expect(named.filter((name) => !name.includes(": bsb_"))).toEqual([]);
-    expect(text).toContain(
-      "create policy bsb_tenant_scope_select on public.invoices as restrictive",
+    expect(text).toMatch(
+      /create policy bsb_tenant_scope_select\s+on public\.invoices\s+as restrictive/,
     );
     expect(text).not.toMatch(
       /(?:create|drop|alter) policy (?:if exists )?members read invoices/,
@@ -333,8 +333,8 @@ create index if not exists customers_block_idx on public.customers (organization
     expect(text).toContain(
       "public.notes keeps the app's own grants; these add what the scope needs.",
     );
-    expect(text).toContain(
-      "create policy bsb_tenant_scope_select on public.notes as restrictive",
+    expect(text).toMatch(
+      /create policy bsb_tenant_scope_select\s+on public\.notes\s+as restrictive/,
     );
   });
 

@@ -1,6 +1,6 @@
 -- better-supabase module: credentials
 -- @bsb-block credentials@1 managed
--- @bsb-hash sha256:9b570a4125647e74390a9bb9cdecca90220774327971b059cc7a2f5e616aedc2
+-- @bsb-hash sha256:33975a04d32e00276b11c9d11c8b3118472a94b80c2fefc78513a86e7d42ab43
 -- Third-party tokens and API keys in Supabase Vault as bs:cred:<provider>:<name>, behind security definer credential_get, credential_set and credential_delete functions only the service role may call. vaultCredentials() in better-supabase/credentials resolves credential references through them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -118,14 +118,7 @@ begin
     insert into "large_app"."integration_credentials" ("provider", "key", "organization_id", "vault_secret_id", "updated_at")
     values (v_row."provider", v_row."key", v_row."organization_id", v_vault, now());
   end if;
-  perform "better_supabase".emit_event(
-    'credential.updated',
-    jsonb_build_object('provider', credential_set.provider, 'name', credential_set.name),
-    'credentials/' || credential_set.provider || '/' || credential_set.name,
-    null,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('credential.updated', jsonb_build_object('provider', credential_set.provider, 'name', credential_set.name), 'credentials/' || credential_set.provider || '/' || credential_set.name, null, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'credential.updated',
     category => 'security',
@@ -179,14 +172,7 @@ begin
   if not found then
     return false;
   end if;
-  perform "better_supabase".emit_event(
-    'credential.deleted',
-    jsonb_build_object('provider', credential_delete.provider, 'name', credential_delete.name),
-    'credentials/' || credential_delete.provider || '/' || credential_delete.name,
-    null,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('credential.deleted', jsonb_build_object('provider', credential_delete.provider, 'name', credential_delete.name), 'credentials/' || credential_delete.provider || '/' || credential_delete.name, null, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'credential.deleted',
     category => 'security',

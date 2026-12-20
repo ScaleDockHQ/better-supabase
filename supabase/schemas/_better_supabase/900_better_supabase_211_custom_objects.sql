@@ -1,6 +1,6 @@
 -- better-supabase module: custom-objects
 -- @bsb-block custom-objects@1 managed
--- @bsb-hash sha256:55ec7222b579d1119a75e7ba0e54175e3a88da329b79356c6fdcfe5a81a5c8ee
+-- @bsb-hash sha256:28eaf5af48a08100983f21ed1076a50d03c5fb594efd8c12f7da9e9772d5a665
 -- Entity types an organization defines at runtime: object and field definitions as rows, records in one shared table with every value checked in the database against the fields, unique and indexed fields through value tables, keyset lists with filters and sorts on field values, and records that register as one record type for comments, attachments, timeline and search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1012,14 +1012,7 @@ begin
     where x."id" = v_object."id"
     returning * into v_object;
   end if;
-  perform "better_supabase".emit_event(
-    'custom_object.created',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.created', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.created',
     category => 'configuration',
@@ -1101,14 +1094,7 @@ begin
   -- The before trigger recomputes each title; the data stays as it is.
   update "better_supabase"."custom_object_records" x set "updated_at" = x."updated_at"
   where x."tenant_id" = v_object."tenant_id" and x."object_id" = v_object."id";
-  perform "better_supabase".emit_event(
-    'custom_object.updated',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1161,14 +1147,7 @@ begin
     update "better_supabase"."custom_objects" x set "archived_at" = now(), "updated_at" = now()
     where x."id" = v_object."id"
     returning * into v_object;
-    perform "better_supabase".emit_event(
-    'custom_object.archived',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+    perform "better_supabase".emit_event('custom_object.archived', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.archived',
     category => 'configuration',
@@ -1222,14 +1201,7 @@ begin
     update "better_supabase"."custom_objects" x set "archived_at" = null, "updated_at" = now()
     where x."id" = v_object."id"
     returning * into v_object;
-    perform "better_supabase".emit_event(
-    'custom_object.restored',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+    perform "better_supabase".emit_event('custom_object.restored', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.restored',
     category => 'configuration',
@@ -1333,14 +1305,7 @@ begin
   update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event(
-    'custom_object.updated',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1466,14 +1431,7 @@ begin
   update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event(
-    'custom_object.updated',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1542,14 +1500,7 @@ begin
     update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event(
-    'custom_object.updated',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1621,14 +1572,7 @@ begin
     update "better_supabase"."custom_objects" x set "version" = x."version" + 1, "updated_at" = now()
   where x."id" = v_object."id"
   returning * into v_object;
-  perform "better_supabase".emit_event(
-    'custom_object.updated',
-    jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"),
-    'custom-objects/' || v_object."id"::text,
-    (v_object."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object.updated', jsonb_build_object('organizationId', v_object."tenant_id", 'id', v_object."id", 'key', v_object."key", 'version', v_object."version"), 'custom-objects/' || v_object."id"::text, (v_object."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object.updated',
     category => 'configuration',
@@ -1681,14 +1625,7 @@ begin
   insert into "better_supabase"."custom_object_records" ("tenant_id", "object_id", "object_key", "data", "created_by", "updated_by")
   values (v_object."tenant_id", v_object."id", v_object."key", coalesce(create_custom_object_record.data, '{}'::jsonb), auth.uid(), auth.uid())
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'custom_object_record.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
-    'custom-object-records/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object_record.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.created',
     category => 'data',
@@ -1749,14 +1686,7 @@ begin
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'custom_object_record.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
-    'custom-object-records/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object_record.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.updated',
     category => 'data',
@@ -1809,14 +1739,7 @@ begin
   update "better_supabase"."custom_object_records" x set "archived_at" = now(), "updated_by" = auth.uid()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'custom_object_record.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"),
-    'custom-object-records/' || v_row."id"::text,
-    (v_row."tenant_id"::text)::text,
-    null,
-    'better-supabase/custom-objects'
-  );
+  perform "better_supabase".emit_event('custom_object_record.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'objectId', v_row."object_id", 'objectKey', v_row."object_key"), 'custom-object-records/' || v_row."id"::text, (v_row."tenant_id"::text)::text, null, 'better-supabase/custom-objects');
   perform better_supabase.audit_event(
     event_type => 'custom_object_record.deleted',
     category => 'data',

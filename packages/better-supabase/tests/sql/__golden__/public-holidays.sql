@@ -347,7 +347,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_202_public_holidays.sql
 -- better-supabase module: public-holidays
 -- @bsb-block public-holidays@1 managed
--- @bsb-hash sha256:2325536d65906cb877cc087ea83a097c8578aaa80688c2869be9c2a853e2fb3f
+-- @bsb-hash sha256:2020e3ca7b26bf2b5aef5ce2d7beb7ca06728c9965d243a3cb9c67fe4e36c129
 -- Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -427,14 +427,7 @@ begin
     values (save_holiday_calendar.tenant, v_country, v_region,
       coalesce(nullif(trim(save_holiday_calendar.name), ''), 'Public holidays (' || v_country || coalesce(' ' || v_region, '') || ')'))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'holiday_calendar.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'country', v_row."country", 'region', v_row."region", 'name', v_row."name"),
-    'holiday-calendars/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/public-holidays'
-  );
+    perform "better_supabase".emit_event('holiday_calendar.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'country', v_row."country", 'region', v_row."region", 'name', v_row."name"), 'holiday-calendars/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/public-holidays');
   perform better_supabase.audit_event(
     event_type => 'holiday_calendar.created',
     category => 'configuration',
@@ -490,14 +483,7 @@ begin
   from jsonb_array_elements(coalesce(v_data -> v_country -> '', '[]'::jsonb) || case when v_region is null then '[]'::jsonb else coalesce(v_data -> v_country -> v_region, '[]'::jsonb) end) d
   on conflict ("calendar_id", "on_date") do nothing;
   get diagnostics v_added = row_count;
-  perform "better_supabase".emit_event(
-    'holiday_calendar.seeded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'country', v_row."country", 'region', v_row."region", 'name', v_row."name", 'added', v_added),
-    'holiday-calendars/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/public-holidays'
-  );
+  perform "better_supabase".emit_event('holiday_calendar.seeded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'country', v_row."country", 'region', v_row."region", 'name', v_row."name", 'added', v_added), 'holiday-calendars/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/public-holidays');
   perform better_supabase.audit_event(
     event_type => 'holiday_calendar.seeded',
     category => 'configuration',

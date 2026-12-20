@@ -1621,7 +1621,7 @@ export function createModuleContext(
       throw new TypeError("blocks.outbox.options.blockSource must be a string");
     }
 
-    return `perform ${sqlIdent(outboxConfig.schema)}.emit_event(\n    ${[
+    return `perform ${sqlIdent(outboxConfig.schema)}.emit_event(${[
       sqlString(resolveEventType(checked.type, event.type)),
       withPayload(event, checked.type),
       event.subject ?? "null",
@@ -1629,7 +1629,7 @@ export function createModuleContext(
       event.key ?? "null",
       sqlString(template.replaceAll("{module}", instance)),
       ...schemaVersionArgument(names.events, checked.type),
-    ].join(",\n    ")}\n  );`;
+    ].join(", ")});`;
   };
 
   const auditEntry = (checked: BlockSqlAction): string => {

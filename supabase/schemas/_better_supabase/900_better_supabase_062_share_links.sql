@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:f5d9c5969c262ae629032642ca5eb69d78a874919dc63541e8d90ec3682f261e
+-- @bsb-hash sha256:5331b2c413f3f42e779503ec948564fd3b0b919ec32c0e3abb56abd21c3d5fbb
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -323,14 +323,7 @@ begin
   insert into "better_supabase"."share_links" ("tenant_id", "subject_type", "subject_id", "token_hash", "role", "expires_at", "max_uses", "created_by", "version_id", "password_hash", "download_allowed")
   values (create_share_link.tenant, create_share_link.subject_type, create_share_link.subject_id, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), coalesce(create_share_link.role, 'view'), create_share_link.expires_at, create_share_link.max_uses, auth.uid(), create_share_link.version_id, v_password_hash, coalesce(create_share_link.download_allowed, true))
   returning "id" into v_id;
-  perform "better_supabase".emit_event(
-    'share_link.created',
-    jsonb_build_object('organizationId', create_share_link.tenant, 'id', v_id, 'subjectType', create_share_link.subject_type, 'subjectId', create_share_link.subject_id),
-    'share-links/' || v_id::text,
-    (create_share_link.tenant)::text,
-    null,
-    'better-supabase/share-links'
-  );
+  perform "better_supabase".emit_event('share_link.created', jsonb_build_object('organizationId', create_share_link.tenant, 'id', v_id, 'subjectType', create_share_link.subject_type, 'subjectId', create_share_link.subject_id), 'share-links/' || v_id::text, (create_share_link.tenant)::text, null, 'better-supabase/share-links');
   return jsonb_build_object('id', v_id, 'token', v_token);
 end;
 $$;
@@ -383,14 +376,7 @@ begin
   end if;
   update "better_supabase"."share_links" set "revoked_at" = now()
   where "id" = revoke_share_link.id;
-  perform "better_supabase".emit_event(
-    'share_link.revoked',
-    jsonb_build_object('organizationId', v_tenant, 'id', revoke_share_link.id),
-    'share-links/' || revoke_share_link.id::text,
-    (v_tenant)::text,
-    null,
-    'better-supabase/share-links'
-  );
+  perform "better_supabase".emit_event('share_link.revoked', jsonb_build_object('organizationId', v_tenant, 'id', revoke_share_link.id), 'share-links/' || revoke_share_link.id::text, (v_tenant)::text, null, 'better-supabase/share-links');
   return true;
 end;
 $$;
@@ -486,14 +472,7 @@ begin
   values (record_view.tenant, record_view.subject_type, record_view.subject_id, record_view.viewer_kind, record_view.viewer)
   on conflict ("tenant_id", "subject_type", "subject_id", "viewer_kind", "viewer")
   do update set "last_viewed_at" = now(), "view_count" = "better_supabase"."subject_views"."view_count" + 1;
-  perform "better_supabase".emit_event(
-    'subject.viewed',
-    jsonb_build_object('organizationId', record_view.tenant, 'subjectType', record_view.subject_type, 'subjectId', record_view.subject_id),
-    'views/' || record_view.subject_type || '/' || record_view.subject_id,
-    (record_view.tenant)::text,
-    null,
-    'better-supabase/share-links'
-  );
+  perform "better_supabase".emit_event('subject.viewed', jsonb_build_object('organizationId', record_view.tenant, 'subjectType', record_view.subject_type, 'subjectId', record_view.subject_id), 'views/' || record_view.subject_type || '/' || record_view.subject_id, (record_view.tenant)::text, null, 'better-supabase/share-links');
   return true;
 end;
 $$;
@@ -598,14 +577,7 @@ begin
   insert into "better_supabase"."share_links" ("tenant_id", "subject_type", "subject_id", "token_hash", "role", "created_by", "leaf_id")
   values (v_tenant, 'ai-chat', share_ai_chat.chat::text, encode(extensions.digest(convert_to(v_token, 'utf8'), 'sha256'), 'hex'), 'view', auth.uid(), v_leaf)
   returning "id" into v_id;
-  perform "better_supabase".emit_event(
-    'ai_chat.shared',
-    jsonb_build_object('chatId', share_ai_chat.chat, 'shareId', v_id, 'organizationId', v_tenant::text, 'ownerId', v_owner, 'leafId', v_leaf),
-    'ai-chats/' || share_ai_chat.chat::text,
-    (v_tenant)::text,
-    'ai_chat.shared:' || v_id::text,
-    'better-supabase/ai-chat'
-  );
+  perform "better_supabase".emit_event('ai_chat.shared', jsonb_build_object('chatId', share_ai_chat.chat, 'shareId', v_id, 'organizationId', v_tenant::text, 'ownerId', v_owner, 'leafId', v_leaf), 'ai-chats/' || share_ai_chat.chat::text, (v_tenant)::text, 'ai_chat.shared:' || v_id::text, 'better-supabase/ai-chat');
   perform better_supabase.audit_event(
     event_type => 'ai_chat.shared',
     category => 'ai',
@@ -644,14 +616,7 @@ begin
   v_ok := "better_supabase"."revoke_share_link"(revoke_ai_chat_share.id);
   if v_ok and v_chat is not null then
     select t.owner_id into v_owner from "better_supabase".ai_chats as t where t.id::text = v_chat;
-    perform "better_supabase".emit_event(
-    'ai_chat.share_revoked',
-    jsonb_build_object('chatId', v_chat, 'shareId', revoke_ai_chat_share.id, 'organizationId', v_tenant::text, 'ownerId', v_owner),
-    'ai-chats/' || v_chat,
-    (v_tenant)::text,
-    null,
-    'better-supabase/ai-chat'
-  );
+    perform "better_supabase".emit_event('ai_chat.share_revoked', jsonb_build_object('chatId', v_chat, 'shareId', revoke_ai_chat_share.id, 'organizationId', v_tenant::text, 'ownerId', v_owner), 'ai-chats/' || v_chat, (v_tenant)::text, null, 'better-supabase/ai-chat');
   perform better_supabase.audit_event(
     event_type => 'ai_chat.share_revoked',
     category => 'ai',

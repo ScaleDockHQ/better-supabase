@@ -1039,7 +1039,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:eec4995c1dc3280d0027a31a575ca7afa355fa212a167673b1f747c6a09bef48
+-- @bsb-hash sha256:564569d280166134c622a97002270c5adbad44eb8c2a559bff8679cead80dfce
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1259,14 +1259,7 @@ begin
     end loop;
   end if;
   if v_existed then
-    perform "better_supabase".emit_event(
-    'project_budget.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"),
-    'project-budgets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+    perform "better_supabase".emit_event('project_budget.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"), 'project-budgets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'project_budget.updated',
     category => 'billing',
@@ -1278,14 +1271,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode")
   );
   else
-    perform "better_supabase".emit_event(
-    'project_budget.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"),
-    'project-budgets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+    perform "better_supabase".emit_event('project_budget.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"), 'project-budgets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'project_budget.created',
     category => 'billing',
@@ -1400,14 +1386,7 @@ begin
         'taskId', y."task_id", 'userId', y."user_id", 'hours', y."hours", 'amount', y."amount"::text) order by y."position"), '[]'::jsonb)
         from "better_supabase"."project_budget_lines" y where y."budget_id" = v_row."id"));
   delete from "better_supabase"."project_budgets" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'project_budget.deleted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"),
-    'project-budgets/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+  perform "better_supabase".emit_event('project_budget.deleted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'projectId', v_row."project_id", 'currency', v_row."currency", 'mode', v_row."mode"), 'project-budgets/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'project_budget.deleted',
     category => 'billing',
@@ -1928,14 +1907,7 @@ begin
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
     raise exception 'a change order has a title, a kind of addition or reduction and hours or an amount above zero' using errcode = '22023', hint = 'BUDGET_CHANGE_ORDER_INVALID';
   end;
-  perform "better_supabase".emit_event(
-    'change_order.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"),
-    'change-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+  perform "better_supabase".emit_event('change_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'change_order.created',
     category => 'billing',
@@ -1995,14 +1967,7 @@ begin
     "decision_note" = case when v_to in ('approved', 'rejected') then decide_change_order.note else x."decision_note" end
   where x."id" = v_row."id" returning * into v_row;
   if v_to = 'submitted' then
-    perform "better_supabase".emit_event(
-    'change_order.submitted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"),
-    'change-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+    perform "better_supabase".emit_event('change_order.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'change_order.submitted',
     category => 'billing',
@@ -2014,14 +1979,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
   );
   elsif v_to = 'approved' then
-    perform "better_supabase".emit_event(
-    'change_order.approved',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"),
-    'change-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+    perform "better_supabase".emit_event('change_order.approved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'change_order.approved',
     category => 'billing',
@@ -2033,14 +1991,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind")
   );
   elsif v_to = 'rejected' then
-    perform "better_supabase".emit_event(
-    'change_order.rejected',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"),
-    'change-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/project-budgets'
-  );
+    perform "better_supabase".emit_event('change_order.rejected', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'budgetId', v_row."budget_id", 'kind', v_row."kind"), 'change-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/project-budgets');
   perform better_supabase.audit_event(
     event_type => 'change_order.rejected',
     category => 'billing',

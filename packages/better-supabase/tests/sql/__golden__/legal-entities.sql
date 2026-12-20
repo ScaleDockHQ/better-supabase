@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:01f091876fe90f58ef801257c19730b25feeee5d3e8e9aa39ec67d95a537bb3b
+-- @bsb-hash sha256:e81d263f14d104d9516d746cb69dc1622378e7c21886ec1f3197e10eb27cd5b5
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -449,21 +449,7 @@ begin
       from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -479,21 +465,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -518,21 +490,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -552,29 +510,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -593,21 +530,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -627,28 +550,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -667,21 +570,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -701,28 +590,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -736,21 +605,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -971,7 +826,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:6525ab0081deda1b8721e346249ad3b14bb3cb598587492c3f67fcea9c6dcf5b
+-- @bsb-hash sha256:d5cfc2531c3fdff75d0d81f4954c027982135d2481b6f9498dac3500f673fec0
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1180,14 +1035,7 @@ begin
     "better_supabase"."legal_entity_fiscal"(coalesce(create_legal_entity.fiscal, '{}'::jsonb)), v_default, nullif(trim(create_legal_entity.registration_scheme), ''))
   returning * into v_row;
   perform "better_supabase"."legal_entity_identifiers"(v_row."vat_number", v_row."iban", v_row."bic", v_row."coc_number", v_row."registration_scheme");
-  perform "better_supabase".emit_event(
-    'legal_entity.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
-    'legal-entities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/legal-entities'
-  );
+  perform "better_supabase".emit_event('legal_entity.created', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
   perform better_supabase.audit_event(
     event_type => 'legal_entity.created',
     category => 'data',
@@ -1283,14 +1131,7 @@ begin
     case when update_legal_entity.patch ? 'bic' then v_row."bic" end,
     v_row."coc_number",
     case when update_legal_entity.patch ?| array['registration_scheme', 'coc_number'] then v_row."registration_scheme" end);
-  perform "better_supabase".emit_event(
-    'legal_entity.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
-    'legal-entities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/legal-entities'
-  );
+  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -1347,14 +1188,7 @@ begin
   update "better_supabase"."legal_entities" x set "is_default" = true, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'legal_entity.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
-    'legal-entities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/legal-entities'
-  );
+  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -1404,14 +1238,7 @@ begin
     "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'legal_entity.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"),
-    'legal-entities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/legal-entities'
-  );
+  perform "better_supabase".emit_event('legal_entity.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'legalEntityId', v_row."id", 'code', v_row."code", 'isDefault', v_row."is_default"), 'legal-entities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/legal-entities');
   perform better_supabase.audit_event(
     event_type => 'legal_entity.updated',
     category => 'data',
@@ -1487,21 +1314,7 @@ begin
       from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -1517,21 +1330,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -1556,21 +1355,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -1590,29 +1375,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1631,21 +1395,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -1665,28 +1415,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1705,21 +1435,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -1739,28 +1455,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1774,21 +1470,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -2159,7 +1841,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:9bd9565952e39b6aa1790846d88700b3c11d4f008afcf39522d04b10d12f5580
+-- @bsb-hash sha256:17ab8c58e46fdddca8d9a3e60a4550a07914b8df1cebf1bdb64a1b6a147b85eb
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2612,21 +2294,7 @@ begin
       from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -2642,21 +2310,7 @@ begin
       select 1 from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -2681,21 +2335,7 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -2715,29 +2355,8 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2756,21 +2375,7 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -2790,28 +2395,8 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2830,21 +2415,7 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -2864,28 +2435,8 @@ begin
       select * from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2899,21 +2450,7 @@ begin
       select 1 from "app_private"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -3134,7 +2671,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:553348c3dd677ed4e260c7ad604bb5dd447cf21515b7cf6e792f417e54bedd9d
+-- @bsb-hash sha256:d0db76972100c26b7f0f5c00e7915374d1ab9dae88430d04140d638cb37bcae6
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3582,21 +3119,7 @@ begin
       from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3612,21 +3135,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3651,21 +3160,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -3685,29 +3180,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3726,21 +3200,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -3760,28 +3220,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3800,21 +3240,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -3834,28 +3260,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3869,21 +3275,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -4212,7 +3604,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:0a40f445aee0a31a38a593430cd92568cf1b09d22a62fdf4633689cec1729b89
+-- @bsb-hash sha256:95633e584e2069febb5f5ac9381d30724fee7c397c31bbd4e0126570bf874f6e
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4650,21 +4042,7 @@ begin
       from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -4680,21 +4058,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -4719,21 +4083,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -4753,29 +4103,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4794,21 +4123,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -4828,28 +4143,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4868,21 +4163,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -4902,28 +4183,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4937,21 +4198,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."tenant_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -5172,7 +4419,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_157_legal_entities.sql
 -- better-supabase module: legal-entities
 -- @bsb-block legal-entities@1 managed
--- @bsb-hash sha256:aeaab0c058d5b53d8129b7f310be15893ea692cc6f90c6fbd16374a2b5b336f9
+-- @bsb-hash sha256:b2fec67d18148b6d4f0ab0005c4629c4778d8073fa63c38b48f617b8e9f34e88
 -- Several legal entities inside one organization, each with its VAT and chamber numbers, bank account, logo and fiscal settings and one default per organization. Settings resolve from the legal entity to the organization to the code default, and options.on adds a nullable legal_entity_id to invoices, quotes, orders, numbering, accounting, inventory locations and settings; null means the default entity.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5620,21 +4867,7 @@ begin
       from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -5650,21 +4883,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -5689,21 +4908,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."is_default", x."code", x."id") > ((v_after ->> 0)::boolean, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."is_default" asc, x."code" asc, x."id" asc
       limit v_limit + 1
@@ -5723,29 +4928,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."is_default" <= (v_after ->> 0)::boolean
-          and (
-            (x."is_default" < (v_after ->> 0)::boolean)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text)
-            or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."is_default" <= (v_after ->> 0)::boolean and ((x."is_default" < (v_after ->> 0)::boolean) or (x."is_default" = (v_after ->> 0)::boolean and x."code" > (v_after ->> 1)::text) or (x."is_default" = (v_after ->> 0)::boolean and x."code" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."is_default" desc, x."code" asc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5764,21 +4948,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
       limit v_limit + 1
@@ -5798,28 +4968,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."code" <= (v_after ->> 0)::text
-          and (
-            (x."code" < (v_after ->> 0)::text)
-            or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5838,21 +4988,7 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
       limit v_limit + 1
@@ -5872,28 +5008,8 @@ begin
       select * from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5907,21 +5023,7 @@ begin
       select 1 from "better_supabase"."legal_entities" x
       where x."org_id" = list_legal_entities.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'includeArchived') = 'array' then v_filters #>> '{includeArchived,0}' else v_filters ->> 'includeArchived' end, '') = 'true', false) or x."archived_at" is null)
-        and (
-      not (
-        v_filters -> 'isDefault' is not null
-        and jsonb_typeof(v_filters -> 'isDefault') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'isDefault') = 'array'
-          and jsonb_array_length(v_filters -> 'isDefault') = 0
-        )
-      )
-      or x."is_default"::text = any((case
-        when jsonb_typeof(v_filters -> 'isDefault') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'isDefault'))
-        else array[v_filters ->> 'isDefault']
-      end)::text[])
-    )
+        and (not (v_filters -> 'isDefault' is not null and jsonb_typeof(v_filters -> 'isDefault') <> 'null' and not (jsonb_typeof(v_filters -> 'isDefault') = 'array' and jsonb_array_length(v_filters -> 'isDefault') = 0)) or x."is_default"::text = any((case when jsonb_typeof(v_filters -> 'isDefault') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'isDefault')) else array[v_filters ->> 'isDefault'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;

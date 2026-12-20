@@ -431,7 +431,7 @@ describe("SQL formatting and checked layout conversion CLI", () => {
     expect(refused.errorCode).toBe("config_invalid");
   });
 
-  it("keeps formatted inventory and tasks blocks free of 400+ character lines", async () => {
+  it("keeps formatted inventory and tasks DDL lines outside routine bodies under 400 characters", async () => {
     for (const block of ["inventory", "tasks"] as const) {
       const files = renderBlocks([block], {}).filter(
         (file) => file.module === block && file.kind === "schema",
@@ -442,7 +442,14 @@ describe("SQL formatting and checked layout conversion CLI", () => {
       for (const file of files) {
         const formatted = await formatRenderedSqlFile(file);
 
-        const longLines = formatted.contents
+        // Routine bodies inside $$...$$ stay verbatim (preserveRoutineBodies: true)
+        // so pg_proc.prosrc does not drift from existing migrations.
+        const ddlOnly = formatted.contents.replaceAll(
+          /\$\$[\s\S]*?\$\$/g,
+          "$$$$",
+        );
+
+        const longLines = ddlOnly
           .split("\n")
           .filter((line) => line.length >= 400);
 

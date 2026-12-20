@@ -1,6 +1,6 @@
 -- better-supabase module: document-lifecycle
 -- @bsb-block document-lifecycle@1 managed
--- @bsb-hash sha256:1997226dea5a07516260fe40bd831f1ca312d981a6a1e922d04647e32b5f25ac
+-- @bsb-hash sha256:0015f3faa7d63ff18f548510999979505cb84a712da80159ce16cd9dfcb4d791
 -- Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -238,14 +238,7 @@ begin
       values (v_tenant, submit_document.doc_type, submit_document.doc_id, 1, v_name, v_name, now(), auth.uid())
       returning * into v_row;
   end if;
-  perform "better_supabase".emit_event(
-    'lifecycle_document.submitted',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"),
-    'lifecycle-documents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-lifecycle'
-  );
+  perform "better_supabase".emit_event('lifecycle_document.submitted', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"), 'lifecycle-documents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-lifecycle');
   perform better_supabase.audit_event(
     event_type => 'lifecycle_document.submitted',
     category => 'data',
@@ -318,14 +311,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   perform "better_supabase"."release_links_for"(v_row."tenant_id", v_row."document_type", v_row."document_id", 'document cancelled');
-  perform "better_supabase".emit_event(
-    'lifecycle_document.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"),
-    'lifecycle-documents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-lifecycle'
-  );
+  perform "better_supabase".emit_event('lifecycle_document.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"), 'lifecycle-documents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-lifecycle');
   perform better_supabase.audit_event(
     event_type => 'lifecycle_document.cancelled',
     category => 'data',
@@ -430,14 +416,7 @@ begin
   insert into "better_supabase"."lifecycle_documents" ("tenant_id", "document_type", "document_id", "docstatus", "name", "root_name", "amendment", "amended_from")
     values (v_tenant, amend_document.doc_type, v_new_id, 0, v_name, coalesce(v_source."root_name", v_source."name"), v_source."amendment" + 1, v_source."id")
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'lifecycle_document.amended',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"),
-    'lifecycle-documents/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/document-lifecycle'
-  );
+  perform "better_supabase".emit_event('lifecycle_document.amended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'documentType', v_row."document_type", 'documentId', v_row."document_id", 'name', v_row."name", 'docstatus', v_row."docstatus", 'amendedFrom', v_row."amended_from"), 'lifecycle-documents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/document-lifecycle');
   perform better_supabase.audit_event(
     event_type => 'lifecycle_document.amended',
     category => 'data',
@@ -561,51 +540,9 @@ begin
       select (case v_facet when 'documentType' then (x."document_type")::text when 'docstatus' then (x."docstatus"::text)::text end) as v
       from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
       limit v_total_cap + 1
     )
@@ -621,51 +558,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -696,51 +591,9 @@ begin
     from (
       select * from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -766,59 +619,11 @@ begin
     from (
       select * from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -842,51 +647,9 @@ begin
     from (
       select * from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -912,59 +675,11 @@ begin
     from (
       select * from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -977,51 +692,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."lifecycle_documents" x
       where x."tenant_id" = list_lifecycle_documents.tenant
-        and (
-      not (
-        v_filters -> 'documentType' is not null
-        and jsonb_typeof(v_filters -> 'documentType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'documentType') = 'array'
-          and jsonb_array_length(v_filters -> 'documentType') = 0
-        )
-      )
-      or (x."document_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'documentType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'documentType'))
-        else array[v_filters ->> 'documentType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'docstatus' is not null
-        and jsonb_typeof(v_filters -> 'docstatus') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'docstatus') = 'array'
-          and jsonb_array_length(v_filters -> 'docstatus') = 0
-        )
-      )
-      or x."docstatus"::text = any((case
-        when jsonb_typeof(v_filters -> 'docstatus') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'docstatus'))
-        else array[v_filters ->> 'docstatus']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'amendedFrom' is not null
-        and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'amendedFrom') = 'array'
-          and jsonb_array_length(v_filters -> 'amendedFrom') = 0
-        )
-      )
-      or x."amended_from" = any((case
-        when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'amendedFrom'))
-        else array[v_filters ->> 'amendedFrom']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'documentType' is not null and jsonb_typeof(v_filters -> 'documentType') <> 'null' and not (jsonb_typeof(v_filters -> 'documentType') = 'array' and jsonb_array_length(v_filters -> 'documentType') = 0)) or (x."document_type")::text = any((case when jsonb_typeof(v_filters -> 'documentType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'documentType')) else array[v_filters ->> 'documentType'] end)::text[]))
+        and (not (v_filters -> 'docstatus' is not null and jsonb_typeof(v_filters -> 'docstatus') <> 'null' and not (jsonb_typeof(v_filters -> 'docstatus') = 'array' and jsonb_array_length(v_filters -> 'docstatus') = 0)) or x."docstatus"::text = any((case when jsonb_typeof(v_filters -> 'docstatus') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'docstatus')) else array[v_filters ->> 'docstatus'] end)::text[]))
+        and (not (v_filters -> 'amendedFrom' is not null and jsonb_typeof(v_filters -> 'amendedFrom') <> 'null' and not (jsonb_typeof(v_filters -> 'amendedFrom') = 'array' and jsonb_array_length(v_filters -> 'amendedFrom') = 0)) or x."amended_from" = any((case when jsonb_typeof(v_filters -> 'amendedFrom') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'amendedFrom')) else array[v_filters ->> 'amendedFrom'] end)::uuid[]))
         and (v_search is null or coalesce(x."name", x."document_id") ilike v_search)
       limit v_total_cap + 1
     ) c;

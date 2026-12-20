@@ -1,6 +1,6 @@
 -- better-supabase module: shifts
 -- @bsb-block shifts@1 managed
--- @bsb-hash sha256:6529ebe2d46477ded41d38c6e8c844664e654ed0ae3c755cb3de28a6cdf289d0
+-- @bsb-hash sha256:018f225738322f358c4ef807f47ae934ba3e5faccdff7eee024b13329dd374c0
 -- Shift templates that generate shifts on weekdays, shifts planned in draft and published per team and location, assignments checked for overlap, approved leave, required qualifications and rest time, open shift requests, swaps between members, availability, a roster, planned hours against contract hours, and time entries from worked shifts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -390,14 +390,7 @@ begin
   update "better_supabase"."shift_templates" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event(
-    'shift_template.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"),
-    'shifts/templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_template.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"), 'shifts/templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_template.archived',
     category => 'data',
@@ -449,14 +442,7 @@ begin
   update "better_supabase"."shift_templates" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event(
-    'shift_template.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"),
-    'shifts/templates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_template.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftTemplateId', v_row."id", 'name', v_row."name"), 'shifts/templates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_template.restored',
     category => 'data',
@@ -550,14 +536,7 @@ begin
     insert into "better_supabase"."shifts" ("tenant_id", "template_id", "team_id", "location_id", "starts_at", "ends_at", "break_minutes", "headcount", "required_qualifications", "created_by")
     values (v_template."tenant_id", v_template."id", v_template."team_id", v_template."location_id", v_starts, v_ends, v_template."break_minutes", v_template."headcount", v_template."required_qualifications", (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'shift.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
-    'shifts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift.created',
     category => 'data',
@@ -659,14 +638,7 @@ begin
     insert into "better_supabase"."shifts" ("tenant_id", "team_id", "location_id", "starts_at", "ends_at", "break_minutes", "headcount", "required_qualifications", "note", "created_by")
     values (upsert_shift.tenant, upsert_shift.team_id, upsert_shift.location_id, upsert_shift.starts_at, upsert_shift.ends_at, coalesce(upsert_shift.break_minutes, 0), coalesce(upsert_shift.headcount, 1), v_required, nullif(trim(upsert_shift.note), ''), (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'shift.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
-    'shifts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift.created',
     category => 'data',
@@ -704,14 +676,7 @@ begin
     exception when exclusion_violation then
       raise exception 'an assigned member has another shift at the new time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event(
-    'shift.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"),
-    'shifts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'status', v_row."status"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift.updated',
     category => 'data',
@@ -795,14 +760,7 @@ begin
       where x."shift_id" = v_row."id" and x."status" <> 'released'
       returning x.*
     loop
-      perform "better_supabase".emit_event(
-    'shift_assignment.released',
-    jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled'),
-    'shifts/' || v_assignment."shift_id"::text,
-    (v_assignment."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+      perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled'), 'shifts/' || v_assignment."shift_id"::text, (v_assignment."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -813,14 +771,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_assignment."tenant_id", 'shiftId', v_assignment."shift_id", 'assignmentId', v_assignment."id", 'userId', v_assignment."user_id", 'startsAt', v_assignment."starts_at", 'endsAt', v_assignment."ends_at", 'reason', 'shift_canceled')
   );
     end loop;
-    perform "better_supabase".emit_event(
-    'shift.cancelled',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(cancel_shift.reason), '')),
-    'shifts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift.cancelled', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(cancel_shift.reason), '')), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift.cancelled',
     category => 'data',
@@ -906,14 +857,7 @@ begin
     returning x.*
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event(
-    'shift.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
-    'shifts/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift.published', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."id", 'teamId', v_row."team_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift.published',
     category => 'data',
@@ -1078,14 +1022,7 @@ begin
   exception when exclusion_violation then
     raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
   end;
-  perform "better_supabase".emit_event(
-    'shift_assignment.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -1167,14 +1104,7 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'shift_assignment.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(unassign_shift.reason), '')),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', nullif(trim(unassign_shift.reason), '')), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -1328,14 +1258,7 @@ begin
     exception when exclusion_violation then
       raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event(
-    'shift_assignment.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -1373,14 +1296,7 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'shift_assignment.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'request_rejected'),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'request_rejected'), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -1465,14 +1381,7 @@ begin
   insert into "better_supabase"."shift_swaps" ("tenant_id", "assignment_id", "from_id", "to_id", "note")
   values (v_row."tenant_id", v_row."id", v_row."user_id", request_shift_swap.to_id, nullif(trim(request_shift_swap.note), ''))
   returning * into v_swap;
-  perform "better_supabase".emit_event(
-    'shift_swap.requested',
-    jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id"),
-    'shifts/' || v_shift."id"::text,
-    (v_swap."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_swap.requested', jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id"), 'shifts/' || v_shift."id"::text, (v_swap."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_swap.requested',
     category => 'data',
@@ -1566,14 +1475,7 @@ begin
     update "better_supabase"."shift_assignments" x set "status" = 'released', "updated_at" = now()
     where x."id" = v_row."id"
     returning x.* into v_row;
-    perform "better_supabase".emit_event(
-    'shift_assignment.released',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'swapped'),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift_assignment.released', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at", 'reason', 'swapped'), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.released',
     category => 'data',
@@ -1591,14 +1493,7 @@ begin
     exception when exclusion_violation then
       raise exception 'the member has another shift at that time' using errcode = '23P01', hint = 'SHIFT_ASSIGNMENT_OVERLAP';
     end;
-    perform "better_supabase".emit_event(
-    'shift_assignment.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"),
-    'shifts/' || v_row."shift_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+    perform "better_supabase".emit_event('shift_assignment.created', jsonb_build_object('organizationId', v_row."tenant_id", 'shiftId', v_row."shift_id", 'assignmentId', v_row."id", 'userId', v_row."user_id", 'startsAt', v_row."starts_at", 'endsAt', v_row."ends_at"), 'shifts/' || v_row."shift_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_assignment.created',
     category => 'data',
@@ -1612,14 +1507,7 @@ begin
   update "better_supabase"."shift_swaps" x set "status" = v_status, "decided_at" = now(), "decided_by" = (select auth.uid()), "approval_id" = coalesce(decide_shift_swap.approval_id, x."approval_id")
   where x."id" = v_swap."id"
   returning x.* into v_swap;
-  perform "better_supabase".emit_event(
-    'shift_swap.decided',
-    jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status"),
-    'shifts/' || v_shift."id"::text,
-    (v_swap."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_swap.decided', jsonb_build_object('organizationId', v_swap."tenant_id", 'swapId', v_swap."id", 'assignmentId', v_swap."assignment_id", 'shiftId', v_shift."id", 'fromUserId', v_swap."from_id", 'toUserId', v_swap."to_id", 'status', v_swap."status"), 'shifts/' || v_shift."id"::text, (v_swap."tenant_id")::text, null, 'better-supabase/shifts');
   perform better_supabase.audit_event(
     event_type => 'shift_swap.decided',
     category => 'data',
@@ -1965,13 +1853,7 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'draft>published' then 'publish'
-        when 'draft>canceled' then 'cancel'
-        when 'published>canceled' then 'cancel'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end);
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2008,29 +1890,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'shift.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'shift',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'draft>published' then 'publish'
-        when 'draft>canceled' then 'cancel'
-        when 'published>canceled' then 'cancel'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'shifts/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'draft>published' then 'publish' when 'draft>canceled' then 'cancel' when 'published>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shifts/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -2062,15 +1922,7 @@ declare
 begin
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'requested>assigned' then 'assign'
-        when 'released>assigned' then 'assign'
-        when 'released>requested' then 'request'
-        when 'assigned>released' then 'release'
-        when 'requested>released' then 'release'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end);
   -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
@@ -2109,31 +1961,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'shift_assignment.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'shift_assignment',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'requested>assigned' then 'assign'
-        when 'released>assigned' then 'assign'
-        when 'released>requested' then 'request'
-        when 'assigned>released' then 'release'
-        when 'requested>released' then 'release'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'shift-assignments/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_assignment.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_assignment', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'requested>assigned' then 'assign' when 'released>assigned' then 'assign' when 'released>requested' then 'request' when 'assigned>released' then 'release' when 'requested>released' then 'release' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-assignments/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift_assignment', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;
@@ -2171,13 +1999,7 @@ begin
   end if;
   v_from := old."status"::text;
   v_to := new."status"::text;
-  v_move := (
-      case v_from || '>' || v_to
-        when 'pending>approved' then 'approve'
-        when 'pending>rejected' then 'reject'
-        when 'pending>canceled' then 'cancel'
-      end
-    );
+  v_move := (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end);
   -- A person makes these moves, whichever function or statement asks.
   if v_move in ('approve', 'reject', 'cancel') or (v_move is null and v_to in ('approved', 'rejected', 'canceled')) then
     if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
@@ -2228,29 +2050,7 @@ begin
   if better_supabase.import_run() is not null then
     return null;
   end if;
-  perform "better_supabase".emit_event(
-    'shift_swap.status_changed',
-    jsonb_build_object(
-      'organizationId', new."tenant_id"::text,
-      'subjectType', 'shift_swap',
-      'subjectId', new."id"::text,
-      'id', new."id"::text,
-      'from', v_from,
-      'to', v_to,
-      'transition', (
-      case v_from || '>' || v_to
-        when 'pending>approved' then 'approve'
-        when 'pending>rejected' then 'reject'
-        when 'pending>canceled' then 'cancel'
-      end
-    ),
-      'reason', nullif(current_setting('better_supabase.transition_reason', true), '')
-    ),
-    'shift-swaps/' || new."id"::text,
-    (new."tenant_id")::text,
-    null,
-    'better-supabase/shifts'
-  );
+  perform "better_supabase".emit_event('shift_swap.status_changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'shift_swap', 'subjectId', new."id"::text, 'id', new."id"::text, 'from', v_from, 'to', v_to, 'transition', (case v_from || '>' || v_to when 'pending>approved' then 'approve' when 'pending>rejected' then 'reject' when 'pending>canceled' then 'cancel' end), 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'shift-swaps/' || new."id"::text, (new."tenant_id")::text, null, 'better-supabase/shifts');
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
         values (new."tenant_id", 'shift_swap', new."id"::text, v_from, v_to, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   return null;

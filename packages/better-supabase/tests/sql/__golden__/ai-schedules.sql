@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:26751c9360aa1659eb6b6c1fec49c450fa3c1fc9204a6bf71826accba5c42132
+-- @bsb-hash sha256:c360f381535bb004dc497ee50bfc9894efe7100f1851084ed26d76afd4e171b2
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -235,21 +235,7 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -266,21 +252,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -308,21 +280,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -345,29 +303,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -388,21 +326,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -425,29 +349,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -468,21 +372,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -505,29 +395,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -548,21 +418,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -585,29 +441,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -621,21 +457,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -961,7 +783,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:f2c757e4f93a86f3e57773b24b8c3f1dd70a6d787980e5fc9f301fdc01543d30
+-- @bsb-hash sha256:b95e13f3929a8ffba61fd56fe54752a7bee638ae1c734fb0247c3a24e937d918
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1195,21 +1017,7 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1226,21 +1034,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1268,21 +1062,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1305,29 +1085,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1348,21 +1108,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -1385,29 +1131,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1428,21 +1154,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -1465,29 +1177,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1508,21 +1200,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -1545,29 +1223,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1581,21 +1239,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1925,7 +1569,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:2094078f6ef17cb2d127620502d54b38bae7f32054a47c0052a78d791e2ac08a
+-- @bsb-hash sha256:95805e20aebd82e88d3f4160cdf0e56965b0b1d16815d9e41ac832bd6c0a5a15
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2164,21 +1808,7 @@ begin
       from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -2195,21 +1825,7 @@ begin
       select 1 from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2237,21 +1853,7 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2274,29 +1876,9 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2317,21 +1899,7 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -2354,29 +1922,9 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2397,21 +1945,7 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -2434,29 +1968,9 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2477,21 +1991,7 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -2514,29 +2014,9 @@ begin
       select * from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2550,21 +2030,7 @@ begin
       select 1 from "app_private"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2890,7 +2356,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:9a2791ad4bd1aba073cd7bcd3ae9130b6b262ad9e8fdbf4a8a1ab36e825a3dc8
+-- @bsb-hash sha256:2c37e482df06da2d9886d51ed0cf594f4080710c47508df27fb179dfb31406d2
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3124,21 +2590,7 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -3155,21 +2607,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3197,21 +2635,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3234,29 +2658,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3277,21 +2681,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -3314,29 +2704,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3357,21 +2727,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -3394,29 +2750,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3437,21 +2773,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -3474,29 +2796,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -3510,21 +2812,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -3975,7 +3263,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:b858ca12cb37c942a13138633dcfb5fab89a8104c9fb0f41754cfaba1e80d9a5
+-- @bsb-hash sha256:6b6c4b51c8c8d6447ecd6c2188c8260b539f503718678d1978bcbce2284e9ba9
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4207,21 +3495,7 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -4238,21 +3512,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4280,21 +3540,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4317,29 +3563,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4360,21 +3586,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -4397,29 +3609,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4440,21 +3632,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -4477,29 +3655,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4520,21 +3678,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -4557,29 +3701,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -4593,21 +3717,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."tenant_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -4933,7 +4043,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_053_ai_schedules.sql
 -- better-supabase module: ai-schedules
 -- @bsb-block ai-schedules@3 managed
--- @bsb-hash sha256:bfb57903feeb2995968322b98ae4592a6621e7d21d83fdbdf8bbdc95e0066606
+-- @bsb-hash sha256:72c506797688b786fabf674e924489f24d3d059cc1e1396e07d6496a619d7045
 -- Prompts a user schedules on a cron, with a run per occurrence; the scheduler claims due tasks, queues an ai_task_run job when jobs is installed, and fails runs that stall.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5167,21 +4277,7 @@ begin
       from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     )
@@ -5198,21 +4294,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -5240,21 +4322,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5277,29 +4345,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5320,21 +4368,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -5357,29 +4391,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5400,21 +4414,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
@@ -5437,29 +4437,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          lower(x."title") <= (v_after ->> 0)::text
-          and (
-            (lower(x."title") < (v_after ->> 0)::text)
-            or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5480,21 +4460,7 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) asc, x."id" asc
@@ -5517,29 +4483,9 @@ begin
       select * from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
-        and (v_after is null or (
-          coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz
-          and (
-            (coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz)
-            or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(x."next_run_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."next_run_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."next_run_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_at", 'infinity'::timestamptz) desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -5553,21 +4499,7 @@ begin
       select 1 from "better_supabase"."ai_scheduled_tasks" x
       where x."org_id" = page_ai_tasks.tenant
         and (coalesce(nullif(case when jsonb_typeof(v_filters -> 'all') = 'array' then v_filters #>> '{all,0}' else v_filters ->> 'all' end, '') = 'true', false) or x."user_id" = auth.uid())
-        and (
-      not (
-        v_filters -> 'enabled' is not null
-        and jsonb_typeof(v_filters -> 'enabled') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'enabled') = 'array'
-          and jsonb_array_length(v_filters -> 'enabled') = 0
-        )
-      )
-      or x."enabled"::text = any((case
-        when jsonb_typeof(v_filters -> 'enabled') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'enabled'))
-        else array[v_filters ->> 'enabled']
-      end)::text[])
-    )
+        and (not (v_filters -> 'enabled' is not null and jsonb_typeof(v_filters -> 'enabled') <> 'null' and not (jsonb_typeof(v_filters -> 'enabled') = 'array' and jsonb_array_length(v_filters -> 'enabled') = 0)) or x."enabled"::text = any((case when jsonb_typeof(v_filters -> 'enabled') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'enabled')) else array[v_filters ->> 'enabled'] end)::text[]))
         and (v_search is null or x."title" ilike v_search or x."prompt" ilike v_search)
       limit v_total_cap + 1
     ) c;

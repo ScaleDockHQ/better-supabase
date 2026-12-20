@@ -1,6 +1,6 @@
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:03b18a9b931ce7a53674a907bfc63350f1ee7cb44adfe9fb7fb9323663d55a8a
+-- @bsb-hash sha256:9688f091340b3ca8bc745c3a4183b8c519844c0301e2c4d47c4ad0c8728a50ba
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -270,14 +270,7 @@ begin
     return;
   end if;
   if course_finish.was is distinct from 'completed' then
-    perform "better_supabase".emit_event(
-    'course.completed',
-    jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id),
-    'courses/' || v_enrollment.course::text,
-    (v_enrollment.tenant)::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.completed', jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id), 'courses/' || v_enrollment.course::text, (v_enrollment.tenant)::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.completed',
     category => 'data',
@@ -295,14 +288,7 @@ begin
     on conflict on constraint "course_certificates_enrollment_key" do nothing
     returning * into v_certificate;
     if v_certificate."id" is not null then
-      perform "better_supabase".emit_event(
-    'course_certificate.issued',
-    jsonb_build_object('organizationId', v_certificate."tenant_id", 'id', v_certificate."id", 'courseId', v_certificate."course_id", 'userId', v_certificate."user_id", 'enrollmentId', v_certificate."enrollment_id", 'expiresAt', v_certificate."expires_at"),
-    'course-certificates/' || v_certificate."id"::text,
-    (v_certificate."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+      perform "better_supabase".emit_event('course_certificate.issued', jsonb_build_object('organizationId', v_certificate."tenant_id", 'id', v_certificate."id", 'courseId', v_certificate."course_id", 'userId', v_certificate."user_id", 'enrollmentId', v_certificate."enrollment_id", 'expiresAt', v_certificate."expires_at"), 'course-certificates/' || v_certificate."id"::text, (v_certificate."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course_certificate.issued',
     category => 'data',
@@ -446,14 +432,7 @@ begin
     end;
   end if;
   if v_old."id" is null then
-    perform "better_supabase".emit_event(
-    'course.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
-    'courses/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'courses/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.created',
     category => 'data',
@@ -465,14 +444,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event(
-    'course.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
-    'courses/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'courses/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.updated',
     category => 'data',
@@ -528,14 +500,7 @@ begin
     update "better_supabase"."courses" x set "status" = 'archived', "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'course.archived',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
-    'courses/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.archived', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'courses/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.archived',
     category => 'data',
@@ -588,14 +553,7 @@ begin
     update "better_supabase"."courses" x set "status" = 'draft', "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'course.restored',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
-    'courses/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.restored', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'courses/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.restored',
     category => 'data',
@@ -647,14 +605,7 @@ begin
   end if;
   delete from "better_supabase"."enrollments" x where x."tenant_id" = v_row."tenant_id" and x."program" = ('course:' || v_row."id"::text);
   delete from "better_supabase"."courses" x where x."id" = v_row."id";
-  perform "better_supabase".emit_event(
-    'course.purged',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"),
-    'courses/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+  perform "better_supabase".emit_event('course.purged', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'status', v_row."status"), 'courses/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.purged',
     category => 'data',
@@ -720,21 +671,7 @@ begin
       from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -750,21 +687,7 @@ begin
       select 1 from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -789,21 +712,7 @@ begin
       select * from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
       limit v_limit + 1
@@ -823,28 +732,8 @@ begin
       select * from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."title" <= (v_after ->> 0)::text
-          and (
-            (x."title" < (v_after ->> 0)::text)
-            or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -863,21 +752,7 @@ begin
       select * from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
       limit v_limit + 1
@@ -897,28 +772,8 @@ begin
       select * from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (v_after is null or (
-          x."title" <= (v_after ->> 0)::text
-          and (
-            (x."title" < (v_after ->> 0)::text)
-            or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -932,21 +787,7 @@ begin
       select 1 from "better_supabase"."courses" x
       where x."tenant_id" = list_courses.tenant
         and (v_manage or x."status" = 'published')
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or x."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
       limit v_total_cap + 1
     ) c;
   end if;
@@ -1271,14 +1112,7 @@ begin
     return false;
   end if;
   update "better_supabase"."course_certificates" x set "revoked_at" = now() where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event(
-    'course_certificate.revoked',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'courseId', v_row."course_id", 'userId', v_row."user_id", 'enrollmentId', v_row."enrollment_id"),
-    'course-certificates/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+  perform "better_supabase".emit_event('course_certificate.revoked', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'courseId', v_row."course_id", 'userId', v_row."user_id", 'enrollmentId', v_row."enrollment_id"), 'course-certificates/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course_certificate.revoked',
     category => 'data',
@@ -1355,14 +1189,7 @@ begin
     perform "better_supabase"."enrollment_mark"(v_row."id", v_lesson."id"::text, true, auth.uid());
   end if;
   if course_lesson_done.fresh then
-    perform "better_supabase".emit_event(
-    'course_lesson.completed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_lesson."id", 'courseId', v_lesson."course_id", 'userId', v_row."user_id", 'enrollmentId', v_row."id"),
-    'course-lessons/' || v_lesson."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course_lesson.completed', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_lesson."id", 'courseId', v_lesson."course_id", 'userId', v_row."user_id", 'enrollmentId', v_row."id"), 'course-lessons/' || v_lesson."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/courses');
   end if;
   perform "better_supabase"."course_finish"(v_row."id", v_was);
 end;
@@ -1526,14 +1353,7 @@ begin
   v_id := "better_supabase"."enrollment_ensure"(v_course."tenant_id", ('course:' || v_course."id"::text), null, "better_supabase"."course_steps"(v_course."id"), 'user', v_user::text, auth.uid());
   select * into v_row from "better_supabase"."enrollments" x where x."id" = v_id;
   select v_row."id" as id, v_row."tenant_id" as tenant, v_course."id" as course, v_row."user_id" as learner into v_enrollment;
-  perform "better_supabase".emit_event(
-    'course.enrolled',
-    jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id),
-    'courses/' || v_enrollment.course::text,
-    (v_enrollment.tenant)::text,
-    null,
-    'better-supabase/courses'
-  );
+  perform "better_supabase".emit_event('course.enrolled', jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id), 'courses/' || v_enrollment.course::text, (v_enrollment.tenant)::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.enrolled',
     category => 'data',
@@ -1602,14 +1422,7 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
     select v_row."id" as id, v_row."tenant_id" as tenant, v_course."id" as course, v_row."user_id" as learner into v_enrollment;
-    perform "better_supabase".emit_event(
-    'course.unenrolled',
-    jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id),
-    'courses/' || v_enrollment.course::text,
-    (v_enrollment.tenant)::text,
-    null,
-    'better-supabase/courses'
-  );
+    perform "better_supabase".emit_event('course.unenrolled', jsonb_build_object('organizationId', v_enrollment.tenant, 'id', v_enrollment.course, 'userId', v_enrollment.learner, 'enrollmentId', v_enrollment.id), 'courses/' || v_enrollment.course::text, (v_enrollment.tenant)::text, null, 'better-supabase/courses');
   perform better_supabase.audit_event(
     event_type => 'course.unenrolled',
     category => 'data',

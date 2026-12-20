@@ -824,7 +824,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_031_billing.sql
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:0750689d03024e84a79e21b1baa3ad2f450e42ccd81cdf87e6e8aded71ec9caa
+-- @bsb-hash sha256:0ee035d296d694f43353345eb1ff1e956e3980d98c7b7f3d210e3458bab635bb
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -903,14 +903,7 @@ begin
   on conflict ("tenant_id") do update set "stripe_customer_id" = excluded."stripe_customer_id"
     where b."stripe_customer_id" is null;
   if found then
-    perform "better_supabase".emit_event(
-    'billing.customer_linked',
-    jsonb_build_object('organizationId', link_billing_customer.tenant::text, 'customerId', link_billing_customer.customer),
-    'organizations/' || link_billing_customer.tenant::text,
-    (link_billing_customer.tenant)::text,
-    'billing.customer_linked:' || link_billing_customer.tenant::text,
-    'better-supabase/billing'
-  );
+    perform "better_supabase".emit_event('billing.customer_linked', jsonb_build_object('organizationId', link_billing_customer.tenant::text, 'customerId', link_billing_customer.customer), 'organizations/' || link_billing_customer.tenant::text, (link_billing_customer.tenant)::text, 'billing.customer_linked:' || link_billing_customer.tenant::text, 'better-supabase/billing');
   perform better_supabase.audit_event(
     event_type => 'billing.customer_linked',
     category => 'billing',
@@ -940,14 +933,7 @@ begin
   on conflict ("tenant_id") do update set "stripe_customer_account_id" = excluded."stripe_customer_account_id"
     where b."stripe_customer_account_id" is null;
   if found then
-    perform "better_supabase".emit_event(
-    'billing.account_linked',
-    jsonb_build_object('organizationId', link_billing_account.tenant::text, 'accountId', link_billing_account.account),
-    'organizations/' || link_billing_account.tenant::text,
-    (link_billing_account.tenant)::text,
-    'billing.account_linked:' || link_billing_account.tenant::text,
-    'better-supabase/billing'
-  );
+    perform "better_supabase".emit_event('billing.account_linked', jsonb_build_object('organizationId', link_billing_account.tenant::text, 'accountId', link_billing_account.account), 'organizations/' || link_billing_account.tenant::text, (link_billing_account.tenant)::text, 'billing.account_linked:' || link_billing_account.tenant::text, 'better-supabase/billing');
   perform better_supabase.audit_event(
     event_type => 'billing.account_linked',
     category => 'billing',

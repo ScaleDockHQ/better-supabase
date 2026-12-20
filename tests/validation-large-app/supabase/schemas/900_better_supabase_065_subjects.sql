@@ -1,6 +1,6 @@
 -- better-supabase module: subjects
 -- @bsb-block subjects@2 managed
--- @bsb-hash sha256:760963e625ac08db240d4d910c5939d46c3f0dcadb5d0b82740f75b93174ee8e
+-- @bsb-hash sha256:36b1979344146e2aa33759a0cb10086023737c8651ef21c0f0d2813d94b3671f
 -- The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -743,14 +743,7 @@ begin
     do update set "starts_on" = excluded."starts_on", "ends_on" = excluded."ends_on"
     returning * into v_row;
   end if;
-  perform "better_supabase".emit_event(
-    'subject_member.added',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"),
-    'subjects/' || v_row."subject_type" || '/' || v_row."subject_id",
-    (v_row."tenant_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('subject_member.added', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"), 'subjects/' || v_row."subject_type" || '/' || v_row."subject_id", (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'subject_member.added',
     category => 'access',
@@ -815,14 +808,7 @@ begin
   update "better_supabase"."subject_members" m set "ends_on" = end_subject_member.ends_on
   where m."id" = end_subject_member.member_id
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'subject_member.ended',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"),
-    'subjects/' || v_row."subject_type" || '/' || v_row."subject_id",
-    (v_row."tenant_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('subject_member.ended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"), 'subjects/' || v_row."subject_type" || '/' || v_row."subject_id", (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'subject_member.ended',
     category => 'access',
@@ -1059,14 +1045,7 @@ begin
   do update set "starts_on" = null, "ends_on" = excluded."ends_on", "ends_at" = excluded."ends_at",
     "emergency" = excluded."emergency", "reason" = excluded."reason"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'subject_member.added',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"),
-    'subjects/' || v_row."subject_type" || '/' || v_row."subject_id",
-    (v_row."tenant_id")::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('subject_member.added', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"), 'subjects/' || v_row."subject_type" || '/' || v_row."subject_id", (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'subject_member.added',
     category => 'access',
@@ -1100,14 +1079,7 @@ begin
     and (m."ends_at" is null or m."ends_at" > now())
   returning * into v_row;
   if found then
-    perform "better_supabase".emit_event(
-    'subject_member.ended',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"),
-    'subjects/' || v_row."subject_type" || '/' || v_row."subject_id",
-    (v_row."tenant_id")::text,
-    null,
-    'domain'
-  );
+    perform "better_supabase".emit_event('subject_member.ended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'userId', v_row."user_id", 'teamId', v_row."team_id", 'role', v_row."role", 'endsOn', v_row."ends_on"), 'subjects/' || v_row."subject_type" || '/' || v_row."subject_id", (v_row."tenant_id")::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'subject_member.ended',
     category => 'access',

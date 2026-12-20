@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:89aa60850961395e57e4fbdede9917ebe439ad1f34a48079f65bf99e51c48918
+-- @bsb-hash sha256:8acbaa9aed5b0d234aa7996c622b7c38bc44f3465c7333a829011bd0c2475bae
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -469,14 +469,7 @@ begin
     returning now(), d."organization_id" into v_since, v_tenant;
     if found then
       v_result := 'disabled';
-      perform "better_supabase".emit_event(
-    'webhook_endpoint.disabled',
-    jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
-    'webhooks/' || v_endpoint::text,
-    (v_tenant::text)::text,
-    'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text,
-    'domain'
-  );
+      perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'domain');
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.disabled',
     category => 'integration',
@@ -695,14 +688,7 @@ begin
   delete from "large_app"."webhook_destination_secrets" s where s."destination_id" = rotate_webhook_secret.endpoint;
   insert into "large_app"."webhook_destination_secrets" ("destination_id", "secret", "organization_id")
   values (rotate_webhook_secret.endpoint, v_secret, v_tenant);
-  perform "better_supabase".emit_event(
-    'webhook_endpoint.secret_rotated',
-    jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text),
-    'webhooks/' || rotate_webhook_secret.endpoint::text,
-    (v_tenant)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('webhook_endpoint.secret_rotated', jsonb_build_object('endpointId', rotate_webhook_secret.endpoint, 'organizationId', v_tenant::text), 'webhooks/' || rotate_webhook_secret.endpoint::text, (v_tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'webhook_endpoint.secret_rotated',
     category => 'security',

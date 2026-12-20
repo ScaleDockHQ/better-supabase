@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:e400e442371c63791da2be16e2d75a69ca3d236c1e988197b0cf1f23ce2f9cbe
+-- @bsb-hash sha256:4f11806addd8e30047fce396ecb53f1ab4e9cdb28c52751b738bd8dbdcbea29d
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -228,14 +228,7 @@ begin
   on conflict ("tenant_id", "entity", "scope", "period")
   do update set "last_number" = "large_app"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
   returning "last_number" into v_n;
-  perform "better_supabase".emit_event(
-    'number.assigned',
-    jsonb_build_object('organizationId', next_number.tenant, 'entity', p_entity, 'period', v_period, 'number', v_n),
-    'number-sequences/' || p_entity,
-    (next_number.tenant)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('number.assigned', jsonb_build_object('organizationId', next_number.tenant, 'entity', p_entity, 'period', v_period, 'number', v_n), 'number-sequences/' || p_entity, (next_number.tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'number.assigned',
     category => 'data',
@@ -493,14 +486,7 @@ begin
   on conflict ("tenant_id", "entity", "scope", "period")
   do update set "last_number" = "large_app"."organization_number_sequences"."last_number" + 1, "updated_at" = now()
   returning "last_number" into v_n;
-  perform "better_supabase".emit_event(
-    'number.assigned',
-    jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n),
-    'number-sequences/' || p_entity,
-    (p_tenant)::text,
-    null,
-    'domain'
-  );
+  perform "better_supabase".emit_event('number.assigned', jsonb_build_object('organizationId', p_tenant, 'entity', p_entity, 'period', p_period, 'number', v_n), 'number-sequences/' || p_entity, (p_tenant)::text, null, 'domain');
   perform better_supabase.audit_event(
     event_type => 'number.assigned',
     category => 'data',

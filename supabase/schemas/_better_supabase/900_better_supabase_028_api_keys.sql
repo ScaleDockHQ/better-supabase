@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:87f3036aefee2df2b866b647a4724d359cc85a2be12f510a098deba0967ea082
+-- @bsb-hash sha256:7f9c4293655e4bbe3ff7099c769a8a1096e217f0d186fe7c629159924307aca1
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -164,14 +164,7 @@ begin
   insert into "better_supabase"."api_keys" ("tenant_id", "user_id", "name", "prefix", "public_id", "secret_hash", "scopes", "kind", "rate_limit", "expires_at")
   values (tenant, owner, create_api_key.name, create_api_key.prefix, create_api_key.public_id, create_api_key.secret_hash, coalesce(create_api_key.scopes, '{}'), create_api_key.kind, create_api_key.rate_limit, create_api_key.expires_at)
   returning * into created;
-  perform "better_supabase".emit_event(
-    'api_key.created',
-    jsonb_build_object('keyId', created."id", 'organizationId', created."tenant_id"::text, 'userId', created."user_id", 'name', created."name", 'publicId', created."public_id"),
-    'api-keys/' || created."id"::text,
-    (created."tenant_id")::text,
-    null,
-    'better-supabase/api-keys'
-  );
+  perform "better_supabase".emit_event('api_key.created', jsonb_build_object('keyId', created."id", 'organizationId', created."tenant_id"::text, 'userId', created."user_id", 'name', created."name", 'publicId', created."public_id"), 'api-keys/' || created."id"::text, (created."tenant_id")::text, null, 'better-supabase/api-keys');
   perform better_supabase.audit_event(
     event_type => 'api_key.created',
     category => 'security',
@@ -344,36 +337,8 @@ begin
       select (case v_facet when 'revoked' then ((x."revoked_at" is not null)::text)::text end) as v
       from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
       limit v_total_cap + 1
     )
@@ -389,36 +354,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -466,36 +403,8 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -538,44 +447,10 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -616,36 +491,8 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
@@ -688,44 +535,10 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -766,36 +579,8 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
@@ -838,44 +623,10 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
-        and (v_after is null or (
-          x."name" <= (v_after ->> 0)::text
-          and (
-            (x."name" < (v_after ->> 0)::text)
-            or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -916,36 +667,8 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
         and (v_after is null or (x."expires_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."expires_at" asc, x."id" asc
@@ -988,44 +711,10 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
-        and (v_after is null or (
-          x."expires_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."expires_at" < (v_after ->> 0)::timestamptz)
-            or (x."expires_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."expires_at" <= (v_after ->> 0)::timestamptz and ((x."expires_at" < (v_after ->> 0)::timestamptz) or (x."expires_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."expires_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1066,36 +755,8 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
         and (v_after is null or (x."last_used_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_used_at" asc, x."id" asc
@@ -1138,44 +799,10 @@ begin
     from (
       select * from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
-        and (v_after is null or (
-          x."last_used_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."last_used_at" < (v_after ->> 0)::timestamptz)
-            or (x."last_used_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."last_used_at" <= (v_after ->> 0)::timestamptz and ((x."last_used_at" < (v_after ->> 0)::timestamptz) or (x."last_used_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."last_used_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -1188,36 +815,8 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."api_keys" x
       where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
-        and (
-      not (
-        v_filters -> 'userId' is not null
-        and jsonb_typeof(v_filters -> 'userId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'userId') = 'array'
-          and jsonb_array_length(v_filters -> 'userId') = 0
-        )
-      )
-      or x."user_id"::text = any((case
-        when jsonb_typeof(v_filters -> 'userId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'userId'))
-        else array[v_filters ->> 'userId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'revoked' is not null
-        and jsonb_typeof(v_filters -> 'revoked') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'revoked') = 'array'
-          and jsonb_array_length(v_filters -> 'revoked') = 0
-        )
-      )
-      or (x."revoked_at" is not null)::text = any((case
-        when jsonb_typeof(v_filters -> 'revoked') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'revoked'))
-        else array[v_filters ->> 'revoked']
-      end)::text[])
-    )
+        and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
+        and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1248,14 +847,7 @@ begin
   end if;
   update "better_supabase"."api_keys" k set "revoked_at" = now()
   where k."id" = found."id" and (k."revoked_at" is null or k."revoked_at" > now());
-  perform "better_supabase".emit_event(
-    'api_key.revoked',
-    jsonb_build_object('keyId', found."id", 'organizationId', found."tenant_id"::text, 'userId', found."user_id", 'name', found."name", 'publicId', found."public_id"),
-    'api-keys/' || found."id"::text,
-    (found."tenant_id")::text,
-    null,
-    'better-supabase/api-keys'
-  );
+  perform "better_supabase".emit_event('api_key.revoked', jsonb_build_object('keyId', found."id", 'organizationId', found."tenant_id"::text, 'userId', found."user_id", 'name', found."name", 'publicId', found."public_id"), 'api-keys/' || found."id"::text, (found."tenant_id")::text, null, 'better-supabase/api-keys');
   perform better_supabase.audit_event(
     event_type => 'api_key.revoked',
     category => 'security',
@@ -1360,14 +952,7 @@ begin
   values (old."tenant_id", old."user_id", old."name", old."prefix", rotate_api_key.public_id, rotate_api_key.secret_hash, old."scopes", old."kind", old."rate_limit", old."expires_at", old."id")
   returning * into created;
   update "better_supabase"."api_keys" k set "revoked_at" = now() + grace where k."id" = old."id";
-  perform "better_supabase".emit_event(
-    'api_key.rotated',
-    jsonb_build_object('keyId', created."id", 'organizationId', created."tenant_id"::text, 'userId', created."user_id", 'name', created."name", 'publicId', created."public_id", 'previousKeyId', old."id"),
-    'api-keys/' || created."id"::text,
-    (created."tenant_id")::text,
-    null,
-    'better-supabase/api-keys'
-  );
+  perform "better_supabase".emit_event('api_key.rotated', jsonb_build_object('keyId', created."id", 'organizationId', created."tenant_id"::text, 'userId', created."user_id", 'name', created."name", 'publicId', created."public_id", 'previousKeyId', old."id"), 'api-keys/' || created."id"::text, (created."tenant_id")::text, null, 'better-supabase/api-keys');
   perform better_supabase.audit_event(
     event_type => 'api_key.rotated',
     category => 'security',

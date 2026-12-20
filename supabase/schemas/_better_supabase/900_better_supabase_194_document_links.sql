@@ -1,6 +1,6 @@
 -- better-supabase module: document-links
 -- @bsb-block document-links@2 managed
--- @bsb-hash sha256:d1efc640b3790dc8b0ae52dec4928b1fb0027d7aca558a6614f77dc14419174f
+-- @bsb-hash sha256:dd3647b16c81b75bc0d1c8be7eb36894220dda770664037102b93a9c621e6a2a
 -- Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -736,14 +736,7 @@ begin
       returning x.*
   loop
     v_count := v_count + 1;
-    perform "better_supabase".emit_event(
-    'document_link.released',
-    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
-    'document-links/' || v_link."id"::text,
-    (v_link."tenant_id")::text,
-    null,
-    'better-supabase/document-links'
-  );
+    perform "better_supabase".emit_event('document_link.released', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
   perform better_supabase.audit_event(
     event_type => 'document_link.released',
     category => 'data',
@@ -1130,14 +1123,7 @@ begin
     insert into "better_supabase"."document_links" ("tenant_id", "source_type", "source_id", "source_line_id", "target_type", "target_id", "target_line_id", "quantity", "amount", "kind")
       values (tenant, record_document_flow.source_type, record_document_flow.source_id, null, record_document_flow.target_type, record_document_flow.target_id, null, null, record_document_flow.amount, record_document_flow.kind)
       returning * into v_link;
-    perform "better_supabase".emit_event(
-    'document_link.created',
-    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
-    'document-links/' || v_link."id"::text,
-    (v_link."tenant_id")::text,
-    null,
-    'better-supabase/document-links'
-  );
+    perform "better_supabase".emit_event('document_link.created', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
   perform better_supabase.audit_event(
     event_type => 'document_link.created',
     category => 'data',
@@ -1158,14 +1144,7 @@ begin
       values (tenant, record_document_flow.source_type, record_document_flow.source_id, nullif(v_line ->> 'sourceLineId', ''), record_document_flow.target_type, record_document_flow.target_id, nullif(v_line ->> 'targetLineId', ''),
         nullif(v_line ->> 'quantity', '')::numeric, nullif(v_line ->> 'amount', '')::bigint, record_document_flow.kind)
       returning * into v_link;
-    perform "better_supabase".emit_event(
-    'document_link.created',
-    jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"),
-    'document-links/' || v_link."id"::text,
-    (v_link."tenant_id")::text,
-    null,
-    'better-supabase/document-links'
-  );
+    perform "better_supabase".emit_event('document_link.created', jsonb_build_object('organizationId', v_link."tenant_id", 'id', v_link."id", 'sourceType', v_link."source_type", 'sourceId', v_link."source_id", 'sourceLineId', v_link."source_line_id", 'targetType', v_link."target_type", 'targetId', v_link."target_id", 'targetLineId', v_link."target_line_id", 'quantity', v_link."quantity"::text, 'amount', v_link."amount"::text, 'kind', v_link."kind"), 'document-links/' || v_link."id"::text, (v_link."tenant_id")::text, null, 'better-supabase/document-links');
   perform better_supabase.audit_event(
     event_type => 'document_link.created',
     category => 'data',
@@ -1358,14 +1337,7 @@ begin
       set "closed_at" = now(), "closed_by" = auth.uid(), "close_reason" = excluded."close_reason",
         "reopened_at" = null, "reopened_by" = null
     returning * into v_closure;
-  perform "better_supabase".emit_event(
-    'document_closure.closed',
-    jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"),
-    'document-closures/' || v_closure."id"::text,
-    (v_closure."tenant_id")::text,
-    null,
-    'better-supabase/document-links'
-  );
+  perform "better_supabase".emit_event('document_closure.closed', jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"), 'document-closures/' || v_closure."id"::text, (v_closure."tenant_id")::text, null, 'better-supabase/document-links');
   perform better_supabase.audit_event(
     event_type => 'document_closure.closed',
     category => 'data',
@@ -1417,14 +1389,7 @@ begin
   if not found then
     raise exception 'this document is not closed' using errcode = 'PT409', hint = 'DOCUMENT_LINKS_NOT_CLOSED';
   end if;
-  perform "better_supabase".emit_event(
-    'document_closure.reopened',
-    jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"),
-    'document-closures/' || v_closure."id"::text,
-    (v_closure."tenant_id")::text,
-    null,
-    'better-supabase/document-links'
-  );
+  perform "better_supabase".emit_event('document_closure.reopened', jsonb_build_object('organizationId', v_closure."tenant_id", 'id', v_closure."id", 'documentType', v_closure."document_type", 'documentId', v_closure."document_id", 'reason', v_closure."close_reason"), 'document-closures/' || v_closure."id"::text, (v_closure."tenant_id")::text, null, 'better-supabase/document-links');
   perform better_supabase.audit_event(
     event_type => 'document_closure.reopened',
     category => 'data',
@@ -1996,82 +1961,12 @@ begin
       select (case v_facet when 'sourceType' then (x."source_type")::text when 'targetType' then (x."target_type")::text end) as v
       from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1
@@ -2088,82 +1983,12 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1
@@ -2192,82 +2017,12 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2291,91 +2046,15 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2396,82 +2075,12 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
@@ -2495,91 +2104,15 @@ begin
     from (
       select * from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
-        and (v_after is null or (
-          x."created_at" <= (v_after ->> 0)::timestamptz
-          and (
-            (x."created_at" < (v_after ->> 0)::timestamptz)
-            or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
       limit v_limit + 1
     ) x
@@ -2592,82 +2125,12 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."document_links" x
       where x."tenant_id" = list_document_links.tenant
-        and (
-      not (
-        v_filters -> 'sourceType' is not null
-        and jsonb_typeof(v_filters -> 'sourceType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceType') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceType') = 0
-        )
-      )
-      or (x."source_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceType'))
-        else array[v_filters ->> 'sourceType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'sourceId' is not null
-        and jsonb_typeof(v_filters -> 'sourceId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'sourceId') = 'array'
-          and jsonb_array_length(v_filters -> 'sourceId') = 0
-        )
-      )
-      or (x."source_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'sourceId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'sourceId'))
-        else array[v_filters ->> 'sourceId']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetType' is not null
-        and jsonb_typeof(v_filters -> 'targetType') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetType') = 'array'
-          and jsonb_array_length(v_filters -> 'targetType') = 0
-        )
-      )
-      or (x."target_type")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetType') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetType'))
-        else array[v_filters ->> 'targetType']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'targetId' is not null
-        and jsonb_typeof(v_filters -> 'targetId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'targetId') = 'array'
-          and jsonb_array_length(v_filters -> 'targetId') = 0
-        )
-      )
-      or (x."target_id")::text = any((case
-        when jsonb_typeof(v_filters -> 'targetId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'targetId'))
-        else array[v_filters ->> 'targetId']
-      end)::text[])
-    )
+        and (not (v_filters -> 'sourceType' is not null and jsonb_typeof(v_filters -> 'sourceType') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceType') = 'array' and jsonb_array_length(v_filters -> 'sourceType') = 0)) or (x."source_type")::text = any((case when jsonb_typeof(v_filters -> 'sourceType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceType')) else array[v_filters ->> 'sourceType'] end)::text[]))
+        and (not (v_filters -> 'sourceId' is not null and jsonb_typeof(v_filters -> 'sourceId') <> 'null' and not (jsonb_typeof(v_filters -> 'sourceId') = 'array' and jsonb_array_length(v_filters -> 'sourceId') = 0)) or (x."source_id")::text = any((case when jsonb_typeof(v_filters -> 'sourceId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'sourceId')) else array[v_filters ->> 'sourceId'] end)::text[]))
+        and (not (v_filters -> 'targetType' is not null and jsonb_typeof(v_filters -> 'targetType') <> 'null' and not (jsonb_typeof(v_filters -> 'targetType') = 'array' and jsonb_array_length(v_filters -> 'targetType') = 0)) or (x."target_type")::text = any((case when jsonb_typeof(v_filters -> 'targetType') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetType')) else array[v_filters ->> 'targetType'] end)::text[]))
+        and (not (v_filters -> 'targetId' is not null and jsonb_typeof(v_filters -> 'targetId') <> 'null' and not (jsonb_typeof(v_filters -> 'targetId') = 'array' and jsonb_array_length(v_filters -> 'targetId') = 0)) or (x."target_id")::text = any((case when jsonb_typeof(v_filters -> 'targetId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'targetId')) else array[v_filters ->> 'targetId'] end)::text[]))
         and x."source_type" <> all (v_hidden) and x."target_type" <> all (v_hidden)
-        and (
-      not (
-        v_filters -> 'kind' is not null
-        and jsonb_typeof(v_filters -> 'kind') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'kind') = 'array'
-          and jsonb_array_length(v_filters -> 'kind') = 0
-        )
-      )
-      or (x."kind")::text = any((case
-        when jsonb_typeof(v_filters -> 'kind') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'kind'))
-        else array[v_filters ->> 'kind']
-      end)::text[])
-    )
+        and (not (v_filters -> 'kind' is not null and jsonb_typeof(v_filters -> 'kind') <> 'null' and not (jsonb_typeof(v_filters -> 'kind') = 'array' and jsonb_array_length(v_filters -> 'kind') = 0)) or (x."kind")::text = any((case when jsonb_typeof(v_filters -> 'kind') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'kind')) else array[v_filters ->> 'kind'] end)::text[]))
         and (not (v_filters ? 'live') or ((v_filters ->> 'live')::boolean = (x."released_at" is null)))
         and (v_search is null or x."source_id" ilike v_search or x."target_id" ilike v_search)
       limit v_total_cap + 1

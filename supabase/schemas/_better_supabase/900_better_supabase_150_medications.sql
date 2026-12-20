@@ -1,6 +1,6 @@
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:b0c2a631337ca155d5dda5116c491fceb85436d5e5a35fb6190280dc22b38c3e
+-- @bsb-hash sha256:9c274f5160f06604cc2dbcc34b0be7d8c1eb7d4af7e6428f1dfe1f7253e49dcb
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -550,14 +550,7 @@ begin
   update "better_supabase"."medications" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_medication."id"
   returning x.* into v_medication;
-  perform "better_supabase".emit_event(
-    'medication.archived',
-    jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"),
-    'medications/' || v_medication."id"::text,
-    (v_medication."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication.archived', jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"), 'medications/' || v_medication."id"::text, (v_medication."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication.archived',
     category => 'data',
@@ -609,14 +602,7 @@ begin
   update "better_supabase"."medications" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_medication."id"
   returning x.* into v_medication;
-  perform "better_supabase".emit_event(
-    'medication.restored',
-    jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"),
-    'medications/' || v_medication."id"::text,
-    (v_medication."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication.restored', jsonb_build_object('organizationId', v_medication."tenant_id", 'medicationId', v_medication."id", 'name', v_medication."name"), 'medications/' || v_medication."id"::text, (v_medication."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication.restored',
     category => 'data',
@@ -945,14 +931,7 @@ begin
   insert into "better_supabase"."medication_orders" ("tenant_id", "subject_type", "subject_id", "medication_id", "dose", "dose_unit", "route", "schedule", "as_needed", "as_needed_reason", "max_per_day", "starts_on", "ends_on", "prescriber", "source", "external_id", "requires_double_check", "created_by")
     values (prescribe_medication.tenant, prescribe_medication.subject_type, prescribe_medication.subject_id, v_medication."id", v_dose, v_unit, v_route, v_schedule, v_as_needed, v_as_needed_reason, v_max, v_starts, v_ends, v_prescriber, 'prescriber', null, v_double, (select auth.uid()))
     returning * into v_row;
-  perform "better_supabase".emit_event(
-    'medication_order.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.created',
     category => 'data',
@@ -1229,14 +1208,7 @@ begin
     insert into "better_supabase"."medication_orders" ("tenant_id", "subject_type", "subject_id", "medication_id", "dose", "dose_unit", "route", "schedule", "as_needed", "as_needed_reason", "max_per_day", "starts_on", "ends_on", "prescriber", "source", "external_id", "requires_double_check", "created_by")
     values (import_medication_orders.tenant, v_item ->> 'subjectType', v_item ->> 'subjectId', v_medication."id", v_dose, v_unit, v_route, v_schedule, v_as_needed, v_as_needed_reason, v_max, v_starts, v_ends, v_prescriber, coalesce(nullif(v_item ->> 'source', ''), 'import'), v_external, v_double, (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'medication_order.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+    perform "better_supabase".emit_event('medication_order.created', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.created',
     category => 'data',
@@ -1384,14 +1356,7 @@ begin
   where x."id" = v_row."id"
   returning x.* into v_row;
   delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-  perform "better_supabase".emit_event(
-    'medication_order.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1462,14 +1427,7 @@ begin
   update "better_supabase"."medication_orders" x set "signature_id" = approve_medication_order.signature_id, "updated_at" = now()
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event(
-    'medication_order.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1531,14 +1489,7 @@ begin
   returning x.* into v_row;
   if v_status = 'paused' then
     delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-    perform "better_supabase".emit_event(
-    'medication_order.paused',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+    perform "better_supabase".emit_event('medication_order.paused', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.paused',
     category => 'data',
@@ -1549,14 +1500,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status")
   );
   else
-    perform "better_supabase".emit_event(
-    'medication_order.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+    perform "better_supabase".emit_event('medication_order.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status"), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.updated',
     category => 'data',
@@ -1629,14 +1573,7 @@ begin
   where x."id" = v_row."id"
   returning x.* into v_row;
   delete from "better_supabase"."medication_administrations" x where x."order_id" = v_row."id" and x."status" = 'planned' and x."scheduled_at" > now();
-  perform "better_supabase".emit_event(
-    'medication_order.stopped',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'reason', v_reason),
-    'medication-orders/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_order.stopped', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."id", 'medicationId', v_row."medication_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'status', v_row."status", 'reason', v_reason), 'medication-orders/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_order.stopped',
     category => 'data',
@@ -1868,14 +1805,7 @@ begin
     "signature_id" = record_medication_administration.signature_id
   where x."id" = v_row."id"
   returning x.* into v_row;
-  perform "better_supabase".emit_event(
-    'medication_administration.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
-    'medication-orders/' || v_row."order_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_administration.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_administration.recorded',
     category => 'data',
@@ -1991,14 +1921,7 @@ begin
   insert into "better_supabase"."medication_administrations" ("tenant_id", "order_id", "administered_at", "status", "dose", "performer_id", "checked_by", "reason", "note")
   values (v_order."tenant_id", v_order."id", now(), 'given', v_dose, (select auth.uid()), record_as_needed_administration.checked_by, v_reason, nullif(trim(record_as_needed_administration.note), ''))
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'medication_administration.recorded',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
-    'medication-orders/' || v_row."order_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+  perform "better_supabase".emit_event('medication_administration.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_administration.recorded',
     category => 'data',
@@ -2050,14 +1973,7 @@ begin
     returning x.*
   loop
     select * into v_order from "better_supabase"."medication_orders" x where x."id" = v_row."order_id";
-    perform "better_supabase".emit_event(
-    'medication_administration.missed',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"),
-    'medication-orders/' || v_row."order_id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/medications'
-  );
+    perform "better_supabase".emit_event('medication_administration.missed', jsonb_build_object('organizationId', v_row."tenant_id", 'medicationOrderId', v_row."order_id", 'medicationAdministrationId', v_row."id", 'subjectType', v_order."subject_type", 'subjectId', v_order."subject_id", 'status', v_row."status", 'scheduledAt', v_row."scheduled_at", 'administeredAt', v_row."administered_at"), 'medication-orders/' || v_row."order_id"::text, (v_row."tenant_id")::text, null, 'better-supabase/medications');
   perform better_supabase.audit_event(
     event_type => 'medication_administration.missed',
     category => 'data',

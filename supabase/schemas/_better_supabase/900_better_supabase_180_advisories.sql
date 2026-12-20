@@ -1,6 +1,6 @@
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:3a41af248c3533ba0468b4796db13859f3138fa667ccd34fa07f519edf275eb7
+-- @bsb-hash sha256:86b267278c19fb6c5297f5f0d250d69507790cba97a739c3cc26d597c782f621
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -424,14 +424,7 @@ begin
     insert into "better_supabase"."advisory_products" ("tenant_id", "key", "name", "vendor", "description", "created_by")
     values (upsert_advisory_product.tenant, upsert_advisory_product.key, trim(upsert_advisory_product.name), nullif(trim(upsert_advisory_product.vendor), ''), nullif(trim(upsert_advisory_product.description), ''), (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'advisory_product.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name"),
-    'advisory-products/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('advisory_product.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name"), 'advisory-products/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory_product.created',
     category => 'data',
@@ -455,14 +448,7 @@ begin
       "updated_at" = now()
     where y."id" = v_old."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'advisory_product.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name"),
-    'advisory-products/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('advisory_product.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name"), 'advisory-products/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory_product.updated',
     category => 'data',
@@ -525,14 +511,7 @@ begin
   insert into "better_supabase"."advisory_product_versions" ("tenant_id", "product_id", "version", "released_at", "end_of_support_at")
   values (create_product_version.tenant, create_product_version.product_id, trim(create_product_version.version), create_product_version.released_at, create_product_version.end_of_support_at)
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'advisory_product_version.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'productId', v_row."product_id", 'version', v_row."version"),
-    'advisory-product-versions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+  perform "better_supabase".emit_event('advisory_product_version.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'productId', v_row."product_id", 'version', v_row."version"), 'advisory-product-versions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory_product_version.created',
     category => 'data',
@@ -651,14 +630,7 @@ begin
     "sbom_imported_at" = now()
   where y."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'sbom_component.imported',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'versionId', v_row."id", 'productId', v_row."product_id", 'componentCount', v_count, 'serialNumber', v_row."sbom_serial"),
-    'advisory-product-versions/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+  perform "better_supabase".emit_event('sbom_component.imported', jsonb_build_object('organizationId', v_row."tenant_id", 'versionId', v_row."id", 'productId', v_row."product_id", 'componentCount', v_count, 'serialNumber', v_row."sbom_serial"), 'advisory-product-versions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'sbom_component.imported',
     category => 'data',
@@ -769,14 +741,7 @@ begin
       coalesce(upsert_vulnerability.aliases, '{}'::text[]), upsert_vulnerability.cvss_vector, upsert_vulnerability.cvss_version, upsert_vulnerability.cvss_score,
       (case when upsert_vulnerability.cvss_score is null then null when upsert_vulnerability.cvss_score = 0 then 'none' when upsert_vulnerability.cvss_score < 4 then 'low' when upsert_vulnerability.cvss_score < 7 then 'medium' when upsert_vulnerability.cvss_score < 9 then 'high' else 'critical' end), coalesce(upsert_vulnerability.affected_purls, '{}'::text[]))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'vulnerability.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev"),
-    'vulnerabilities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('vulnerability.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev"), 'vulnerabilities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'vulnerability.created',
     category => 'data',
@@ -881,23 +846,9 @@ begin
     "updated_at" = now()
   where y."id" = v_old."id"
   returning * into v_row;
-  perform "better_supabase".emit_event(
-    'vulnerability.enriched',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev"),
-    'vulnerabilities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+  perform "better_supabase".emit_event('vulnerability.enriched', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev"), 'vulnerabilities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   if v_row."kev" and not v_old."kev" then
-    perform "better_supabase".emit_event(
-    'vulnerability.exploited',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev", 'kevAddedOn', v_row."kev_added_on", 'kevDueOn', v_row."kev_due_on"),
-    'vulnerabilities/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('vulnerability.exploited', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'vulnId', v_row."vuln_id", 'severity', v_row."severity", 'cvssScore', v_row."cvss_score", 'epssScore', v_row."epss_score", 'kev', v_row."kev", 'kevAddedOn', v_row."kev_added_on", 'kevDueOn', v_row."kev_due_on"), 'vulnerabilities/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'vulnerability.exploited',
     category => 'data',
@@ -1147,14 +1098,7 @@ begin
     update "better_supabase"."advisory_products" y set "vex_version" = y."vex_version" + 1
     where y."id" = v_row."product_id" and y."tenant_id" = v_row."tenant_id";
   end if;
-  perform "better_supabase".emit_event(
-    'vex_statement.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'productId', v_row."product_id", 'versionId', v_row."version_id", 'vulnerabilityId', v_row."vulnerability_id", 'vulnId', v_vuln, 'status', v_row."status"),
-    'vex-statements/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+  perform "better_supabase".emit_event('vex_statement.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'productId', v_row."product_id", 'versionId', v_row."version_id", 'vulnerabilityId', v_row."vulnerability_id", 'vulnId', v_vuln, 'status', v_row."status"), 'vex-statements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'vex_statement.updated',
     category => 'data',
@@ -1283,14 +1227,7 @@ begin
     insert into "better_supabase"."advisories" ("tenant_id", "tracking_id", "title", "summary", "product_id", "severity", "created_by")
     values (upsert_advisory.tenant, upsert_advisory.tracking_id, trim(upsert_advisory.title), nullif(trim(upsert_advisory.summary), ''), upsert_advisory.product_id, upsert_advisory.severity, (select auth.uid()))
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'advisory.created',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"),
-    'advisories/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('advisory.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"), 'advisories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory.created',
     category => 'data',
@@ -1311,14 +1248,7 @@ begin
       "updated_at" = now()
     where y."id" = v_old."id"
     returning * into v_row;
-    perform "better_supabase".emit_event(
-    'advisory.updated',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"),
-    'advisories/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+    perform "better_supabase".emit_event('advisory.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"), 'advisories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory.updated',
     category => 'data',
@@ -1430,14 +1360,7 @@ begin
       ) order by z."vuln_id"), '[]'::jsonb)
       from "better_supabase"."advisory_vulnerabilities" k join "better_supabase"."vulnerabilities" z on z."id" = k."vulnerability_id"
       where k."advisory_id" = v_row."id")), (select auth.uid()), v_now);
-  perform "better_supabase".emit_event(
-    'advisory.published',
-    jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"),
-    'advisories/' || v_row."id"::text,
-    (v_row."tenant_id")::text,
-    null,
-    'better-supabase/advisories'
-  );
+  perform "better_supabase".emit_event('advisory.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"), 'advisories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory.published',
     category => 'data',
@@ -1675,51 +1598,9 @@ begin
       select (case v_facet when 'status' then (y."status"::text)::text when 'severity' then (coalesce(y."severity"::text, 'none'))::text end) as v
       from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     )
@@ -1735,51 +1616,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -1804,59 +1643,11 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          y."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (y."created_at" > (v_after ->> 0)::timestamptz)
-            or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (y."created_at" >= (v_after ->> 0)::timestamptz and ((y."created_at" > (v_after ->> 0)::timestamptz) or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid))))
       order by y."created_at" asc, y."id" desc
       limit v_limit + 1
     ) y
@@ -1874,51 +1665,9 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at", y."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by y."created_at" desc, y."id" desc
@@ -1938,59 +1687,11 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          y."created_at" >= (v_after ->> 0)::timestamptz
-          and (
-            (y."created_at" > (v_after ->> 0)::timestamptz)
-            or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (y."created_at" >= (v_after ->> 0)::timestamptz and ((y."created_at" > (v_after ->> 0)::timestamptz) or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid))))
       order by y."created_at" asc, y."id" desc
       limit v_limit + 1
     ) y
@@ -2008,51 +1709,9 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at", y."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by y."created_at" desc, y."id" desc
@@ -2072,59 +1731,11 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          y."tracking_id" >= (v_after ->> 0)::text
-          and (
-            (y."tracking_id" > (v_after ->> 0)::text)
-            or (y."tracking_id" = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (y."tracking_id" >= (v_after ->> 0)::text and ((y."tracking_id" > (v_after ->> 0)::text) or (y."tracking_id" = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid))))
       order by y."tracking_id" asc, y."id" desc
       limit v_limit + 1
     ) y
@@ -2142,51 +1753,9 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."tracking_id", y."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."tracking_id" desc, y."id" desc
@@ -2206,59 +1775,11 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          lower(y."title") >= (v_after ->> 0)::text
-          and (
-            (lower(y."title") > (v_after ->> 0)::text)
-            or (lower(y."title") = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (lower(y."title") >= (v_after ->> 0)::text and ((lower(y."title") > (v_after ->> 0)::text) or (lower(y."title") = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid))))
       order by lower(y."title") asc, y."id" desc
       limit v_limit + 1
     ) y
@@ -2276,51 +1797,9 @@ begin
     from (
       select * from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (lower(y."title"), y."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(y."title") desc, y."id" desc
@@ -2335,51 +1814,9 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."advisories" y
       where y."tenant_id" = page_advisories.tenant
-        and (
-      not (
-        v_filters -> 'status' is not null
-        and jsonb_typeof(v_filters -> 'status') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'status') = 'array'
-          and jsonb_array_length(v_filters -> 'status') = 0
-        )
-      )
-      or y."status"::text = any((case
-        when jsonb_typeof(v_filters -> 'status') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'status'))
-        else array[v_filters ->> 'status']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or y."severity"::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
-        and (
-      not (
-        v_filters -> 'productId' is not null
-        and jsonb_typeof(v_filters -> 'productId') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'productId') = 'array'
-          and jsonb_array_length(v_filters -> 'productId') = 0
-        )
-      )
-      or y."product_id" = any((case
-        when jsonb_typeof(v_filters -> 'productId') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'productId'))
-        else array[v_filters ->> 'productId']
-      end)::uuid[])
-    )
+        and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or y."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or y."severity"::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
+        and (not (v_filters -> 'productId' is not null and jsonb_typeof(v_filters -> 'productId') <> 'null' and not (jsonb_typeof(v_filters -> 'productId') = 'array' and jsonb_array_length(v_filters -> 'productId') = 0)) or y."product_id" = any((case when jsonb_typeof(v_filters -> 'productId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'productId')) else array[v_filters ->> 'productId'] end)::uuid[]))
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
     ) c;
@@ -2440,21 +1877,7 @@ begin
       select (case v_facet when 'severity' then (coalesce(y."severity"::text, 'none'))::text end) as v
       from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
@@ -2471,21 +1894,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
@@ -2511,21 +1920,7 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2546,30 +1941,10 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          y."vuln_id" <= (v_after ->> 0)::text
-          and (
-            (y."vuln_id" < (v_after ->> 0)::text)
-            or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
       limit v_limit + 1
     ) y
@@ -2587,21 +1962,7 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
@@ -2622,30 +1983,10 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          y."vuln_id" <= (v_after ->> 0)::text
-          and (
-            (y."vuln_id" < (v_after ->> 0)::text)
-            or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
       limit v_limit + 1
     ) y
@@ -2663,21 +2004,7 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
@@ -2698,30 +2025,10 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric
-          and (
-            (coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric)
-            or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
       limit v_limit + 1
     ) y
@@ -2739,21 +2046,7 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
@@ -2774,30 +2067,10 @@ begin
     from (
       select * from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
-        and (v_after is null or (
-          coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric
-          and (
-            (coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric)
-            or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid)
-          )
-        ))
+        and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
       limit v_limit + 1
     ) y
@@ -2810,21 +2083,7 @@ begin
     select count(*) into v_total from (
       select 1 from "better_supabase"."vulnerabilities" y
       where y."tenant_id" = page_vulnerabilities.tenant
-        and (
-      not (
-        v_filters -> 'severity' is not null
-        and jsonb_typeof(v_filters -> 'severity') <> 'null'
-        and not (
-          jsonb_typeof(v_filters -> 'severity') = 'array'
-          and jsonb_array_length(v_filters -> 'severity') = 0
-        )
-      )
-      or (coalesce(y."severity"::text, 'none'))::text = any((case
-        when jsonb_typeof(v_filters -> 'severity') = 'array' then
-          array(select jsonb_array_elements_text(v_filters -> 'severity'))
-        else array[v_filters ->> 'severity']
-      end)::text[])
-    )
+        and (not (v_filters -> 'severity' is not null and jsonb_typeof(v_filters -> 'severity') <> 'null' and not (jsonb_typeof(v_filters -> 'severity') = 'array' and jsonb_array_length(v_filters -> 'severity') = 0)) or (coalesce(y."severity"::text, 'none'))::text = any((case when jsonb_typeof(v_filters -> 'severity') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'severity')) else array[v_filters ->> 'severity'] end)::text[]))
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'kev') = 'array' then v_filters #>> '{kev,0}' else v_filters ->> 'kev' end, '') = 'true', false) or y."kev")
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
       limit v_total_cap + 1
