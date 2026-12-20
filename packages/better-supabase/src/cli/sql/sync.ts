@@ -40,18 +40,17 @@ export async function syncModules(
   paint: Paint,
   now: Now,
 ): Promise<CommandResult> {
+  const blocks = config.blockNames;
+
+  const blockLayout =
+    blocks.length === 0 ? undefined : await layoutFor(config, args, blocks);
+
   const topics = await topicPolicyFile(
     config,
-    config.blockNames.length === 0
-      ? []
-      : moduleTopics(
-          config.blockNames,
-          await layoutFor(config, args, config.blockNames),
-        ),
+    blockLayout === undefined ? [] : moduleTopics(blocks, blockLayout),
   );
 
-  const hasSql =
-    config.blockNames.length > 0 || Object.keys(config.appTables).length > 0;
+  const hasSql = blocks.length > 0 || Object.keys(config.appTables).length > 0;
 
   if (!hasSql && topics === undefined) {
     return {
@@ -61,20 +60,15 @@ export async function syncModules(
     };
   }
 
-  if (await writesMigrations(config)) {
-    const sqlLayout = await layoutFor(config, args, config.blockNames);
+  const migrations = await writesMigrations(config);
+  const sqlLayout = blockLayout ?? (await layoutFor(config, args, blocks));
 
+  if (migrations) {
     if (args.check === true) {
       return checkModuleMigration(config, sqlLayout, paint, topics?.contents);
     }
 
-    const written = await write(
-      config,
-      args,
-      config.blockNames,
-      sqlLayout,
-      now,
-    );
+    const written = await write(config, args, blocks, sqlLayout, now);
 
     return {
       code: written.error === undefined ? 0 : 1,
@@ -82,18 +76,16 @@ export async function syncModules(
       ...(written.error === undefined
         ? {}
         : { error: written.error, errorCode: "file_conflict" as const }),
-      data: { blocks: config.blockNames },
+      data: { blocks },
     };
   }
-
-  const sqlLayout = await layoutFor(config, args, config.blockNames);
 
   const topicsFile =
     topics === undefined ? [] : [{ ...topics, note: "topics" }];
 
   if (args.check !== true) {
     const written: SqlWrite = hasSql
-      ? await write(config, args, config.blockNames, sqlLayout, now)
+      ? await write(config, args, blocks, sqlLayout, now)
       : { lines: [] };
 
     const lines = [...written.lines];
@@ -119,13 +111,13 @@ export async function syncModules(
       ...(written.error === undefined
         ? {}
         : { error: written.error, errorCode: "file_conflict" as const }),
-      data: { blocks: config.blockNames },
+      data: { blocks },
     };
   }
 
   const rendered = await renderBlocksCached(
     config,
-    config.blockNames,
+    blocks,
     sqlLayout,
     cacheOf(args),
   );
@@ -140,12 +132,7 @@ export async function syncModules(
           sqlLayout,
           new Set(rendered.map((file) => file.path)),
         )),
-        ...(await staleModuleTests(
-          config,
-          config.blockNames,
-          sqlLayout,
-          rendered,
-        )),
+        ...(await staleModuleTests(config, blocks, sqlLayout, rendered)),
       ]),
     ].map((path) => guardedRemoval(path)),
   });
@@ -153,7 +140,7 @@ export async function syncModules(
   const result = planResult(
     plan,
     await applyPlan(plan, { check: true, force: args.force === true }, paint),
-    { data: { blocks: config.blockNames } },
+    { data: { blocks } },
   );
 
   if (result.errorCode !== "check_failed") {
@@ -186,7 +173,7 @@ export async function syncModules(
     : {
         ...result,
         output: [result.output, summary].filter(Boolean).join("\n\n"),
-        data: { blocks: config.blockNames, drift: kinds },
+        data: { blocks, drift: kinds },
       };
 }
 
