@@ -14,11 +14,11 @@ import {
   stripeCall,
 } from "./stripe-helpers.ts";
 
-export type CustomerWork<T> = (
-  client: StripeClient,
-  customerId: string,
-  retried: boolean,
-) => Promise<T>;
+export type CustomerWork<T> = (input: {
+  readonly client: StripeClient;
+  readonly customerId: string;
+  readonly retried: boolean;
+}) => Promise<T>;
 
 export type WithCustomer = <T>(input: {
   readonly organizationId: string;
@@ -31,11 +31,11 @@ export type WithParty = <T>(input: {
   readonly organizationId: string;
   readonly party: BillingParty;
   readonly details?: CustomerDetails | undefined;
-  readonly work: (
-    client: StripeClient,
-    party: BillingParty,
-    retried: boolean,
-  ) => Promise<T>;
+  readonly work: (input: {
+    readonly client: StripeClient;
+    readonly party: BillingParty;
+    readonly retried: boolean;
+  }) => Promise<T>;
 }) => AsyncResult<T>;
 
 type Attempt<T> =
@@ -52,11 +52,14 @@ export function customerRepair({
 }: {
   readonly stripe: () => Promise<StripeClient>;
   readonly call: BlockCall;
-  readonly link: (
-    organizationId: string,
-    customerId: string,
-  ) => AsyncResult<string>;
-  readonly linked: (organizationId: string, customerId: string) => void;
+  readonly link: (input: {
+    readonly organizationId: string;
+    readonly customerId: string;
+  }) => AsyncResult<string>;
+  readonly linked: (input: {
+    readonly organizationId: string;
+    readonly customerId: string;
+  }) => void;
   readonly logger: Logger;
   readonly enabled: boolean;
 }): { readonly withCustomer: WithCustomer; readonly withParty: WithParty } {
@@ -83,7 +86,7 @@ export function customerRepair({
 
       const current =
         replaced.data === undefined
-          ? await link(organizationId, created.id)
+          ? await link({ organizationId, customerId: created.id })
           : ok(replaced.data);
 
       if (!current.ok) {
@@ -98,7 +101,7 @@ export function customerRepair({
       });
 
       if (current.data === created.id) {
-        linked(organizationId, current.data);
+        linked({ organizationId, customerId: current.data });
       }
 
       return ok(current.data);
@@ -125,7 +128,7 @@ export function customerRepair({
   }) =>
     AsyncResult.from(async () => {
       const first = await attempt(async (client) =>
-        work(client, customerId, false),
+        work({ client, customerId, retried: false }),
       );
 
       const gone = first.ok
@@ -143,7 +146,9 @@ export function customerRepair({
       }
 
       return settle(
-        await attempt(async (client) => work(client, replaced.data, true)),
+        await attempt(async (client) =>
+          work({ client, customerId: replaced.data, retried: true }),
+        ),
       );
     });
 
@@ -153,10 +158,12 @@ export function customerRepair({
           organizationId,
           customerId: party.customer,
           details,
-          work: async (client, customer, retried) =>
-            work(client, { customer }, retried),
+          work: async ({ client, customerId: customer, retried }) =>
+            work({ client, party: { customer }, retried }),
         })
-      : stripeCall(async () => work(await stripe(), party, false));
+      : stripeCall(async () =>
+          work({ client: await stripe(), party, retried: false }),
+        );
 
   return { withCustomer, withParty };
 }

@@ -11,7 +11,7 @@ import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok, toDbError } from "../../core/result.ts";
 import { isRecord, optionalText, textOf } from "../shared.ts";
 
-export const ORGANIZATION_KEY = "organization_id";
+const ORGANIZATION_KEY = "organization_id";
 
 export const SEAT_EVENT: RegExp =
   /(?:^|\.)organization\.(?:member_added|member_removed|member_left|role_changed)$/;

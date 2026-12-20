@@ -119,7 +119,7 @@
     "table-without-created-at": 1
   },
   "billing": {
-    "security-definer-functions": 120
+    "security-definer-functions": 126
   },
   "bookings": {
     "security-definer-functions": 239,

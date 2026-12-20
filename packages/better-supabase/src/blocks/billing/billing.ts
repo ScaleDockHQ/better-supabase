@@ -229,9 +229,9 @@ export function createBilling(options: BillingOptions): Billing {
   const { withCustomer, withParty } = customerRepair({
     stripe,
     call,
-    link,
-    linked: (organizationId, customerId) => {
-      emit("billing.customer_linked", { organizationId, customerId });
+    link: ({ organizationId, customerId }) => link(organizationId, customerId),
+    linked: (data) => {
+      emit("billing.customer_linked", data);
     },
     logger: options.logger ?? consoleLogger,
     enabled: !accountMode,
@@ -889,7 +889,7 @@ export function createBilling(options: BillingOptions): Billing {
             const listed = await withCustomer({
               organizationId,
               customerId,
-              work: async (client, id) =>
+              work: async ({ client, customerId: id }) =>
                 client.customers.listTaxIds?.(id, { limit: 100 }),
             });
 
@@ -906,7 +906,7 @@ export function createBilling(options: BillingOptions): Billing {
         const created = await withCustomer({
           organizationId,
           customerId,
-          work: async (client, id) =>
+          work: async ({ client, customerId: id }) =>
             client.customers.createTaxId?.(id, {
               type: taxId.type,
               value: taxId.value,
@@ -934,7 +934,8 @@ export function createBilling(options: BillingOptions): Billing {
         const deleted = await withCustomer({
           organizationId,
           customerId,
-          work: async (client, id) => client.customers.deleteTaxId?.(id, taxId),
+          work: async ({ client, customerId: id }) =>
+            client.customers.deleteTaxId?.(id, taxId),
         });
 
         if (!deleted.ok) {
@@ -950,7 +951,7 @@ export function createBilling(options: BillingOptions): Billing {
         const updated = await withCustomer({
           organizationId,
           customerId,
-          work: async (client, id) =>
+          work: async ({ client, customerId: id }) =>
             client.customers.update?.(id, {
               ...(update.email === undefined ? {} : { email: update.email }),
               ...(update.name === undefined ? {} : { name: update.name }),
@@ -1005,7 +1006,7 @@ export function createBilling(options: BillingOptions): Billing {
               organizationId,
               party,
               details: checkout,
-              work: async (client, payer, retried) => {
+              work: async ({ client, party: payer, retried }) => {
                 const params = checkoutParams(
                   {
                     mode,
@@ -1046,7 +1047,7 @@ export function createBilling(options: BillingOptions): Billing {
         return withParty({
           organizationId,
           party,
-          work: async (client, payer) => {
+          work: async ({ client, party: payer }) => {
             const session = await client.billingPortal.sessions.create({
               ...payer,
               return_url: portal.returnUrl,
