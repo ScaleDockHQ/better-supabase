@@ -25,6 +25,7 @@ const NAMES = ["memberships", "permissions", "streams", "approvals", "ai-chat"];
 const BLOCK: AnyBlocksConfig = {
   approvals: {
     options: {
+      externalApprovers: true,
       tenantPolicies: true,
       policies: { ai_tool_approval: { "*": { steps: [] } } },
     },

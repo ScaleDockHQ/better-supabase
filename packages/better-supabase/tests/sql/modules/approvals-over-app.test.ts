@@ -107,6 +107,7 @@ const approvals = {
     },
   },
   options: {
+    externalApprovers: true,
     policies: {
       refund: {
         approve: { steps: [{ approvers: { users: [OWNER] }, required: 1 }] },

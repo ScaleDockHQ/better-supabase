@@ -5858,6 +5858,10 @@
                 "default": true
               },
               "emailLinks": {},
+              "externalApprovers": {
+                "type": "boolean",
+                "default": false
+              },
               "requestColumns": {}
             }
           }

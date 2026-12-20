@@ -48,6 +48,13 @@ export type ApprovalsSqlOptions = {
    */
   readonly emailLinks?: ApprovalLinkOptions;
   /**
+   * `true` lets a user a policy names, or a delegate, decide without being a
+   * member of the request's organization, such as an outside accountant. A
+   * member suspended there still can't. Default `false`: a named user or
+   * delegate decides only as an active member of the organization.
+   */
+  readonly externalApprovers?: boolean;
+  /**
    * Columns the app adds to `approval_policies`, such as a description. Needs
    * `tenantPolicies`; `savePolicy` writes them from `fields`.
    */
@@ -62,6 +69,7 @@ export const approvalsSqlOptions: BlockOptionsSchema<ApprovalsSqlOptions> =
     tenantless: option.strings(),
     notifications: option.boolean({ default: true }),
     emailLinks: option.unknown<ApprovalLinkOptions>(),
+    externalApprovers: option.boolean({ default: false }),
     requestColumns:
       option.unknown<
         Readonly<Record<string, Readonly<Record<string, string>>>>

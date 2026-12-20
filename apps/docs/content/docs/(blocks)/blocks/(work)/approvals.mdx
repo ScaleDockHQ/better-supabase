@@ -82,7 +82,7 @@ blocks: [
 | `mode`                                        | `"authorize"` | `"confirm"` lets the requester approve their own request as a second look; see [confirm or authorize](#confirm-or-authorize)                         |
 | `run`                                         | none          | `{ transition: "<status>" }` through the [state machine](/docs/blocks/state-machine), or `{ queue: "<queue>" }` through [jobs](/docs/blocks/queue)   |
 
-A subject can have one pending request per action (`APPROVAL_PENDING`). The subject types that leave, expenses and time tracking file themselves (`leave_request`, `expense`, `timesheet`) are refused from `request_approval` for anyone but the service role (`APPROVAL_SUBJECT_BLOCK_FILED`), and those blocks only act on a decision of the request their own row points at. A rejection on any step closes the request. An approver decides a step once, and `delegate(id, userId)` hands their place on the step to another member of the organization, who is then asked.
+A subject can have one pending request per action in an organization (`APPROVAL_PENDING`); the same subject id in another organization has its own. The subject types that leave, expenses and time tracking file themselves (`leave_request`, `expense`, `timesheet`) are refused from `request_approval` for anyone but the service role (`APPROVAL_SUBJECT_BLOCK_FILED`), and those blocks only act on a decision of the request their own row points at. A rejection on any step closes the request. An approver decides a step once, and `delegate(id, userId)` hands their place on the step to another member of the organization, who is then asked.
 
 An action name may have dotted segments, such as `quote.send` or `access.member.role.update`, so an action catalog keeps its own keys. A floor under the action `"*"` covers every action of its subject type that has no floor of its own, such as every tool an AI agent can call. A floor under the subject type `"*"` holds an action for every subject type, so one floor covers `quote.send` whether it is filed on a chat thread, an MCP client or a workflow run. The most specific floor wins: the subject type and action, then the subject type's `"*"`, then the action under `"*"`, then `"*"` under `"*"`.
 
@@ -292,7 +292,7 @@ const done = await approvals
 
 ## Use an approval once
 
-`isApproved` answers whether a subject was approved, which suits a status change. For an operation such as a refund or an export, bind the approval to the exact request and use it once. Pass a fingerprint when you file the request, and call `consume` with the same fingerprint right before the operation runs:
+`isApproved` answers whether a subject was approved, among the requests of the organizations the caller is a member of, which suits a status change. For an operation such as a refund or an export, bind the approval to the exact request and use it once. Pass a fingerprint when you file the request, and call `consume` with the same fingerprint right before the operation runs:
 
 ```ts
 import { approvalFingerprint } from "better-supabase/blocks/approvals";
@@ -506,6 +506,15 @@ removing a member is covered. Each request records `approval.cancelled` with
 the comment "the requester left the organization".
 `cancel_approvals_for(member, tenant)` does the same on demand, for the
 service role, and returns how many requests it cancelled.
+
+An approver decides as an active member of the request's organization: a
+member who is removed, suspended or disabled no longer matches a policy's
+`users`, `role` or `team`, and a delegation to them lapses. A `team` matches
+only a team of the request's organization. Set `options.externalApprovers` to
+`true` when a policy names people outside the organization, such as an outside
+accountant: named users and delegates then decide without a membership, and a
+suspended membership there still refuses them. Requests without an organization
+keep their named users either way.
 
 ## Expiry and reminders
 

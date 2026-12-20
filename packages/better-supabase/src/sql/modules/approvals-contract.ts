@@ -98,6 +98,7 @@ export const APPROVALS_NAMES: BlockSqlNames = {
     "notifications",
     "requestColumns",
     "emailLinks",
+    "externalApprovers",
   ],
   tables: {
     requests: {
