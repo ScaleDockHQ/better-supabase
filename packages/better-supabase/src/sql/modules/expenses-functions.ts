@@ -16,6 +16,7 @@ import {
   whenUntouched,
 } from "../record-guard.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   extraFieldsJson,
   fail,
@@ -29,7 +30,10 @@ import {
 } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
 import { managerDecides } from "./direct-approver.ts";
-import { expensesStandalone } from "./expenses-standalone-policy.ts";
+import {
+  expenseApprovals,
+  expensesStandalone,
+} from "./expenses-standalone-policy.ts";
 import { expenseKey, expenseStandaloneSql } from "./expenses-standalone.ts";
 import { expenseReportGuardSql } from "./expenses-write-guard.ts";
 import { moduleOperations, OPERATIONS } from "./permissions-model.ts";
@@ -64,18 +68,6 @@ export function expensePolicy(ctx: BlockSqlContext): string {
   );
 
   return policySnapshot(policy);
-}
-
-/**
- * Whether reports go through the approvals block: not with `options.approvals:
- * false` or without an approval column.
- */
-export function expenseApprovals(ctx: BlockSqlContext): boolean {
-  return (
-    !expensesStandalone(ctx) &&
-    ctx.flag("approvals", true) &&
-    ctx.has("reports", "approval")
-  );
 }
 
 /** The expenses module's functions. */
@@ -564,7 +556,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${categories}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   if not ${can("upsert_expense_category.tenant", expenseKey(ctx, "categories"))} then
     ${forbidden("not allowed to manage expense categories")}
   end if;${
@@ -609,7 +601,7 @@ set search_path = ''
 as $$
 declare
   v_row ${categories}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   select * into v_row from ${categories} c where c.${k("id")} = archive_expense_category.category_id for update;
   if not found or not ${can(`v_row.${k("tenant")}`, expenseKey(ctx, "categories"))} then
     ${fail("EXPENSE_CATEGORY_NOT_FOUND", "no such expense category you can manage", "P0002")}
@@ -631,7 +623,7 @@ set search_path = ''
 as $$
 declare
   v_row ${categories}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   select * into v_row from ${categories} c where c.${k("id")} = restore_expense_category.category_id for update;
   if not found or not ${can(`v_row.${k("tenant")}`, expenseKey(ctx, "categories"))} then
     ${fail("EXPENSE_CATEGORY_NOT_FOUND", "no such expense category you can manage", "P0002")}
@@ -653,7 +645,7 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
-begin
+begin${endedSessionCheck(ctx)}
   if not (${can("list_expense_categories.tenant", read)} or ${ctx.can("tenant", "list_expense_categories.tenant", submit)}) then
     ${forbidden("not allowed to read expense categories")}
   end if;
@@ -683,7 +675,7 @@ declare
   v_filters jsonb := coalesce(page_expense_categories.filters, '{}'::jsonb);
   v_search text := ${searchPattern()};
   ${listDeclare(categoryPage)}
-begin
+begin${endedSessionCheck(ctx)}
   if not (${can("page_expense_categories.tenant", read)} or ${ctx.can("tenant", "page_expense_categories.tenant", submit)}) then
     ${forbidden("not allowed to read expense categories")}
   end if;
@@ -739,7 +731,7 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${reports}%rowtype;${approvalVar}
-begin
+begin${endedSessionCheck(ctx)}
   if auth.uid() is null or not ${ctx.can("tenant", "create_expense_report.tenant", submit)} then
     ${forbidden("not allowed to submit expenses here")}
   end if;
@@ -769,7 +761,7 @@ declare
   v_row ${reports}%rowtype;${approvalVar}
   v_category ${categories}%rowtype;
   v_line ${lines}%rowtype;
-begin${getReport("create_expense_line.report_id", true)}${ownerOnly()}${editable}${categoryCheck("create_expense_line.category_id", `v_row.${r("tenant")}`)}
+begin${endedSessionCheck(ctx)}${getReport("create_expense_line.report_id", true)}${ownerOnly()}${editable}${categoryCheck("create_expense_line.category_id", `v_row.${r("tenant")}`)}
   if create_expense_line.spent_on is null then
     ${invalid("EXPENSE_LINE_INVALID", "a line needs spent_on")}
   end if;
@@ -804,7 +796,7 @@ declare
   v_row ${reports}%rowtype;${approvalVar}
   v_category ${categories}%rowtype;
   v_line ${lines}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   ${loadRecordUnguarded(`select * into v_line from ${lines} l where l.${x("id")} = update_expense_line.line_id;`, lineMissing, "guard in function")}${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   if update_expense_line.category_id is not null then${categoryCheck("update_expense_line.category_id", `v_row.${r("tenant")}`)}
   end if;
@@ -837,7 +829,7 @@ as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
   v_line ${lines}%rowtype;
-begin
+begin${endedSessionCheck(ctx)}
   ${loadRecordUnguarded(`select * into v_line from ${lines} l where l.${x("id")} = delete_expense_line.line_id;`, lineMissing, "guard in function")}${getReport(`v_line.${x("report")}`, true)}${ownerOnly(lineMissing)}${editable}
   delete from ${lines} l where l.${x("id")} = v_line.${x("id")};
   update ${reports} x set ${r("updatedAt")} = now() where x.${r("id")} = v_row.${r("id")}
@@ -856,7 +848,7 @@ set search_path = ''
 as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
-begin${getReport("check_expense_report.report_id")}${reader}
+begin${endedSessionCheck(ctx)}${getReport("check_expense_report.report_id")}${reader}
   return ${fn("expense_report_violations")}(v_row.${r("id")});
 end;
 $$;
@@ -874,7 +866,7 @@ as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
   v_violations jsonb;${approvals === undefined ? "" : "\n  v_request jsonb;\n  v_payload jsonb;\n  v_policy jsonb;"}
-begin${getReport("submit_expense_report.report_id", true)}${ownerOnly()}${editable}
+begin${endedSessionCheck(ctx)}${getReport("submit_expense_report.report_id", true)}${ownerOnly()}${editable}
   if not exists (select 1 from ${lines} l where l.${x("report")} = v_row.${r("id")}) then
     ${invalid("EXPENSE_REPORT_EMPTY", "a report needs at least one line")}
   end if;
@@ -957,7 +949,7 @@ as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
   v_tx uuid;
-begin${getReport("reimburse_expense_report.report_id", true)}${hidden(reportMissing)}
+begin${endedSessionCheck(ctx)}${getReport("reimburse_expense_report.report_id", true)}${hidden(reportMissing)}
   if not ${can(`v_row.${r("tenant")}`, expenseKey(ctx, "reimburse"))} then
     ${forbidden("not allowed to reimburse expenses")}
   end if;
@@ -992,7 +984,7 @@ set search_path = ''
 as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
-begin${getReport("cancel_expense_report.report_id", true)}${hidden(reportMissing)}
+begin${endedSessionCheck(ctx)}${getReport("cancel_expense_report.report_id", true)}${hidden(reportMissing)}
   if not (coalesce(v_row.${r("user")} = auth.uid(), false) or ${can(`v_row.${r("tenant")}`, manage)}) then
     ${forbidden("not allowed to cancel this expense report")}
   end if;
@@ -1023,7 +1015,7 @@ set search_path = ''
 as $$
 declare
   v_row ${reports}%rowtype;${approvalVar}
-begin${getReport("get_expense_report.report_id")}${reader}
+begin${endedSessionCheck(ctx)}${getReport("get_expense_report.report_id")}${reader}
   return ${reportJson("v_row", "v_approval")};
 end;
 $$;
@@ -1041,7 +1033,7 @@ as $$
 #variable_conflict use_column
 declare
   v_reader boolean := ${can("list_expense_reports.tenant", read)};
-begin
+begin${endedSessionCheck(ctx)}
   if not (v_reader or ${ctx.can("tenant", "list_expense_reports.tenant", submit)}) then
     ${forbidden("not allowed to list expense reports")}
   end if;
@@ -1086,7 +1078,7 @@ declare
   v_search text := ${searchPattern()};
   v_reader boolean := ${can("page_expense_reports.tenant", read)};
   ${listDeclare(reportPage)}
-begin
+begin${endedSessionCheck(ctx)}
   if not (v_reader or ${ctx.can("tenant", "page_expense_reports.tenant", submit)}) then
     ${forbidden("not allowed to list expense reports")}
   end if;

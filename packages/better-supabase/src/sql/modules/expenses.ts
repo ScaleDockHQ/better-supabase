@@ -27,13 +27,12 @@ import { expenseAccountingSources } from "./expenses-accounting.ts";
 import {
   EXPENSE_REPORT_RESERVED,
   EXPENSE_REPORT_SUBJECT,
-  expenseApprovals,
   expensePolicy,
   expensesFunctions,
 } from "./expenses-functions.ts";
-import { withSessionCheck } from "./expenses-session.ts";
 import { standaloneContract } from "./expenses-standalone-contract.ts";
 import {
+  expenseApprovals,
   EXPENSE_SUBJECT,
   expensesStandalone,
   standaloneApprovals,
@@ -375,14 +374,11 @@ function build(ctx: BlockSqlContext): string {
     }
   }
 
-  return withSessionCheck(
-    ctx,
-    `${schemaPreamble(ctx)}
+  return `${schemaPreamble(ctx)}
 -- Expenses: reports of lines in categories, spend policies checked on
 -- submit, approval through the approvals block, and the approved total and
 -- its reimbursement posted on the ledger.
-${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`,
-  );
+${tables(ctx)}${expensesFunctions(ctx)}${accountingSourcesSql(ctx, expenseAccountingSources(ctx))}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {

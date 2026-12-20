@@ -2,7 +2,7 @@
 -- bsb_session_active policy, so each checks session_active() itself: a token
 -- whose session was signed out reads and writes nothing.
 begin;
-select plan(3);
+select plan(4);
 
 insert into auth.sessions (id, user_id, created_at, updated_at, not_after)
 values
@@ -28,15 +28,21 @@ select set_config(
 );
 select throws_ok(
   $$select better_supabase.list_expense_categories('00000000-0000-4000-8000-000000000001')$$,
-  '42501',
-  'the session behind this token has ended',
+  '28000',
+  'This session has ended',
   'an ended session lists nothing'
 );
 select throws_ok(
   $$select better_supabase.create_expense_report('00000000-0000-4000-8000-000000000001', 'After sign-out', 'EUR')$$,
-  '42501',
-  'the session behind this token has ended',
+  '28000',
+  'This session has ended',
   'an ended session files no report'
+);
+select throws_ok(
+  $$select better_supabase.expense_report_state(gen_random_uuid())$$,
+  '28000',
+  'This session has ended',
+  'an ended session reads no report state'
 );
 
 select * from finish();

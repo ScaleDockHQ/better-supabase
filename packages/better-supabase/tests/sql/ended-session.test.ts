@@ -94,3 +94,93 @@ describe.each(CASES)(
     });
   },
 );
+
+/**
+ * User-callable definers without their own check: the first two call a function
+ * that checks, `invitation_preview` answers before sign-in, and
+ * `invitation_tenant_ids` only feeds the select policy, which the restrictive
+ * session policy already guards.
+ */
+const UNCHECKED = new Set([
+  "subjects_tags",
+  "expense_self_decides",
+  "invitation_preview",
+  "invitation_tenant_ids",
+]);
+
+const COVERAGE = [
+  { module: "tags", modules: {} },
+  { module: "webhooks", modules: {} },
+  { module: "invitations", modules: {} },
+  { module: "hiring", modules: {} },
+  { module: "expenses", modules: {} },
+  {
+    module: "expenses",
+    modules: { expenses: { tables: { reports: null, lines: null } } },
+  },
+] as const;
+
+/** The `security definer` functions of `sql` granted to `authenticated`. */
+function userDefiners(sql: string): Map<string, string> {
+  const found = new Map<string, string>();
+
+  for (const match of sql.matchAll(
+    /create or replace function "better_supabase"\."(\w+)"\(/g,
+  )) {
+    const name = match[1] ?? "";
+    const open = sql.indexOf("as $$", match.index);
+    const header = sql.slice(match.index, open);
+
+    const granted = new RegExp(
+      `grant execute on function "better_supabase"\\."${name}"\\([^)]*\\) to [^;]*\\bauthenticated\\b`,
+    ).test(sql);
+
+    if (
+      granted &&
+      /\bsecurity definer\b/.test(header) &&
+      !/\breturns trigger\b/.test(header)
+    ) {
+      found.set(name, sql.slice(open, sql.indexOf("$$;", open + 5)));
+    }
+  }
+
+  return found;
+}
+
+describe("every security definer function a user calls", () => {
+  it.each(COVERAGE)("checks the session in $module", ({ module, modules }) => {
+    const functions = userDefiners(sqlOf(module, ["sessions"], modules));
+
+    const unchecked = [...functions]
+      .filter(
+        ([name, text]) =>
+          !(UNCHECKED.has(name) || text.includes("session_active()")),
+      )
+      .map(([name]) => name);
+
+    expect(functions.size).toBeGreaterThan(0);
+    expect(unchecked).toStrictEqual([]);
+  });
+
+  it("checks the session in expense_report_state, which the write guards call", () => {
+    expect(
+      body(sqlOf("expenses", ["sessions"]), "expense_report_state"),
+    ).toContain(REFUSAL);
+  });
+
+  it("follows sessions.options.policies in hiring and expenses", () => {
+    for (const module of ["hiring", "expenses"]) {
+      expect(
+        sqlOf(module, ["sessions"], {
+          sessions: { options: { policies: false } },
+        }),
+      ).not.toContain("session_active");
+      expect(
+        body(
+          sqlOf(module, ["sessions"]),
+          module === "hiring" ? "upsert_job" : "submit_expense_report",
+        ),
+      ).toContain(REFUSAL);
+    }
+  });
+});

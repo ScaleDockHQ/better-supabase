@@ -1,7 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
-import { conflict } from "../shared.ts";
+import { conflict, endedSessionCheck } from "../shared.ts";
 
 /**
  * The trigger that guards every write to a standalone expense (ADR 1090):
@@ -276,13 +276,17 @@ export function expenseReportGuardSql(
 -- the writer, who may not read the report or its approval request.
 create or replace function ${fn("expense_report_state")}(report_id uuid)
 returns text
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select case when ${status("p")} in ('approved', 'reimbursed', 'cancelled') then 'locked' when ${editable("p")} then 'open' else 'submitted' end
-  from ${reports} p where p.${r("id")} = expense_report_state.report_id
+begin${endedSessionCheck(ctx)}
+  return (
+    select case when ${status("p")} in ('approved', 'reimbursed', 'cancelled') then 'locked' when ${editable("p")} then 'open' else 'submitted' end
+    from ${reports} p where p.${r("id")} = expense_report_state.report_id
+  );
+end;
 $$;
 revoke execute on function ${fn("expense_report_state")}(uuid) from public, anon;
 grant execute on function ${fn("expense_report_state")}(uuid) to authenticated, service_role;

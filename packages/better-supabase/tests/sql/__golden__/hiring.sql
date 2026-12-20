@@ -1007,7 +1007,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_hiring.sql
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:d29d17fce448edc0da070d89459e037345659ddf38e0b82b06af1ed93c730d90
+-- @bsb-hash sha256:b72c293a4296d3facb83cdfdd1441be7075764643d92bdf122513534dd5f7158
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1160,7 +1160,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', upsert_job.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to manage jobs' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
@@ -1229,7 +1229,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_job from "better_supabase"."job_openings" x where x."id" = apply_to_job.job;
   if v_job."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.write'), false)) then
@@ -1276,7 +1276,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = close_application.application;
   if v_row."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
@@ -1362,7 +1362,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = submit_scorecard.application;
   if v_row."id" is null or not (((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) or exists (
@@ -1402,7 +1402,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = schedule_interview.application;
   if v_row."id" is null or not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
@@ -1601,7 +1601,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_job from "better_supabase"."job_openings" x where x."id" = save_knockout_questions.job;
   if v_job."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_job."tenant_id", 'hiring.manage'), false)) then
@@ -1660,7 +1660,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = answer_knockout_questions.application;
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.write'), false)) then
@@ -1710,7 +1710,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', applications_due_for_retention.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';
@@ -1754,7 +1754,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   select * into v_row from "better_supabase"."applications" x where x."id" = set_application_retention.application;
   if v_row."id" is null or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'hiring.manage'), false)) then
@@ -1796,7 +1796,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (select better_supabase.session_active()) then
-    raise exception 'This session has ended' using errcode = '42501', hint = 'ACTOR_SESSION_ENDED';
+    raise exception 'This session has ended' using errcode = '28000', hint = 'SESSION_REVOKED';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', erase_expired_applications.tenant, 'hiring.manage'), false)) then
     raise exception 'not allowed to do this with hiring' using errcode = '42501', hint = 'HIRING_FORBIDDEN';

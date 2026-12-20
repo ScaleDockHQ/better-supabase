@@ -6,8 +6,12 @@ import type {
 
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { sessionLiveCheck } from "./hiring-adoption.ts";
+import {
+  endedSessionCheck,
+  fail,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -105,7 +109,7 @@ export function screeningSql(ctx: BlockSqlContext): string {
   const write = ctx.permission("write", keys.write);
   const manage = ctx.permission("manage", keys.manage);
   const entered = ctx.has("applications", "stageEnteredAt");
-  const sessionLive = sessionLiveCheck(ctx);
+  const sessionLive = endedSessionCheck(ctx);
 
   const state = (row: string): string =>
     asText(ctx, "applications", `${row}.${a("state")}`);

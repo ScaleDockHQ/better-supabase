@@ -15,6 +15,7 @@ import { asColumnType } from "../column-type.ts";
 import { statesCheck, statusEvent } from "../machines.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  endedSessionCheck,
   extraFieldsArg,
   fail,
   insertExtraColumns,
@@ -35,7 +36,6 @@ import {
   managerCheck,
   optIn,
   reviewable,
-  sessionLiveCheck,
   scoresTable,
   scoresWrite,
 } from "./hiring-adoption.ts";
@@ -268,7 +268,7 @@ function build(ctx: BlockSqlContext): string {
   const appFields = extraFieldsArg(appExtras);
   const fn = (name: string): string => ctx.fn(name);
   const t = (table: string): string => ctx.table(table);
-  const sessionLive = sessionLiveCheck(ctx);
+  const sessionLive = endedSessionCheck(ctx);
 
   const appInsert = insertExtraColumns(
     t("applications"),

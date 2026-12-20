@@ -24,13 +24,13 @@ select set_config(
 
 select throws_ok(
   $$select better_supabase.upsert_job('00000000-0000-4000-8000-000000000001', null, '{"title": "After sign-out"}')$$,
-  '42501',
+  '28000',
   'This session has ended',
   'a token whose session is gone cannot save a job'
 );
 select throws_ok(
   format($$select better_supabase.upsert_job('00000000-0000-4000-8000-000000000001', %L, '{"status": "open"}')$$, current_setting('t.job')),
-  '42501',
+  '28000',
   'This session has ended',
   'a token whose session is gone cannot open a job'
 );

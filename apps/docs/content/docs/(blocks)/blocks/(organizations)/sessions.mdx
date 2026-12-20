@@ -11,8 +11,8 @@ by default; set `blocks.sessions.options.policies` to `false` to write your
 own, and list tables to skip in `exclude`.
 
 A `security definer` function skips restrictive policies, so with `policies`
-on, the `tags`, `webhooks` and `invitations` functions a user calls check the
-session themselves. A revoked token gets SQLSTATE `28000` with the hint
+on, the `tags`, `webhooks`, `invitations`, `hiring` and `expenses` functions a
+user calls check the session themselves. A revoked token gets SQLSTATE `28000` with the hint
 `SESSION_REVOKED`, which the client reports as `unauthorized`. A block's SQL
 module adds the same check with `ctx.refuseEndedSession()`.
 

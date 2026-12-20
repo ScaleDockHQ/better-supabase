@@ -56,6 +56,6 @@ describe("hiring and ended sessions", () => {
   });
 
   it("leaves the check out without the sessions block", () => {
-    expect(text).not.toContain("ACTOR_SESSION_ENDED");
+    expect(text).not.toContain("session_active");
   });
 });
