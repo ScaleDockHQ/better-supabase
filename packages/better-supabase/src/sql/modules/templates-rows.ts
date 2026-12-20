@@ -106,7 +106,7 @@ function settingsCheck(
   end if;`;
 }
 
-export function templateKey(
+function templateKey(
   ctx: BlockSqlContext,
   action: "create" | "update" | "delete",
 ): string {
