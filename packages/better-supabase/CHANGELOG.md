@@ -1,5 +1,19 @@
 # better-supabase
 
+## 0.119.0
+
+### Minor Changes
+
+- [#1511](https://github.com/ScaleDockHQ/better-supabase/pull/1511) [`cac3159`](https://github.com/ScaleDockHQ/better-supabase/commit/cac3159d854de457c354f057ccfca5174631e663) Thanks [@martijn00](https://github.com/martijn00)! - Use `createNextActions` from `better-supabase/next` for `action` and `blockAction` without bundling the proxy handler, route handlers, record helpers or Server Component reads.
+
+### Patch Changes
+
+- [#1511](https://github.com/ScaleDockHQ/better-supabase/pull/1511) [`cac3159`](https://github.com/ScaleDockHQ/better-supabase/commit/cac3159d854de457c354f057ccfca5174631e663) Thanks [@martijn00](https://github.com/martijn00)! - `gen` writes smaller lazy RPC metadata for large schemas and points custom output names at the correct TypeScript declaration. Repeated `$rpc` calls no longer scan the function list, and a failed metadata import can retry on the next call.
+
+- [#1510](https://github.com/ScaleDockHQ/better-supabase/pull/1510) [`362a8a2`](https://github.com/ScaleDockHQ/better-supabase/commit/362a8a2838db7d51f53edcfd6e377e0a0d4b3b0b) Thanks [@martijn00](https://github.com/martijn00)! - Resolve the internal `#optional-peer` loader to a static fallback under the `react-native` condition so Hermes bytecode compilation succeeds when an Expo app imports entries that reach optional peer loaders.
+
+- [#1511](https://github.com/ScaleDockHQ/better-supabase/pull/1511) [`cac3159`](https://github.com/ScaleDockHQ/better-supabase/commit/cac3159d854de457c354f057ccfca5174631e663) Thanks [@martijn00](https://github.com/martijn00)! - TypeScript needs fewer type instantiations when you pass a generated `Database` with CHECK unions to `createClient`. Generated columns stay read-only even when a CHECK or JSON override narrows their type.
+
 ## 0.118.0
 
 ### Minor Changes
