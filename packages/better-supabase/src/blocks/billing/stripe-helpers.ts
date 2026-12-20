@@ -162,6 +162,50 @@ export function accountParams(
   });
 }
 
+export function isMissingCustomer(cause: unknown, customerId: string): boolean {
+  if (!isRecord(cause) || cause["code"] !== "resource_missing") {
+    return false;
+  }
+
+  const message = cause["message"];
+
+  return (
+    typeof message === "string" &&
+    message.includes(`'${customerId}'`) &&
+    (cause["param"] === "customer" || message.includes("No such customer"))
+  );
+}
+
+export const retryKey = (
+  key: string | undefined,
+  party: BillingParty,
+  retried: boolean,
+): string | undefined =>
+  key === undefined || !retried || !("customer" in party)
+    ? key
+    : `${key}:${party.customer}`;
+
+export function isDeletedCustomer(value: unknown, customerId: string): boolean {
+  return (
+    isRecord(value) && value["deleted"] === true && value["id"] === customerId
+  );
+}
+
+export function customerParams(
+  organizationId: string,
+  details: CustomerDetails,
+): {
+  readonly email?: string;
+  readonly name?: string;
+  readonly metadata: Readonly<Record<string, string>>;
+} {
+  return {
+    ...(details.email === undefined ? {} : { email: details.email }),
+    ...(details.name === undefined ? {} : { name: details.name }),
+    metadata: { [ORGANIZATION_KEY]: organizationId },
+  };
+}
+
 /** Stripe calls as results: a thrown Stripe error becomes a `DbError`. */
 export function stripeCall<T>(work: () => Promise<T>): AsyncResult<T> {
   return AsyncResult.from(async () => {
