@@ -20,6 +20,20 @@ function fn(sql: string, name: string): string {
 }
 
 describe("webhook endpoint owner", () => {
+  it("turns an endpoint off when its owner goes away, before the service shortcut", () => {
+    const own = fn(render(), "own_webhook_endpoint");
+
+    const orphaned = own.indexOf(
+      'if tg_op = \'UPDATE\' and old."created_by" is not null and new."created_by" is null then',
+    );
+
+    expect(orphaned).toBeGreaterThan(-1);
+    expect(orphaned).toBeLessThan(own.indexOf("or auth.uid() is null then"));
+    expect(own.slice(orphaned)).toMatch(
+      /new\."enabled" := false;[\s\S]*new\."disabled_reason" := 'owner_removed';[\s\S]*set "status" = 'dead'/,
+    );
+  });
+
   it("makes whoever points the endpoint its owner, after the actor stamp", () => {
     const sql = render({ options: { endpointFields: ["recordTables"] } });
     const own = fn(sql, "own_webhook_endpoint");

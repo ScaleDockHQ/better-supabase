@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@9 managed
--- @bsb-hash sha256:e18e8eaf60a042c317520c9a9e62f8c4e26bf7bc34112fb3a6d7fe6f1a172197
+-- @bsb-hash sha256:20ff6fdc9ad8de7f9cf6c2bdd16b738c6ecf7f420d6c1ed1416df851c9390de5
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -126,6 +126,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' and old."created_by" is not null and new."created_by" is null then
+    new."enabled" := false;
+    new."disabled_at" := now();
+    new."disabled_reason" := 'owner_removed';
+    update "better_supabase"."webhook_deliveries" v
+    set "status" = 'dead', "lease_expires_at" = null, "last_error" = 'The endpoint changed owner', "processed_at" = now(), "updated_at" = now()
+    where v."endpoint_id" = new."id"
+      and v."status" in ('pending', 'retrying', 'delivering');
+    return new;
+  end if;
   if (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) or auth.uid() is null then
     return new;
   end if;
