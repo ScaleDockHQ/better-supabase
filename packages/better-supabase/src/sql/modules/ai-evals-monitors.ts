@@ -436,7 +436,7 @@ function samplesSql(
 
   const chat = ctx.installed("ai-chat") ? ctx.of("ai-chat") : undefined;
 
-  if (chat === undefined || !chat.has("messages", "parent")) {
+  if (!chat?.has("messages", "parent")) {
     return `
 -- Needs the ai-chat block with the parent of each message.
 create or replace function ${signature}

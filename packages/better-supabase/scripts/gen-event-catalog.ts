@@ -21,11 +21,11 @@ import type {
   Symbol as TsSymbol,
   Type,
   TypeReference,
-} from "typescript/unstable/sync";
+} from "typescript/sync";
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { API } from "typescript/unstable/sync";
+import { API } from "typescript/sync";
 
 import { BLOCK_MANIFESTS } from "../src/blocks/registry.ts";
 import { statusEventTemplates } from "../src/blocks/state-machine/events.ts";
@@ -130,11 +130,6 @@ function converter(checker: Checker): (type: Type, at: string) => Json {
 
     for (const property of checker.getPropertiesOfType(type)) {
       const own = checker.getTypeOfSymbol(property);
-
-      if (own === undefined) {
-        throw new Error(`${at}.${property.name} has no type`);
-      }
-
       const schema = convert(own, `${at}.${property.name}`, depth + 1);
       // oxlint-disable-next-line no-bitwise -- the compiler's symbol flags are bits (1 finding)
       const optional = (property.flags & OPTIONAL) !== 0;
@@ -232,49 +227,43 @@ function converter(checker: Checker): (type: Type, at: string) => Json {
 
 /** Every event type in the event maps, with its data type. */
 function dataTypes(): ReadonlyMap<string, DataType> {
-  const api = new API({ cwd: ROOT });
+  const tsconfig = join(ROOT, "tsconfig.json");
+  using api = new API({ cwd: ROOT });
+  using snapshot = api.createSnapshot({ openProjects: [tsconfig] });
+  const project = snapshot.getConfiguredProject(tsconfig);
 
-  try {
-    const [project] = api
-      .updateSnapshot({ openProjects: [join(ROOT, "tsconfig.json")] })
-      .getProjects();
+  if (project === undefined) {
+    throw new Error("no TypeScript project for tsconfig.json");
+  }
 
-    if (project === undefined) {
-      throw new Error("no TypeScript project for tsconfig.json");
-    }
+  const { checker, program } = project;
+  const convert = converter(checker);
+  const found = new Map<string, DataType>();
 
-    const { checker, program } = project;
-    const convert = converter(checker);
-    const found = new Map<string, DataType>();
+  for (const block of readdirSync(join(ROOT, "src/blocks")).toSorted()) {
+    const path = join(ROOT, "src/blocks", block, "events.ts");
+    const file = existsSync(path) ? program.getSourceFile(path) : undefined;
+    const module = file && checker.getSymbolAtLocation(file);
 
-    for (const block of readdirSync(join(ROOT, "src/blocks")).toSorted()) {
-      const path = join(ROOT, "src/blocks", block, "events.ts");
-      const file = existsSync(path) ? program.getSourceFile(path) : undefined;
-      const module = file && checker.getSymbolAtLocation(file);
+    for (const exported of module ? checker.getExportsOfModule(module) : []) {
+      const type = checker.getTypeOfSymbol(exported);
+      const carried = checker.getPropertyOfType(type, "~map");
 
-      for (const exported of module ? checker.getExportsOfModule(module) : []) {
-        const type = checker.getTypeOfSymbol(exported);
-        const carried = type && checker.getPropertyOfType(type, "~map");
-        const optional = carried && checker.getTypeOfSymbol(carried);
-        const map = optional && checker.getNonNullableType(optional);
+      const map =
+        carried && checker.getNonNullableType(checker.getTypeOfSymbol(carried));
 
-        for (const event of map ? checker.getPropertiesOfType(map) : []) {
-          const data = checker.getTypeOfSymbol(event);
+      for (const event of map ? checker.getPropertiesOfType(map) : []) {
+        const data = checker.getTypeOfSymbol(event);
 
-          if (data !== undefined) {
-            found.set(event.name, {
-              name: checker.typeToString(data),
-              schema: convert(data, event.name),
-            });
-          }
-        }
+        found.set(event.name, {
+          name: checker.typeToString(data),
+          schema: convert(data, event.name),
+        });
       }
     }
-
-    return found;
-  } finally {
-    api.close();
   }
+
+  return found;
 }
 
 const same = (a: unknown, b: unknown): boolean =>

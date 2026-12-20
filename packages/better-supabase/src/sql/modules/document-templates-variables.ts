@@ -63,7 +63,7 @@ function visibleFunction(parts: Parts): string {
   ): void => {
     const own = source(ctx, module);
 
-    if (own === undefined || !own.hasTable(table)) {
+    if (!own?.hasTable(table)) {
       return;
     }
 

@@ -397,6 +397,7 @@ function toToolPart({ call, approval, result }: ToolState): UIPart {
       ...base,
       state: "input-streaming",
       ...(call.input === null ? { input: undefined } : {}),
+      // oxlint-disable-next-line typescript/no-deprecated -- false positive: rawInput is deprecated only on the output-error part; this is the input-streaming part, where it resumes a stream (1 finding, tsgolint 7.1.2000)
       ...(call.rawInput === undefined ? {} : { rawInput: call.rawInput }),
       ...(call.inputEncoding === undefined
         ? {}

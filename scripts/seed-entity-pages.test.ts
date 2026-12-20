@@ -53,7 +53,7 @@ describe("seed-entity-pages", () => {
       category: "quality",
     });
 
-    expect(calls.map((call) => JSON.parse(call.values[1])["category"])).toEqual(
+    expect(calls.map((call) => JSON.parse(call.values[1]).category)).toEqual(
       expect.arrayContaining(["safety", "strategic"]),
     );
   });

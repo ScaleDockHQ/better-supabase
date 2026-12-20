@@ -12,39 +12,49 @@
   its runtime dependencies and peers; use them there instead of `catalog:`, so
   apps don't get a second copy of a package they already have.
 
-## TypeScript 7.1 upgrade checklist
+## TypeScript versions
 
-The repo stays on TypeScript 7.0.2 until a stable 7.1 release and a matching
-`oxlint-tsgolint` build both pass `minimumReleaseAge`. In December 2026 the
-newest 7.1 is `7.1.1-rc` and the newest tsgolint is 7.0.2009. Until then the
-`ts71` catalog pins `7.1.0-beta` for two packages, `tests/types/ts-7.1` and
-`apps/examples/content-mapper`, which run the content mapper (ADR 0097). The
-type benchmark in `tests/types/perf` installs TypeScript 6 and finds the 7.1
-compiler through `tests/types/ts-7.1`. Nothing else installs 7.1. The bump is
-one commit series:
+The toolchain runs TypeScript 7.1 (`typescript` in the default catalog) with
+the matching `oxlint-tsgolint` build; move both in the same commit, because
+tsgolint embeds the compiler and refuses a mismatched one. The
+`peerDependencyRules` entries `jsonv-ts>typescript` and
+`@sveltejs/kit>typescript` move with them.
 
-1. Move `typescript` in the default catalog and the two `peerDependencyRules`
-   entries (`jsonv-ts>typescript`, `@sveltejs/kit>typescript`) together.
-2. Move `oxlint-tsgolint` to its 7.1 build in the same commit; tsgolint
-   embeds the compiler and refuses a mismatched one.
-3. Run `pnpm typecheck`. 7.1 rejects a distributed conditional branch that
-   passes `T` to a generic constrained on the original `T`
-   (`'B' is only assignable to the non-distributed 'A'`). The library had no
-   such case when audited in October 2026; the generated
-   `database.types.ts` helpers (`Tables`, `TablesInsert`, `Enums`) are the
-   likely place, and they are fixed by regenerating with a newer
-   `@supabase/postgrest-typegen`, never by hand.
-4. Refresh the baselines: `pnpm --filter ./tests/types/perf update`, `pnpm size` and the
-   CLI startup entry, with the before and after numbers in the commit.
-5. Decide separately whether `base.json` moves to `es2026`: runtime support
-   on every WinterTC target decides it (invariant 6), not the compiler.
-6. Consider bringing back `fumadocs-typescript` hover types once its API
-   for the native compiler is stable.
-7. Point `tests/types/ts-7.1` and `apps/examples/content-mapper` at the
-   default catalog, check that `tests/types/perf/bench.ts` still finds the 7.1
-   compiler, delete the `ts71` catalog and its row in the AGENTS.md
-   "Pre-release pins", and check whether the content mapper protocol in
-   `SPEC_PINS.typescriptContentMapper` moved.
+Consumers may use any TypeScript from 5.0 (the `typescript` peer), so the
+published types stay checked on older compilers: `tests/types/ts-6` installs
+6.0.3 (`ts6` catalog) and `tests/types/ts-7` installs 7.0.2 (`ts70`
+catalog). The 7.0 leg of `pnpm typecheck:declarations` and the `ts7` column of
+the type benchmark resolve the compiler through `tests/types/ts-7`, and the
+`ts71` column through `tests/types/ts-7.1`, which runs the content mapper on
+the toolchain's 7.1. Raising any of these is a breaking change for consumers,
+not a toolchain bump.
+
+When the toolchain moves to a new minor:
+
+1. Run `pnpm typecheck`, the forced lint (`turbo run lint lint:root
+   --force`, because the Turbo cache does not key on the tsgolint version) and
+   `pnpm typecheck:matrix typecheck:declarations`. 7.1 rejects a distributed
+   conditional branch that passes `T` to a generic constrained on the
+   original `T` (`'B' is only assignable to the non-distributed 'A'`); the
+   library had no such case when it moved to 7.1.2.
+2. Run `pnpm regen event-catalog`. Its script reads the event types through
+   `typescript/sync`, and a new compiler can order intersection members
+   differently, which reorders properties in `schemas/events-v1.json`
+   without changing the schema.
+3. Run `pnpm typecheck:perf` and refresh the baselines when it fails, with
+   the before and after numbers in the commit.
+4. Decide separately whether `base.json` moves to a newer `target` or `lib`:
+   runtime support on every WinterTC target decides it (invariant 6), not the
+   compiler.
+5. Check whether `SPEC_PINS.typescriptContentMapper` moved against the
+   compiler's `schemas/contentmapper.schema.json`.
+
+tsgolint has no `--runExternalCode`, and from 7.1 it rejects a `tsconfig.json`
+with `contentMappers` instead of reading `.bsb` files as error types. So
+`apps/examples/content-mapper` lints without type information through
+`oxlint.untyped.config.ts` (Oxlint reads `options` only from the config it
+starts with, so the file must not be a nested `oxlint.config.ts`), the root
+config skips the folder, and `tsc --runExternalCode` checks its types.
 
 ## Scripts and hooks
 

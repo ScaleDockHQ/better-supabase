@@ -543,7 +543,7 @@ ${userGrant(`${fn("cancel_payment_batch")}(uuid)`)}
 function registeredIban(ctx: BlockSqlContext): string {
   const contacts = linked(ctx, "contacts");
 
-  if (contacts === undefined || !contacts.hasTable("bankAccounts")) {
+  if (!contacts?.hasTable("bankAccounts")) {
     return "";
   }
 

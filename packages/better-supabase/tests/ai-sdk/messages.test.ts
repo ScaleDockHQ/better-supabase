@@ -763,6 +763,7 @@ describe("AI SDK 7 tool part fields", () => {
       toolCallId: "s1",
       state: "input-streaming",
       input: { partial: 1 },
+      // oxlint-disable-next-line typescript/no-deprecated -- false positive: rawInput is deprecated only on the output-error part, not this input-streaming one (1 finding, tsgolint 7.1.2000)
       rawInput: '{"partial":1',
       inputEncoding: "json",
     },

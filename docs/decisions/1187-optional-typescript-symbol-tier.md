@@ -23,6 +23,12 @@ Without the tier, `openSymbolTier` returns a reason and never throws. Every
 codemod then runs per file with the `oxc-parser` path and lists the places a
 symbol leaves its file as review lines.
 
+The tier answers every lookup from one snapshot. A file that the snapshot's
+projects hold reuses them, and any other file updates the snapshot and disposes
+the old one, so the TypeScript process never holds more than one. When a
+request fails because the process has exited, the tier stops and answers like
+an unresolved file, and `failure()` gives the reason that the doctor reports.
+
 `typescript` becomes an optional peer with the floor `>=5.0.0`: the tier checks
 the version itself, so an app on TypeScript 5 or 6 sees no peer warning. The
 tier is tested against the 7.1 install in `tests/types/ts-7.1` and sits in

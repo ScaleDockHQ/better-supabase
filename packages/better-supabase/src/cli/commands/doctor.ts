@@ -814,13 +814,22 @@ export async function runDoctor(
 
     const byName = ran.find((finding) => RECEIVER_RULES.has(finding.code));
 
-    if (symbols !== undefined && "skipped" in symbols && byName !== undefined) {
+    // A tier that stopped mid-run (its TypeScript process exited) answered
+    // the rest like the per-file path, so it reports the same way.
+    const tierOff =
+      symbols === undefined
+        ? undefined
+        : "skipped" in symbols
+          ? symbols.skipped
+          : symbols.tier.failure();
+
+    if (tierOff !== undefined && byName !== undefined) {
       ran.push({
         code: byName.code,
         severity: "info",
         title: byName.title,
         help: `${DOCS_URL}#${byName.code.toLowerCase()}`,
-        message: `Matched reads by receiver name only, so a receiver named like a client but typed as something else is still reported (${symbols.skipped}). Install typescript 7.1 or later to check receiver types.`,
+        message: `Matched reads by receiver name only, so a receiver named like a client but typed as something else is still reported (${tierOff}). Install typescript 7.1 or later to check receiver types.`,
       });
     }
 

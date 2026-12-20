@@ -545,7 +545,7 @@ function optional(raw: RawDbError): {
 function permissionsOf(details: string | undefined): {
   permissions?: readonly string[];
 } {
-  if (details === undefined || !details.startsWith("{")) {
+  if (!details?.startsWith("{")) {
     return {};
   }
 
@@ -593,7 +593,7 @@ function isInputField(value: unknown): value is InputField {
 function fieldsOf(details: string | undefined): {
   fields?: readonly InputField[];
 } {
-  if (details === undefined || !details.startsWith("{")) {
+  if (!details?.startsWith("{")) {
     return {};
   }
 

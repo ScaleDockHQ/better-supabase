@@ -246,7 +246,12 @@ const config: OxlintConfig = defineConfig({
     denyWarnings: true,
     reportUnusedDisableDirectives: "error",
   },
-  ignorePatterns,
+  ignorePatterns: [
+    ...ignorePatterns,
+    // tsgolint rejects this example's contentMappers, so it lints itself
+    // without type information (its oxlint.untyped.config.ts).
+    "apps/examples/content-mapper/**",
+  ],
   settings,
   rules: {
     eqeqeq: ["error", "always", { null: "ignore" }],

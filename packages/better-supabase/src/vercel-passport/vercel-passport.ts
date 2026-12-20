@@ -178,7 +178,7 @@ async function cookieToken(
   const header = request.headers.get("cookie");
   const stored = header ? cookieValue(header, PASSPORT_COOKIE) : undefined;
 
-  if (stored === undefined || !stored.startsWith(CHUNKED_PREFIX)) {
+  if (!stored?.startsWith(CHUNKED_PREFIX)) {
     return ok(stored === "" ? undefined : stored);
   }
 

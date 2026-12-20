@@ -4893,18 +4893,6 @@
           ],
           "description": "That decision's comment, or `null`."
         },
-        "organizationId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "subjectType": {
-          "type": "string"
-        },
-        "subjectId": {
-          "type": "string"
-        },
         "id": {
           "type": [
             "string",
@@ -4991,6 +4979,18 @@
             "null"
           ],
           "description": "The approval step the request is on, from 0."
+        },
+        "organizationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subjectType": {
+          "type": "string"
+        },
+        "subjectId": {
+          "type": "string"
         }
       },
       "required": [
@@ -6450,6 +6450,16 @@
             "null"
           ]
         },
+        "actionId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "`intervention`, `appointment`, `task` or `measure`."
+        },
+        "title": {
+          "type": "string"
+        },
         "organizationId": {
           "type": "string"
         },
@@ -6461,27 +6471,17 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "actionId": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "description": "`intervention`, `appointment`, `task` or `measure`."
-        },
-        "title": {
-          "type": "string"
         }
       },
       "required": [
         "reason",
+        "actionId",
+        "kind",
+        "title",
         "organizationId",
         "planId",
         "subjectType",
-        "subjectId",
-        "actionId",
-        "kind",
-        "title"
+        "subjectId"
       ]
     },
     "CarePlanActionEventData": {
@@ -6534,6 +6534,16 @@
           "type": "string",
           "description": "When the review fell due, an ISO timestamp."
         },
+        "actionId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "`intervention`, `appointment`, `task` or `measure`."
+        },
+        "title": {
+          "type": "string"
+        },
         "organizationId": {
           "type": "string"
         },
@@ -6545,28 +6555,18 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "actionId": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "description": "`intervention`, `appointment`, `task` or `measure`."
-        },
-        "title": {
-          "type": "string"
         }
       },
       "required": [
         "ownerId",
         "dueAt",
+        "actionId",
+        "kind",
+        "title",
         "organizationId",
         "planId",
         "subjectType",
-        "subjectId",
-        "actionId",
-        "kind",
-        "title"
+        "subjectId"
       ]
     },
     "CarePlanActionReviewedEventData": {
@@ -6578,6 +6578,16 @@
             "null"
           ]
         },
+        "actionId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "`intervention`, `appointment`, `task` or `measure`."
+        },
+        "title": {
+          "type": "string"
+        },
         "organizationId": {
           "type": "string"
         },
@@ -6589,27 +6599,17 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "actionId": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string",
-          "description": "`intervention`, `appointment`, `task` or `measure`."
-        },
-        "title": {
-          "type": "string"
         }
       },
       "required": [
         "note",
+        "actionId",
+        "kind",
+        "title",
         "organizationId",
         "planId",
         "subjectType",
-        "subjectId",
-        "actionId",
-        "kind",
-        "title"
+        "subjectId"
       ]
     },
     "CarePlanAgreedEventData": {
@@ -9886,12 +9886,6 @@
             "withdrawn"
           ]
         },
-        "subjectType": {
-          "type": "string"
-        },
-        "subjectId": {
-          "type": "string"
-        },
         "organizationId": {
           "type": "string"
         },
@@ -9901,17 +9895,23 @@
         },
         "name": {
           "type": "string"
+        },
+        "subjectType": {
+          "type": "string"
+        },
+        "subjectId": {
+          "type": "string"
         }
       },
       "required": [
         "suggestionId",
         "authorId",
         "status",
-        "subjectType",
-        "subjectId",
         "organizationId",
         "id",
-        "name"
+        "name",
+        "subjectType",
+        "subjectId"
       ]
     },
     "DocumentTemplateEventData": {
@@ -10554,18 +10554,6 @@
           ],
           "description": "The employee's user, or `null` without an account."
         },
-        "organizationId": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "subjectType": {
-          "type": "string"
-        },
-        "subjectId": {
-          "type": "string"
-        },
         "id": {
           "type": "string",
           "description": "The record, the same as `subjectId`."
@@ -10593,17 +10581,29 @@
             "null"
           ],
           "description": "The reason `transition()` was called with."
+        },
+        "organizationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subjectType": {
+          "type": "string"
+        },
+        "subjectId": {
+          "type": "string"
         }
       },
       "required": [
         "userId",
-        "organizationId",
-        "subjectType",
-        "subjectId",
         "id",
         "from",
         "to",
-        "reason"
+        "reason",
+        "organizationId",
+        "subjectType",
+        "subjectId"
       ]
     },
     "EnrichmentEventData": {
@@ -20012,6 +20012,10 @@
         "enabled": {
           "type": "boolean"
         },
+        "id": {
+          "type": "string",
+          "description": "The record, the same as `subjectId`."
+        },
         "organizationId": {
           "type": [
             "string",
@@ -20023,19 +20027,15 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "id": {
-          "type": "string",
-          "description": "The record, the same as `subjectId`."
         }
       },
       "required": [
         "flag",
         "enabled",
+        "id",
         "organizationId",
         "subjectType",
-        "subjectId",
-        "id"
+        "subjectId"
       ]
     },
     "StatusPausedEventData": {
@@ -20054,6 +20054,10 @@
             "null"
           ]
         },
+        "id": {
+          "type": "string",
+          "description": "The record, the same as `subjectId`."
+        },
         "organizationId": {
           "type": [
             "string",
@@ -20065,19 +20069,15 @@
         },
         "subjectId": {
           "type": "string"
-        },
-        "id": {
-          "type": "string",
-          "description": "The record, the same as `subjectId`."
         }
       },
       "required": [
         "until",
         "reason",
+        "id",
         "organizationId",
         "subjectType",
-        "subjectId",
-        "id"
+        "subjectId"
       ]
     },
     "StorageObjectEventData": {

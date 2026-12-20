@@ -105,10 +105,7 @@ export function testScheduleProvider(
 
         const after = await listed();
 
-        expect(
-          after === undefined || !after.includes(one),
-          "an unscheduled name must not be listed",
-        );
+        expect(!after?.includes(one), "an unscheduled name must not be listed");
       },
     ],
     options.tenant !== undefined && [
@@ -143,7 +140,7 @@ export function testScheduleProvider(
           const left = await listed({ tenant });
 
           expect(
-            left === undefined || !left.includes(owned),
+            !left?.includes(owned),
             "unscheduleTenant must remove the tenant's schedules",
           );
         } else {
