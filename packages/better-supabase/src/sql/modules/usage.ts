@@ -221,11 +221,13 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     "metadata",
   ].filter(hasHistory);
 
-  const historyValues: Readonly<Record<string, string>> = {
-    actor: `case when ${SERVICE_CALLER} then coalesce(record_usage.actor, auth.uid()) else auth.uid() end`,
-    source: "record_usage.source",
-    metadata: "coalesce(record_usage.metadata, '{}')",
-  };
+  const historyValues = (
+    caller: "record_usage" | "consume_quota",
+  ): Readonly<Record<string, string>> => ({
+    actor: `case when ${SERVICE_CALLER} then coalesce(${caller}.actor, auth.uid()) else auth.uid() end`,
+    source: `${caller}.source`,
+    metadata: `coalesce(${caller}.metadata, '{}')`,
+  });
 
   const historySequence = `${ctx.schema}.${ctx.naming.rename("usage_history_id_seq")}`;
   const fn = (name: string): string => ctx.fn(name);
@@ -941,10 +943,10 @@ begin
   insert into ${history} (${historyColumns.map(hc).join(", ")})
   values (tenant, meter, quantity,
     ${[
-      historyValues["actor"]!,
+      historyValues("record_usage")["actor"]!,
       historyColumns
         .slice(4)
-        .map((column) => historyValues[column]!)
+        .map((column) => historyValues("record_usage")[column]!)
         .join(", "),
     ]
       .filter((line) => line !== "")
@@ -1032,10 +1034,10 @@ begin
   insert into ${history} (${historyColumns.map(hc).join(", ")})
   values (tenant, meter, quantity,
     ${[
-      historyValues["actor"]!,
+      historyValues("consume_quota")["actor"]!,
       historyColumns
         .slice(4)
-        .map((column) => historyValues[column]!)
+        .map((column) => historyValues("consume_quota")[column]!)
         .join(", "),
     ]
       .filter((line) => line !== "")

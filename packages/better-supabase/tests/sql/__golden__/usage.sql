@@ -1326,7 +1326,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@10 managed
--- @bsb-hash sha256:d975218e0701732fb886d081e87f072774f3bfbdb80beac4c8f4039768ade421
+-- @bsb-hash sha256:e2863dacfc7bd246058f92a717b0b503195d05f4028b138de491b93fe16bd1e0
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1945,8 +1945,8 @@ begin
   returning c."value" into v_today;
   insert into "better_supabase"."usage_history" ("tenant_id", "meter", "quantity", "actor_id", "source", "metadata")
   values (tenant, meter, quantity,
-    case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(record_usage.actor, auth.uid()) else auth.uid() end,
-    record_usage.source, coalesce(record_usage.metadata, '{}'));
+    case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then coalesce(consume_quota.actor, auth.uid()) else auth.uid() end,
+    consume_quota.source, coalesce(consume_quota.metadata, '{}'));
   return jsonb_build_object(
     'recorded', true,
     'used', case
