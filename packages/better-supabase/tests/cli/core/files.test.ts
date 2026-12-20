@@ -569,6 +569,47 @@ describe("applyPlan", () => {
       "select 99;",
     );
   });
+
+  it("rolls back overwritten and newly created files when a later staged publish fails", async () => {
+    const root = await project({
+      "existing.ts": `${HEADER}export const v = 1;\n`,
+    });
+
+    const existing = join(root, "existing.ts");
+
+    await expect(
+      applyPlan(
+        plan(root, [
+          {
+            path: "existing.ts",
+            contents: `${HEADER}export const v = 2;\n`,
+            policy: "generated",
+          },
+          {
+            path: "fresh.ts",
+            contents: `${HEADER}export const fresh = true;\n`,
+            policy: "generated",
+          },
+          {
+            path: "sub",
+            contents: `${HEADER}export const blocked = true;\n`,
+            policy: "generated",
+          },
+          {
+            path: "sub/nested.ts",
+            contents: `${HEADER}export const nested = true;\n`,
+            policy: "generated",
+          },
+        ]),
+        {},
+      ),
+    ).rejects.toThrow(/EISDIR|EPERM|EACCES|ENOTEMPTY|directory/i);
+
+    expect(await readFile(existing, "utf-8")).toContain("export const v = 1;");
+    await expect(readFile(join(root, "fresh.ts"), "utf-8")).rejects.toThrow(
+      /ENOENT/i,
+    );
+  });
 });
 
 describe("display", () => {

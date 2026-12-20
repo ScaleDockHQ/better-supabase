@@ -32,6 +32,7 @@ import { testScheduleProvider } from "../../../src/testing/index.ts";
 import { fakeSql } from "../../fixtures/fake-sql.ts";
 import {
   FakeSchedulesApiError,
+  fakeSchedulePayload,
   fakeSchedules,
   fakeVercelQueues,
   memoryOnceQueue,
@@ -1174,6 +1175,263 @@ describe("vercelScheduler one-time, enable, disable, run now and get", () => {
     expect(
       fake.calls.filter((call) => call.startsWith("update ")),
     ).toHaveLength(1);
+  });
+
+  it("decodes SDK SchedulePayload for direct schedules and writes once on a payload change", async () => {
+    const fake = fakeSchedules({ payloadMode: "sdk" });
+    const vq = fakeVercelQueues();
+    const scheduler = vercelScheduler(fake.client);
+
+    const jobs = createQueue({
+      queues,
+      backend: vercelQueueProvider(vq.client),
+      scheduler,
+    });
+
+    const defs = [
+      {
+        name: "app:report",
+        cron: "0 9 * * *",
+        queue: "reports" as const,
+        payload: { kind: "daily" },
+        timeZone: "UTC",
+      },
+    ];
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: defs,
+          options: { prefix: "app:" },
+        })
+      ).ok,
+    ).toBe(true);
+
+    expect(await scheduler.getSchedule?.("app:report")).toMatchObject({
+      name: "app:report",
+      queue: "reports",
+      probe: null,
+      payload: { kind: "daily" },
+    });
+
+    fake.calls.length = 0;
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: defs,
+          options: { prefix: "app:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
+
+    fake.calls.length = 0;
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: [{ ...defs[0]!, payload: { kind: "weekly" } }],
+          options: { prefix: "app:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual(["update better-supabase/app_3areport"]);
+  });
+
+  it("retains support for raw-body getPayload clients on direct and bridged schedules", async () => {
+    const directFake = fakeSchedules({ payloadMode: "raw" });
+
+    const directJobs = createQueue({
+      queues,
+      backend: vercelQueueProvider(fakeVercelQueues().client),
+      scheduler: vercelScheduler(directFake.client),
+    });
+
+    const directDefs = [
+      {
+        name: "raw:direct",
+        cron: "0 * * * *",
+        queue: "reports" as const,
+        payload: { kind: "raw-direct" },
+        timeZone: "UTC",
+      },
+    ];
+
+    expect(
+      (
+        await directJobs.ensureSchedules({
+          definitions: directDefs,
+          options: { prefix: "raw:" },
+        })
+      ).ok,
+    ).toBe(true);
+
+    directFake.calls.length = 0;
+
+    expect(
+      (
+        await directJobs.ensureSchedules({
+          definitions: directDefs,
+          options: { prefix: "raw:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      directFake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
+
+    const bridgeFake = fakeSchedules({ payloadMode: "raw" });
+
+    const bridgeJobs = createQueue({
+      queues,
+      backend: sqlQueueProvider(fakeSql().sql),
+      scheduler: vercelScheduler(bridgeFake.client, { bridge: "bsb-bridge" }),
+    });
+
+    const bridgeDefs = [
+      {
+        name: "raw:bridge",
+        cron: "*/5 * * * *",
+        queue: "reports" as const,
+        payload: { kind: "raw-bridge" },
+        timeZone: "UTC",
+        probe: "public.has_work",
+      },
+    ];
+
+    expect(
+      (
+        await bridgeJobs.ensureSchedules({
+          definitions: bridgeDefs,
+          options: { prefix: "raw:" },
+        })
+      ).ok,
+    ).toBe(true);
+
+    bridgeFake.calls.length = 0;
+
+    expect(
+      (
+        await bridgeJobs.ensureSchedules({
+          definitions: bridgeDefs,
+          options: { prefix: "raw:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      bridgeFake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
+  });
+
+  it("handles missing, non-JSON, malformed and non-object payloads without throwing", async () => {
+    const fake = fakeSchedules({ payloadMode: "sdk" });
+
+    await fake.client.create({
+      name: "app_3aempty",
+      namespace: "better-supabase",
+      expression: { type: "cron", cron: "0 * * * *" },
+      timezone: "UTC",
+      target: { topic: "reports" },
+    });
+
+    const baseScheduler = vercelScheduler(fake.client);
+    const empty = await baseScheduler.getSchedule?.("app:empty");
+
+    expect(empty).toMatchObject({
+      name: "app:empty",
+      queue: "reports",
+      probe: null,
+    });
+    expect(empty).not.toHaveProperty("payload");
+
+    const cases: readonly (
+      | { readonly kind: "return"; readonly value: unknown }
+      | { readonly kind: "throw"; readonly error: unknown }
+    )[] = [
+      { kind: "return", value: null },
+      { kind: "return", value: fakeSchedulePayload("{not-valid-json") },
+      {
+        kind: "return",
+        value: fakeSchedulePayload("plain text", "text/plain"),
+      },
+      { kind: "return", value: fakeSchedulePayload('"just-a-string"') },
+      { kind: "return", value: fakeSchedulePayload("[1,2,3]") },
+      {
+        kind: "throw",
+        error: new FakeSchedulesApiError(404, "payload_not_found"),
+      },
+    ];
+
+    for (const entry of cases) {
+      const scheduler = vercelScheduler({
+        ...fake.client,
+        getPayload: async () => {
+          if (entry.kind === "throw") {
+            throw entry.error;
+          }
+
+          return entry.value;
+        },
+      });
+
+      const got = await scheduler.getSchedule?.("app:empty");
+
+      expect(got).toMatchObject({
+        name: "app:empty",
+        queue: "reports",
+        probe: null,
+      });
+      expect(got).not.toHaveProperty("payload");
+    }
+
+    // Reconciling a schedule whose stored payload was missing repairs it with
+    // one update and then reaches zero writes on the next reconciliation.
+    const jobs = createQueue({
+      queues,
+      backend: vercelQueueProvider(fakeVercelQueues().client),
+      scheduler: baseScheduler,
+    });
+
+    const def = {
+      name: "app:empty",
+      cron: "0 * * * *",
+      queue: "reports" as const,
+      payload: { kind: "repaired" },
+      timeZone: "UTC",
+    };
+
+    fake.calls.length = 0;
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: [def],
+          options: { prefix: "app:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual(["update better-supabase/app_3aempty"]);
+
+    fake.calls.length = 0;
+
+    expect(
+      (
+        await jobs.ensureSchedules({
+          definitions: [def],
+          options: { prefix: "app:" },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      fake.calls.filter((call) => /^(create|update|delete)\b/.test(call)),
+    ).toEqual([]);
   });
 
   it("enforces Vercel Queues delay and retention limits", async () => {

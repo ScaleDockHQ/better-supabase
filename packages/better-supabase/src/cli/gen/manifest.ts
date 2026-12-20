@@ -540,14 +540,14 @@ export async function leftoverFiles(
 }
 
 /**
- * Writes the portable v2 manifest outside local caches, merging with previous
- * unselected owners when `selectedTasks` is given.
+ * Renders the portable v2 manifest JSON, merging with previous unselected
+ * owners when `selectedTasks` is given.
  */
-export async function writeManifest(
+export async function renderManifest(
   root: string,
   files: readonly ManifestEntry[] | readonly string[],
   selectedTasks?: ReadonlySet<string>,
-): Promise<void> {
+): Promise<string> {
   const entries: readonly ManifestEntry[] = files.map((item) =>
     typeof item === "string" ? { path: item, hash: "", task: "types" } : item,
   );
@@ -559,8 +559,19 @@ export async function writeManifest(
 
   const next = mergeManifest(previous, entries, selectedTasks);
 
-  await writeAtomic(
-    resolve(root, MANIFEST_FILE),
-    `${JSON.stringify(next, null, 2)}\n`,
-  ).catch(() => undefined);
+  return `${JSON.stringify(next, null, 2)}\n`;
+}
+
+/**
+ * Writes the portable v2 manifest outside local caches, merging with previous
+ * unselected owners when `selectedTasks` is given.
+ */
+export async function writeManifest(
+  root: string,
+  files: readonly ManifestEntry[] | readonly string[],
+  selectedTasks?: ReadonlySet<string>,
+): Promise<void> {
+  const contents = await renderManifest(root, files, selectedTasks);
+
+  await writeAtomic(resolve(root, MANIFEST_FILE), contents);
 }

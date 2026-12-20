@@ -30,6 +30,7 @@ describe("bearerSessionEnded", () => {
     await pending;
 
     const again = vi.fn(async () => "ended" as const);
+
     expect(await bearerSessionEnded(check, true, Date.now(), again)).toBe(
       "ended",
     );

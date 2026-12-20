@@ -1,6 +1,7 @@
 import type { CacheAdapter } from "./cache.ts";
 import type { DurableCacheLease } from "./durable-cache.ts";
 
+import { isRecord } from "./guards.ts";
 import { cacheTagsOf } from "./tags.ts";
 
 /** Most tags a purge call carries, from the Vercel limit on a bulk call. */
@@ -11,6 +12,26 @@ const MAX_TAG_BYTES = 256;
 
 /** Most tags Vercel keeps on one cached response. */
 const MAX_TAGS_PER_RESPONSE = 128;
+
+/** Most expired-tag timestamps kept in memory per adapter instance. */
+const MAX_EXPIRED_TAGS = 4096;
+
+/**
+ * When an entry started reading: a `DurableCacheEnvelope`'s `storedAt` (clamped
+ * to `at`), else `at`. Kept local to avoid a cycle with `durable-cache.ts`,
+ * which imports `encodeCacheTag` from here.
+ */
+function storedAtOf(value: unknown, at: number): number {
+  if (
+    isRecord(value) &&
+    typeof value["storedAt"] === "number" &&
+    typeof value["revalidate"] === "number"
+  ) {
+    return Math.min(value["storedAt"], at);
+  }
+
+  return at;
+}
 
 const encoder = new TextEncoder();
 
@@ -83,6 +104,8 @@ export interface VercelRuntimeCacheAdapterOptions {
    * so one instance fills.
    */
   readonly lease?: DurableCacheLease;
+  /** Epoch milliseconds clock used to order tag expiry against fills. */
+  readonly now?: () => number;
 }
 
 /** What `set` takes: `tags` are `bsb:` tags from `tagFor`, not yet encoded. */
@@ -130,10 +153,15 @@ export interface VercelRuntimeCacheAdapter extends CacheAdapter {
  * `@vercel/functions`; it is called on first use, so the adapter can be created
  * at module scope.
  *
- * Expiry is best-effort: `@vercel/functions` hides `expireTag` failures rather
- * than rejecting, so `invalidate()` and `expireTags()` resolve even when the
- * cache backend could not be reached. Set a bounded `ttl` on stored entries so
- * stale data still ages out.
+ * Within one adapter instance, `set()` checks whether any of the entry's tags
+ * expired after its `DurableCacheEnvelope.storedAt` timestamp and skips or
+ * deletes the stale write, serializing overlapping writes to the same key with
+ * no extra cache reads on the fast path. Across separate serverless instances,
+ * the Runtime Cache has no atomic compare-and-set on tag epochs and
+ * `@vercel/functions` hides `expireTag` failures rather than rejecting: expiry
+ * remains best-effort, so always set a bounded `ttl` on stored entries (or use
+ * `postgresDurableCacheStore` when cross-instance write-vs-fill ordering must
+ * be enforced by the store).
  *
  * ```ts
  * betterSupabase.cache(vercelRuntimeCacheAdapter(getCache));
@@ -144,37 +172,113 @@ export function vercelRuntimeCacheAdapter(
   options: VercelRuntimeCacheAdapterOptions = {},
 ): VercelRuntimeCacheAdapter {
   let cache: VercelRuntimeCacheTags | undefined;
+  const now = options.now ?? Date.now;
+  const expired = new Map<string, number>();
+  const inFlightSets = new Map<string, Promise<void>>();
+  const writeVersions = new Map<string, number>();
+  let nextWriteVersion = 0;
 
   const open = (): VercelRuntimeCacheTags =>
     (cache ??= getCache({
       namespace: options.namespace ?? "better-supabase-data",
     }));
 
+  const markExpired = (tags: readonly string[]): void => {
+    const at = now();
+
+    for (const tag of tags) {
+      const previous = expired.get(tag);
+      const next = previous === undefined ? at : Math.max(previous, at);
+
+      expired.delete(tag);
+      expired.set(tag, next);
+    }
+
+    while (expired.size > MAX_EXPIRED_TAGS) {
+      const oldest = expired.keys().next();
+
+      if (oldest.done) {
+        break;
+      }
+
+      expired.delete(oldest.value);
+    }
+  };
+
+  const isExpiredAfter = (tags: readonly string[], storedAt: number): boolean =>
+    tags.some((tag) => (expired.get(tag) ?? -1) > storedAt);
+
   return {
     name: "vercel-runtime-cache",
     get: async (key) => open().get(key),
     set: async (key, value, entry = {}) => {
       const tags = encodedTags(entry.tags ?? []);
+      const storedAt = storedAtOf(value, now());
 
-      return open().set(key, value, {
-        ...(entry.ttl === undefined ? {} : { ttl: entry.ttl }),
-        ...(entry.name === undefined ? {} : { name: entry.name }),
-        ...(tags.length === 0 ? {} : { tags }),
-      });
+      if (isExpiredAfter(tags, storedAt)) {
+        return;
+      }
+
+      const previous = inFlightSets.get(key);
+      nextWriteVersion += 1;
+      const version = nextWriteVersion;
+
+      writeVersions.set(key, version);
+
+      const current = (async () => {
+        if (previous !== undefined) {
+          await previous.catch(() => undefined);
+        }
+
+        if (isExpiredAfter(tags, storedAt)) {
+          return;
+        }
+
+        await open().set(key, value, {
+          ...(entry.ttl === undefined ? {} : { ttl: entry.ttl }),
+          ...(entry.name === undefined ? {} : { name: entry.name }),
+          ...(tags.length === 0 ? {} : { tags }),
+        });
+
+        if (
+          isExpiredAfter(tags, storedAt) &&
+          writeVersions.get(key) === version
+        ) {
+          await open().delete?.(key);
+        }
+      })();
+
+      inFlightSets.set(key, current);
+
+      try {
+        await current;
+      } finally {
+        if (inFlightSets.get(key) === current) {
+          inFlightSets.delete(key);
+        }
+
+        if (writeVersions.get(key) === version) {
+          writeVersions.delete(key);
+        }
+      }
     },
     delete: async (key) => {
       await open().delete?.(key);
     },
     expireTags: async (tags) => {
+      const encoded = encodedTags(tags);
+
+      markExpired(encoded);
       await Promise.all(
-        inBatches(encodedTags(tags)).map((batch) => open().expireTag(batch)),
+        inBatches(encoded).map((batch) => open().expireTag(batch)),
       );
     },
     invalidate: async (target) => {
+      const encoded = encodedTags(cacheTagsOf(target));
+
+      markExpired(encoded);
       await Promise.all(
-        inBatches(encodedTags(cacheTagsOf(target))).map((batch) =>
-          open().expireTag(batch),
-        ),
+        inBatches(encoded).map((batch) => open().expireTag(batch)),
       );
     },
     lease: async (key, holder, ttlMs) => {
