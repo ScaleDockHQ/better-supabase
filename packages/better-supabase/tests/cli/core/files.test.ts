@@ -576,9 +576,6 @@ describe("applyPlan", () => {
     });
 
     const existing = join(root, "existing.ts");
-    const blocker = join(root, "target-dir");
-
-    await mkdir(blocker, { recursive: true });
 
     await expect(
       applyPlan(
@@ -594,14 +591,19 @@ describe("applyPlan", () => {
             policy: "generated",
           },
           {
-            path: "target-dir",
+            path: "sub",
             contents: `${HEADER}export const blocked = true;\n`,
+            policy: "generated",
+          },
+          {
+            path: "sub/nested.ts",
+            contents: `${HEADER}export const nested = true;\n`,
             policy: "generated",
           },
         ]),
         {},
       ),
-    ).rejects.toThrow(/EISDIR|EPERM|EACCES|directory/i);
+    ).rejects.toThrow(/EISDIR|EPERM|EACCES|ENOTEMPTY|directory/i);
 
     expect(await readFile(existing, "utf-8")).toContain("export const v = 1;");
     await expect(readFile(join(root, "fresh.ts"), "utf-8")).rejects.toThrow(
