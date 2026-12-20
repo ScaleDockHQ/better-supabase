@@ -230,6 +230,10 @@
     "message": "This session is read-only"
   },
   {
+    "code": "ACTOR_SESSION_ENDED",
+    "message": "This session has ended"
+  },
+  {
     "code": "ADVISORY_EMPTY",
     "message": "an advisory needs at least one vulnerability before it is published"
   },
@@ -7326,6 +7330,10 @@
   {
     "code": "TIME_ENTRY_OVERLAP",
     "message": "this time overlaps another entry"
+  },
+  {
+    "code": "TIME_FORBIDDEN",
+    "message": "not allowed to track time here"
   },
   {
     "code": "TIME_HOURS_APPROVAL_DECIDED",

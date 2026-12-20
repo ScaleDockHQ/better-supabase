@@ -28,7 +28,7 @@ Jobs and applications on a pipeline per job, candidates from config.recordTypes,
 - Client: `hiringBlock` from `better-supabase/blocks/hiring`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `automations`, `employees`, `state-machine`, `document-links`, `pipelines`
+- Works with: `outbox`, `automations`, `employees`, `sessions`, `state-machine`, `document-links`, `pipelines`
 - Entities: `job_opening`, `application`, `interview`
 - Tables: `job_openings`, `applications`, `interviews`
 - Permission keys: `hiring.read`, `hiring.write`, `hiring.manage`

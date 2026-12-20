@@ -3851,6 +3851,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "outbox",
         "automations",
         "employees",
+        "sessions",
         "state-machine",
         "document-links",
         "pipelines"

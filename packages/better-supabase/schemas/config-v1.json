@@ -5898,6 +5898,16 @@
                 "default": true
               },
               "emailLinks": {},
+              "externalApprovers": {
+                "type": "boolean",
+                "default": false
+              },
+              "serviceFields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "requestColumns": {}
             }
           }

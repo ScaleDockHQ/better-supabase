@@ -5283,6 +5283,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "outbox",
         "automations",
         "employees",
+        "sessions",
         "state-machine",
         "document-links",
         "pipelines"

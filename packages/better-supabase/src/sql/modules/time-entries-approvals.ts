@@ -293,7 +293,7 @@ declare
   v_approval ${ar}%rowtype;
 begin
   ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
-  if not (${SERVICE_CALLER} or coalesce(v_sheet.${t("user")} = auth.uid(), false) or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: `v_sheet.${t("user")}`, tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${t("user")}`)}) then
+  if not (${SERVICE_CALLER} or (coalesce(v_sheet.${t("user")} = auth.uid(), false) and ${ctx.can("tenant", `v_sheet.${t("tenant")}`, track)}) or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: `v_sheet.${t("user")}`, tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${t("user")}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;
   ${requireTouched(

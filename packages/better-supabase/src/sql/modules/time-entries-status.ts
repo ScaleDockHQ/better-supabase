@@ -535,7 +535,7 @@ declare
   v_sheet ${timesheets}%rowtype;
 begin
   ${loadRecord(`select * into v_sheet from ${timesheets} s where s.${t("id")} = withdraw_timesheet.timesheet_id for update;`, timesheetNotFound, hidden)}
-  if not (${SERVICE_CALLER} or ${sheetMine("v_sheet")} or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: owner.sheetUser ? `v_sheet.${t("user")}` : owner.userOf(`v_sheet.${owner.timesheets}`), tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${owner.timesheets}`)}) then
+  if not (${SERVICE_CALLER} or (${sheetMine("v_sheet")} and ${ctx.can("tenant", `v_sheet.${t("tenant")}`, track)}) or ${ctx.can("tenant", `v_sheet.${t("tenant")}`, manage)}${deciderCall(ctx, "blocks.time-entries.options", `v_sheet.${t("id")}`, { requester: owner.sheetUser ? `v_sheet.${t("user")}` : owner.userOf(`v_sheet.${owner.timesheets}`), tenant: `v_sheet.${t("tenant")}` })}${writerCall(ctx, "blocks.time-entries.options", `v_sheet.${t("tenant")}`, `v_sheet.${owner.timesheets}`)}) then
     ${forbidden("not allowed to withdraw this timesheet")}
   end if;
   if not ${is("v_sheet", ["submitted"])} then

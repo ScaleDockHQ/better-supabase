@@ -217,6 +217,21 @@ describe.skipIf(!live)("hiring", () => {
           await hiring.saveJob({ organizationId: org, job: { title: "x" } }),
         ),
       ).toBe("HIRING_FORBIDDEN");
+
+      await s.service();
+      await s.rows(
+        "delete from better_supabase.memberships where organization_id = $1 and user_id = $2",
+        [org, interviewer.id],
+      );
+      await s.as(interviewer);
+      expect(
+        hint(
+          await hiring.score({
+            applicationId: application.id,
+            card: { rating: 1, recommendation: "no" },
+          }),
+        ),
+      ).toBe("HIRING_APPLICATION_NOT_FOUND");
     } finally {
       await s.close();
     }
