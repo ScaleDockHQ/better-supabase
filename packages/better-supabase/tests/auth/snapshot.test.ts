@@ -141,6 +141,20 @@ describe("sessionMemo", () => {
     expect(load).toHaveBeenCalledOnce();
     expect(memo.stats().size).toBe(2);
   });
+
+  it("drops a load that an evict overtook before the value arrived", async () => {
+    const memo = memoAt({ ms: 0 });
+    const { promise, resolve } = Promise.withResolvers<Value>();
+    const pending = memo.get("token", () => promise);
+
+    memo.evict((value) => value.user === "a");
+    resolve({ user: "a", exp: null });
+    await pending;
+
+    const load = vi.fn(async () => ({ user: "fresh", exp: null }));
+    expect(await memo.get("token", load)).toEqual({ user: "fresh", exp: null });
+    expect(load).toHaveBeenCalledOnce();
+  });
 });
 
 describe("processSessionMemo", () => {

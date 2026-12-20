@@ -1362,6 +1362,35 @@ describe("BucketClient URLs", () => {
     expect(signs()).toBe(5);
   });
 
+  it("does not cache a signed URL that a write overtook", async () => {
+    const { promise, resolve } =
+      Promise.withResolvers<StorageResponse<{ signedUrl: string }>>();
+
+    let signs = 0;
+
+    const cached = docs.connect(
+      stubClient({
+        createSignedUrl: () => {
+          signs += 1;
+
+          return promise;
+        },
+        remove: async () => ({ data: [], error: null }),
+      }),
+      { cacheSignedUrls: true },
+    );
+
+    const pending = cached.signedUrl(A, { ttl: 600 });
+    await cached.remove([A]);
+    resolve({ data: { signedUrl: "https://example.test/stale" }, error: null });
+    await pending;
+    const second = cached.signedUrl(A, { ttl: 600 });
+    resolve({ data: { signedUrl: "https://example.test/fresh" }, error: null });
+    await second;
+
+    expect(signs).toBe(2);
+  });
+
   it("settles an upload with an error when its signal is already aborted", async () => {
     const { client } = fakeStorage();
     const controller = new AbortController();

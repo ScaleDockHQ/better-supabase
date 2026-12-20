@@ -164,9 +164,19 @@ export function connectBucket<
     ? new Map<string, { readonly url: string; readonly until: number }>()
     : undefined;
 
+  const signedEpochs = signed ? new Map<string, number>() : undefined;
+
   /** Drops cached signed URLs for `paths`; keys start with the JSON-quoted path. */
   const evict = (paths: readonly string[]) => {
-    if (!signed || signed.size === 0) {
+    if (!signed || !signedEpochs) {
+      return;
+    }
+
+    for (const path of paths) {
+      signedEpochs.set(path, (signedEpochs.get(path) ?? 0) + 1);
+    }
+
+    if (signed.size === 0) {
       return;
     }
 
@@ -559,11 +569,13 @@ export function connectBucket<
         signed?.delete(key);
       }
 
+      const epoch = signedEpochs?.get(path) ?? 0;
+
       const result = await run(() =>
         api().createSignedUrl(path, ttl, urlExtras(options)),
       ).map((data) => data.signedUrl);
 
-      if (signed && result.ok) {
+      if (signed && result.ok && (signedEpochs?.get(path) ?? 0) === epoch) {
         const margin = Math.min(60, ttl / 10);
 
         if (signed.size >= SIGNED_CACHE_SIZE) {

@@ -61,6 +61,50 @@ describe("createVersionCache", () => {
     expect(await cache.get("u")).toBeUndefined();
   });
 
+  it("does not restore a store read that an evict overtook", async () => {
+    const { promise, resolve } = Promise.withResolvers<VersionStoreEntry>();
+
+    const cache = createVersionCache({
+      store: {
+        get: () => promise,
+        set: () => undefined,
+        delete: () => undefined,
+      },
+      maxStaleMs: 1000,
+    });
+
+    const pending = cache.get("u");
+    await cache.evict("u");
+    resolve({ version: 7, at: Date.now() });
+
+    expect(await pending).toBeUndefined();
+  });
+
+  it("does not restore a seed that an evict overtook", async () => {
+    const data = new Map<string, VersionStoreEntry>();
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+
+    const cache = createVersionCache({
+      store: {
+        get: (id) => data.get(id),
+        set: async (id, version, at) => {
+          await promise;
+          data.set(id, { version, at });
+        },
+        delete: (id) => void data.delete(id),
+      },
+      maxStaleMs: 1000,
+    });
+
+    const pending = cache.seed("u", 7);
+    await cache.evict("u");
+    resolve(undefined);
+    await pending;
+
+    expect(data.has("u")).toBe(false);
+    expect(await cache.get("u")).toBeUndefined();
+  });
+
   it("counts maxStaleMs from the read time in a store that never expires", async () => {
     vi.useFakeTimers();
 

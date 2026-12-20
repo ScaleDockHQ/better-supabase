@@ -181,6 +181,7 @@ interface Entry<T> {
   readonly promise: Promise<T | null>;
   value?: T;
   until: number;
+  evicts?: ((value: T) => boolean)[];
 }
 
 const PROCESS_MEMO = Symbol.for("better-supabase.session-memo");
@@ -259,6 +260,10 @@ export function sessionMemo<T>(
               if (entries.get(token) === entry) {
                 entries.delete(token);
               }
+            } else if (entry.evicts?.some((match) => match(value))) {
+              if (entries.get(token) === entry) {
+                entries.delete(token);
+              }
             } else {
               entry.value = value;
               entry.until = Math.min(
@@ -295,7 +300,9 @@ export function sessionMemo<T>(
 
     evict(match) {
       for (const [key, entry] of entries) {
-        if (entry.value !== undefined && match(entry.value)) {
+        if (entry.value === undefined) {
+          (entry.evicts ??= []).push(match);
+        } else if (match(entry.value)) {
           entries.delete(key);
         }
       }
