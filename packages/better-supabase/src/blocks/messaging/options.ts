@@ -18,6 +18,12 @@ export type MessagingSqlOptions = {
    * notification.
    */
   readonly notify?: boolean;
+  /**
+   * An app function `"schema.function"`, `(document jsonb) returns boolean`.
+   * `sendMessage` and `editMessage` refuse a document it doesn't answer true
+   * for with `MESSAGING_DOCUMENT_INVALID`. Without it a document is any JSON.
+   */
+  readonly documentCheck?: string;
 };
 
 export const messagingSqlOptions: BlockOptionsSchema<MessagingSqlOptions> =
@@ -28,4 +34,5 @@ export const messagingSqlOptions: BlockOptionsSchema<MessagingSqlOptions> =
     editWindow: option.number({ default: 0 }),
     scheduleQueue: option.string({ default: "messaging" }),
     notify: option.boolean({ default: true }),
+    documentCheck: option.string(),
   });

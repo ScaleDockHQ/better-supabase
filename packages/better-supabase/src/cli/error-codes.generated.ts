@@ -1161,6 +1161,7 @@ export const ERROR_CODES = [
   {"code":"MESSAGING_BODY_REQUIRED","message":"a message needs a body or a file"},
   {"code":"MESSAGING_CONVERSATION_INVALID","message":"a conversation field has an invalid value"},
   {"code":"MESSAGING_DM_MEMBERS","message":"a direct message has one or two people"},
+  {"code":"MESSAGING_DOCUMENT_INVALID","message":"the document is not one this app stores"},
   {"code":"MESSAGING_EDIT_CLOSED","message":"this message can no longer be edited"},
   {"code":"MESSAGING_FOLLOW_TARGET","message":"follow a conversation or a thread"},
   {"code":"MESSAGING_FORBIDDEN","message":"not allowed to send messages here"},

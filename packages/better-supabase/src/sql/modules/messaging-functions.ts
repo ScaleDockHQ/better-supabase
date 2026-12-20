@@ -443,6 +443,15 @@ function messageFunctions(q: MessagingSql): string {
     )}`
     : "";
 
+  const documentGuard = (attrs: string): string =>
+    q.documentCheck === undefined
+      ? ""
+      : `
+  if coalesce(jsonb_typeof(${attrs} -> 'document'), 'null') <> 'null'
+    and not coalesce(${q.documentCheck}(${attrs} -> 'document'), false) then
+    ${fail("MESSAGING_DOCUMENT_INVALID", "the document is not one this app stores", "22023")}
+  end if;`;
+
   const editable = (alias: string): string =>
     q.editWindow === 0
       ? "true"
@@ -647,7 +656,7 @@ begin
   end if;
   if nullif(trim(coalesce(send_message.body, '')), '') is null and cardinality(coalesce(send_message.attachments, '{}')) = 0 then
     ${fail("MESSAGING_BODY_REQUIRED", "a message needs a body or a file", "23502")}
-  end if;
+  end if;${documentGuard("send_message.attrs")}
   if v_parent is not null then
     ${loadRecordUnguarded(
       `select m.${ms("thread")} into v_root from ${t("messages")} m
@@ -782,7 +791,7 @@ begin
   end if;
   if nullif(trim(coalesce(edit_message.body, '')), '') is null then
     ${fail("MESSAGING_BODY_REQUIRED", "a message needs a body", "23502")}
-  end if;
+  end if;${documentGuard("edit_message.attrs")}
   ${ctx.hook("before_message_edit", [
     ["uuid", "edit_message.message"],
     ["text", "edit_message.body"],

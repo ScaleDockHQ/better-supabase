@@ -138,9 +138,19 @@ const as = (user: string): string =>
 /** Lite migrates and seeds PGlite in process; booting takes a second or more. */
 const BOOT = { timeout: 60_000 };
 
-const layoutOf = (): LiteLayout => {
+const CHECKED: AnyBlocksConfig = {
+  messaging: {
+    ...BLOCKS["messaging"],
+    options: { documentCheck: "public.doc_ok" },
+  },
+};
+
+const DOC_OK = `create function public.doc_ok(document jsonb) returns boolean
+language sql immutable as $$ select document ->> 'version' = '1' $$;`;
+
+const layoutOf = (modules: AnyBlocksConfig = BLOCKS): LiteLayout => {
   const files = renderBlocks(["messaging", "notifications"], {
-    modules: BLOCKS,
+    modules,
     ownTables: OWN_TABLES,
   });
 
@@ -148,6 +158,7 @@ const layoutOf = (): LiteLayout => {
     migrations: [
       ROLES,
       APP,
+      DOC_OK,
       ...files
         .filter((file) => file.kind === "schema")
         .map((file) => file.contents),
@@ -162,9 +173,10 @@ const layoutOf = (): LiteLayout => {
 };
 
 // One database for the file; each check is rolled back.
-const db = liteLayouts([layoutOf()]);
+const db = liteLayouts([layoutOf(), layoutOf(CHECKED)]);
 
-const run = (check: string): Promise<void> => db.run(layoutOf(), check);
+const run = (check: string, modules?: AnyBlocksConfig): Promise<void> =>
+  db.run(layoutOf(modules), check);
 
 describe("messaging over the app's tables", BOOT, () => {
   it("opens, sends, edits, pins, lists and reads in enum columns", async () => {
@@ -254,6 +266,46 @@ end;
 $$;`),
       ).rejects.toThrow(/not allowed to send messages here/);
     }
+  });
+
+  it("stores only documents that pass options.documentCheck, on send and on edit", async () => {
+    const flow = (document: string): string => `do $$
+declare
+  v_room uuid;
+  v_msg uuid;
+begin
+  ${as(ALICE)}
+  v_room := (better_supabase.open_conversation('${TENANT}', 'dm', '{}', array['${BOB}'::uuid]) ->> 'id')::uuid;
+  v_msg := (better_supabase.send_message(v_room, 'hello', '{"document": {"version": 1}}') ->> 'id')::uuid;
+  perform better_supabase.edit_message(v_msg, 'hello again', '{"document": null}');
+  ${document}
+end;
+$$;`;
+
+    await expect(run(flow(""), CHECKED)).resolves.toBeUndefined();
+    await expect(
+      run(
+        flow(
+          `perform better_supabase.send_message(v_room, 'x', '{"document": {"version": 2}}');`,
+        ),
+        CHECKED,
+      ),
+    ).rejects.toThrow(/document is not one this app stores/);
+    await expect(
+      run(
+        flow(
+          `perform better_supabase.edit_message(v_msg, 'x', '{"document": [1]}');`,
+        ),
+        CHECKED,
+      ),
+    ).rejects.toThrow(/document is not one this app stores/);
+    await expect(
+      run(
+        flow(
+          `perform better_supabase.send_message(v_room, 'x', '{"document": [1]}');`,
+        ),
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("refuses a notify level the members table has no column for", async () => {
