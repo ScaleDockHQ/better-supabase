@@ -297,7 +297,12 @@ ${keyedFields(
   const rank = ranked ? ctx.col("definitions", "rank") : "";
   const values = ctx.table("values");
   const manage = manageKey;
-  const purge = ctx.permission("purge", OPERATIONS["custom-fields.manage"]);
+
+  const purge =
+    ctx.namedKey("purge") === undefined
+      ? manage
+      : ctx.permission("purge", OPERATIONS["custom-fields.manage"]);
+
   const read = ctx.permission("read", OPERATIONS["custom-fields.read"]);
 
   const sensitive = ctx.permission(

@@ -133,6 +133,36 @@ describe("custom-fields module", () => {
     expect(sql).not.toContain("delete_field_definition");
   });
 
+  it("purges with the manage key unless the app names a purge key", () => {
+    const purgeCheck = (sql: string): string => {
+      const start = sql.indexOf(`"purge_field_definition"(definition uuid)`);
+
+      return sql.slice(start, sql.indexOf("$$;", start));
+    };
+
+    const renamed = sqlOf({
+      modules: {
+        "custom-fields": { permissions: { manage: "customFields.manage" } },
+      },
+    });
+
+    expect(purgeCheck(renamed)).toContain("'customFields.manage'");
+    expect(purgeCheck(renamed)).not.toContain("'custom_fields.manage'");
+
+    const named = sqlOf({
+      modules: {
+        "custom-fields": {
+          permissions: {
+            manage: "customFields.manage",
+            purge: "customFields.purge",
+          },
+        },
+      },
+    });
+
+    expect(purgeCheck(named)).toContain("'customFields.purge'");
+  });
+
   it("has no archive in the inline layout or over a table without archivedAt", () => {
     const inline = sqlOf({
       modules: { "custom-fields": { options: { layout: "inline" } } },
