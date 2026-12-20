@@ -123,8 +123,9 @@ test("a page load makes one bootstrap call and at most one verification", async 
 
   const stats = await (await page.request.get(statsUrl!)).json();
 
-  // Ten islands and the header, one `bootstrap_islands` call.
-  expect(stats.calls).toBe(1);
+  // Ten islands and the header share one `bootstrap_islands` call, and
+  // `IslandsAuthzRefresh` reads `caller_authz_version` uncached once.
+  expect(stats.calls).toBe(2);
   expect(stats.waves).toBe(1);
 
   const after = await sessionStats(page.request);
@@ -204,14 +205,15 @@ test("a second instance serves the remote entry and both drop it on evict", asyn
 
   expect(await cachedAt(page)).toBe(first);
 
-  // A remote hit: the second instance made no database call.
+  // A remote hit: the second instance skipped `bootstrap_islands` and only ran
+  // the uncached `caller_authz_version` read for `IslandsAuthzRefresh`.
   const statsUrl = response?.headers()["x-bsb-stats"];
 
   const stats = await (
     await page.request.get(`${SECOND_ORIGIN}${statsUrl}`)
   ).json();
 
-  expect(stats.calls).toBe(0);
+  expect(stats.calls).toBe(1);
 
   await page.getByRole("button", { name: "Evict my cached views" }).click();
   await expect.poll(() => cachedAt(page), { timeout: 10_000 }).not.toBe(first);

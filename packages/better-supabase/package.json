@@ -57,6 +57,14 @@
   "sideEffects": [
     "./dist/cold-start-mark-*.js"
   ],
+  "imports": {
+    "#optional-peer": {
+      "@better-supabase/source": "./src/core/optional-peer-runtime.ts",
+      "react-native": "./dist/core/optional-peer-native.js",
+      "types": "./dist/core/optional-peer-runtime.d.ts",
+      "default": "./dist/core/optional-peer-runtime.js"
+    }
+  },
   "exports": {
     ".": {
       "@better-supabase/source": "./src/index.ts",

@@ -238,9 +238,54 @@ const gzipOf = (file: string): Promise<number> => {
   return known;
 };
 
+let internalImportsPromise:
+  | Promise<Map<string, { default: string; "react-native"?: string }>>
+  | undefined;
+
+const internalImports = (): Promise<
+  Map<string, { default: string; "react-native"?: string }>
+> => {
+  internalImportsPromise ??= readFile(
+    join(PACKAGE, "package.json"),
+    "utf-8",
+  ).then((text) => {
+    const manifest = JSON.parse(text) as {
+      imports?: Record<
+        string,
+        string | { default: string; "react-native"?: string }
+      >;
+    };
+
+    const entries = new Map<
+      string,
+      { default: string; "react-native"?: string }
+    >();
+
+    for (const [specifier, target] of Object.entries(manifest.imports ?? {})) {
+      if (target instanceof Object) {
+        if (target["react-native"] === undefined) {
+          entries.set(specifier, { default: join(PACKAGE, target.default) });
+        } else {
+          entries.set(specifier, {
+            default: join(PACKAGE, target.default),
+            "react-native": join(PACKAGE, target["react-native"]),
+          });
+        }
+      } else {
+        entries.set(specifier, { default: join(PACKAGE, target) });
+      }
+    }
+
+    return entries;
+  });
+
+  return internalImportsPromise;
+};
+
 async function closure(entry: string, dynamic = true): Promise<Closure> {
   const files = new Set<string>();
   const externals = new Set<string>();
+  const imports = await internalImports();
 
   const visit = async (file: string): Promise<void> => {
     if (files.has(file)) {
@@ -257,7 +302,15 @@ async function closure(entry: string, dynamic = true): Promise<Closure> {
 
       const specifier = (fromClause ?? lazy)!;
 
-      if (!specifier.startsWith(".")) {
+      if (specifier.startsWith("#")) {
+        const mapped = imports.get(specifier)?.default;
+
+        if (mapped !== undefined && existsSync(mapped)) {
+          await visit(mapped);
+        } else {
+          externals.add(specifier);
+        }
+      } else if (!specifier.startsWith(".")) {
         externals.add(specifier);
       } else if (
         specifier.endsWith(".js") &&
@@ -870,6 +923,14 @@ export const save = bsb.action(
     expect(loader).toMatch(
       /import\(\s*\/\* webpackIgnore: true \*\/\s*\/\* @vite-ignore \*\/\s*specifier\s*\)/,
     );
+
+    const nativeTarget = (await internalImports()).get("#optional-peer")?.[
+      "react-native"
+    ];
+
+    expect(nativeTarget).toBeDefined();
+    const nativeSource = await readFile(nativeTarget!, "utf-8");
+    expect(nativeSource).not.toMatch(/\bimport\s*\(/);
   });
 
   it("never imports postgrest-typegen at runtime outside the CLI", () => {

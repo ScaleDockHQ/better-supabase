@@ -489,11 +489,18 @@ overrides:
   # start with another React; the Expo example stays on it.
   "@better-supabase/example-expo-powersync>react": 19.2.3
   "@better-supabase/example-expo-powersync>react-dom": 19.2.3
+  # next-intl (@eloqnt/extractor) and workflow (@workflow/builders) otherwise
+  # load two different @swc/core native binaries into the same next build
+  # process, which collides on macOS arm64 and crashes with SIGSEGV.
+  "@swc/core": 1.16.30
   # One shiki, so fumadocs-ui and the docs transformers share ShikiTransformer.
   shiki: "catalog:"
   # debug's optional peer. Without one copy, workspaces that don't declare it
   # get @babel/core with chalk's supports-color 7, and next resolves twice.
   supports-color: "catalog:"
+  # supports-hyperlinks@2.3.0 (used by @expo/cli) calls supportsColor.supportsColor(),
+  # which was removed in ESM-only supports-color 11.
+  "supports-hyperlinks>supports-color": 7.2.0
   # Only optional peers reach for ESLint (see packageExtensions); Oxlint runs
   # the rules, so nothing installs it.
   eslint: "-"
@@ -561,7 +568,7 @@ peerDependencyRules:
     # optionally on 2 or 3 for its Vercel runtime cache driver, which nothing
     # here loads. Without this, every install that changes the lockfile fails.
     # Remove it once unstorage accepts 4.
-    "unstorage>@vercel/functions": "4.0.0"
+    "unstorage>@vercel/functions": "4.0.3"
     # @supabase/lite depends on jsonv-ts, which peers on TypeScript 5 for its
     # type helpers; the runtime validators liteStack() and gen load use none.
     "jsonv-ts>typescript": "7.0.2"

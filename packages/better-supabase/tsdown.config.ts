@@ -5,6 +5,8 @@ import { defineConfig } from "tsdown";
 
 const entries = [
   "index",
+  "core/optional-peer-runtime",
+  "core/optional-peer-native",
   "config/index",
   "preset/index",
   "create/index",
@@ -441,6 +443,15 @@ const library = defineConfig({
           return { id: "./session.js", external: true };
         }
 
+        // The optional peer loader goes through the package's `#optional-peer`
+        // import, so React Native resolves the fallback without import().
+        if (
+          source === "./optional-peer-runtime.ts" &&
+          importer?.endsWith("src/core/optional-peer.ts")
+        ) {
+          return { id: "#optional-peer", external: true };
+        }
+
         // The auth gate's Server Component renders its provider from the built
         // `next/auth-gate/user.js` entry, so it stays a "use client" reference.
         if (
@@ -469,6 +480,7 @@ const library = defineConfig({
   },
   deps: {
     neverBundle: [
+      "#optional-peer",
       /^@supabase\//,
       /^@supabase-labs\//,
       /^@opentelemetry\//,
