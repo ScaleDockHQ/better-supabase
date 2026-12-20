@@ -16,7 +16,12 @@ import { declareRead } from "../reads.ts";
 import { entityType } from "../resolved-names.ts";
 import { orShared } from "../scope.ts";
 import { searchColumnSql } from "../search-column.ts";
-import { fail, schemaPreamble, triggerGrant } from "../shared.ts";
+import {
+  fail,
+  SERVICE_CALLER,
+  schemaPreamble,
+  triggerGrant,
+} from "../shared.ts";
 import { templateRowPoliciesSql } from "../template-row-policies.ts";
 import {
   liveRowsIndex,
@@ -806,6 +811,15 @@ function guard(ctx: BlockSqlContext, n: TaskNames): string {
   end if;`
       : "";
 
+  const archive =
+    n.archive === undefined
+      ? ""
+      : `
+  if (new.${w("archivedAt")} is null) <> (old.${w("archivedAt")} is null) and not (${SERVICE_CALLER})
+    and not ${ctx.scope.can(`new.${w("tenant")}`, n.archive)} then
+    ${fail("TASK_FORBIDDEN", "not allowed to archive or restore work items")}
+  end if;`;
+
   const subject = `'tasks/' || new.${w("id")}::text`;
   const tenant = `new.${w("tenant")}::text`;
 
@@ -918,7 +932,7 @@ begin
       new.${w("closeReason")} := coalesce(new.${w("closeReason")}, ${reason});
     end if;
     return new;
-  end if;${started}${holdStage}
+  end if;${archive}${started}${holdStage}
   if new.${w("state")} is distinct from old.${w("state")} then
     if ${closed} and ${state(`old.${w("state")}`, ["completed", "canceled"], true)} then
       new.${w("closedAt")} := now();

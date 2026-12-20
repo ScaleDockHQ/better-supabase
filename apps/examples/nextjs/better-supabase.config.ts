@@ -958,6 +958,7 @@ export default defineConfig({
     {
       block: "tasks",
       tables: { projects: "work_projects" },
+      permissions: { archive: "tasks.manage" },
       names: {
         task: { name: "work_item", url: "/work" },
         // The app table `public.projects` is already the `project` subject.

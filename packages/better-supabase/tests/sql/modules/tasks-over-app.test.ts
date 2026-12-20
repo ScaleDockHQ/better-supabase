@@ -308,6 +308,78 @@ $$;`,
       ),
     ).resolves.toBeUndefined();
   });
+
+  it("checks the archive key on a direct update of archived_at", async () => {
+    const MEMBER = "22222222-2222-4222-8222-222222222222";
+
+    await expect(
+      run(
+        `create table public.denied (permission text);
+create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
+returns boolean language sql stable as $$ select not exists (select 1 from public.denied d where d.permission = can.permission) $$;
+create or replace function public.as_member() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"sub":"${MEMBER}","role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+end;
+$$;
+create or replace function public.refused(v_id uuid, archived boolean) returns boolean language plpgsql as $$
+begin
+  update public.tickets set archived_at = case when archived then now() end, notes = 'moved' where id = v_id;
+  return false;
+exception when insufficient_privilege then
+  return sqlerrm = 'not allowed to archive or restore work items';
+end;
+$$;
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  insert into public.denied values ('tasks.archive');
+  perform public.as_member();
+  update public.tickets set notes = 'edited' where id = v_id;
+  if not public.refused(v_id, true) then
+    raise exception 'archived by a direct update without the archive key';
+  end if;
+  ${SERVICE}
+  update public.tickets set archived_at = now() where id = v_id;
+  perform public.as_member();
+  if not public.refused(v_id, false) then
+    raise exception 'restored by a direct update without the archive key';
+  end if;
+  delete from public.denied;
+  update public.tickets set archived_at = null where id = v_id;
+  update public.tickets set archived_at = now() where id = v_id;
+  if (select archived_at from public.tickets where id = v_id) is null then
+    raise exception 'the archive key did not archive by a direct update';
+  end if;
+end;
+$$;`,
+        ARCHIVE_KEY,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("leaves a direct update of archived_at to the write check without the key", async () => {
+    await expect(
+      run(
+        `${ALLOW}
+do $$
+declare
+  v_id uuid;
+begin
+  ${SERVICE}
+  v_id := (better_supabase.create_task('${TENANT}', '{"title": "Keep"}', null) ->> 'id')::uuid;
+  ${AS_USER}
+  update public.tickets set archived_at = now() where id = v_id;
+  update public.tickets set archived_at = null where id = v_id;
+end;
+$$;`,
+      ),
+    ).resolves.toBeUndefined();
+  });
 });
 
 describe("tasks over the app's numbered tickets", BOOT, () => {

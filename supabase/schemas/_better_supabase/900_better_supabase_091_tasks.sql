@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:0c07a861ec25c444962ef4c5fa8da56b15d87c84d9bbfe6ca935e1f606950fe0
+-- @bsb-hash sha256:499b6be348325d076614681209bd9cca3195d887a5ed3467a4608c52b91001dd
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -563,6 +563,10 @@ begin
     end if;
     return new;
   end if;
+  if (new."archived_at" is null) <> (old."archived_at" is null) and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
+    and not coalesce(better_supabase.can('tenant', new."tenant_id", 'tasks.manage'), false) then
+    raise exception 'not allowed to archive or restore work items' using errcode = '42501', hint = 'TASK_FORBIDDEN';
+  end if;
   if new."state" is distinct from old."state" then
     if new."state" in ('completed', 'canceled') and old."state" not in ('completed', 'canceled') then
       new."closed_at" := now();
@@ -1016,7 +1020,7 @@ begin
   end if;
   select x."archived_at" into v_was from "better_supabase"."work_items" x where x."id" = archive_work_item.task;
   update "better_supabase"."work_items" x set "archived_at" = case when archive_work_item.archived then coalesce(x."archived_at", now()) end
-  where x."id" = archive_work_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'work_item', (x."id")::text, 'write'))
+  where x."id" = archive_work_item.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
   returning * into v_row;
   if v_row."id" is null then
     return false;
@@ -1054,7 +1058,7 @@ begin
   for v_row in
     with changed as (
       update "better_supabase"."work_items" x set "archived_at" = case when archive_work_items.archived then coalesce(x."archived_at", now()) end
-      where x."id" = any (coalesce(archive_work_items.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'work_item', (x."id")::text, 'write'))
+      where x."id" = any (coalesce(archive_work_items.ids, '{}')) and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.manage'), false))
       returning x.*
     )
     select * from changed
