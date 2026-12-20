@@ -56,6 +56,14 @@ export interface FormatRenderedSqlOptions extends SqlFormatOptions {
 
 const parsers = new Map<SupportedVersion, PgParser<SupportedVersion>>();
 
+/**
+ * Process-local cache of verified default-formatted SQL, keyed by grammar major
+ * and SHA-256 of the input SQL. Default formatting is pure and deterministic,
+ * so reusing verified results avoids redundant WASM parses when unchanged block
+ * files are re-rendered in the same process.
+ */
+const formattedCache = new Map<string, string>();
+
 function parserFor(major: number | undefined): PgParser<SupportedVersion> {
   const version = grammarFor(major);
 
@@ -298,6 +306,21 @@ export async function formatRenderedSql(
     ...formatOpts
   } = options;
 
+  const canCache =
+    options.formatter === undefined && Object.keys(formatOpts).length === 0;
+
+  const cacheKey = canCache
+    ? `${String(grammarFor(postgresMajor))}:${createHash("sha256").update(sql).digest("hex")}`
+    : undefined;
+
+  if (cacheKey !== undefined) {
+    const hit = formattedCache.get(cacheKey);
+
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+
   const parser = parserFor(postgresMajor);
   const { header, body } = splitHeaderAndBody(sql);
 
@@ -372,7 +395,13 @@ export async function formatRenderedSql(
   const combined =
     header === "" ? formattedBody : `${header}\n\n${formattedBody}`;
 
-  return header === "" ? combined : withBlockHash(combined);
+  const result = header === "" ? combined : withBlockHash(combined);
+
+  if (cacheKey !== undefined) {
+    formattedCache.set(cacheKey, result);
+  }
+
+  return result;
 }
 
 /**
