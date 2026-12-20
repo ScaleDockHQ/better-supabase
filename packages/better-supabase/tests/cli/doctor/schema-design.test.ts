@@ -61,6 +61,7 @@ const tier = (
     references: () => [],
     declaration: () => undefined,
     typeOf: () => type,
+    failure: () => undefined,
     close: () => {},
   },
 });

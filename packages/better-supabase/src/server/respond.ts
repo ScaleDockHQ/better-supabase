@@ -303,13 +303,11 @@ export async function respond(
  * server.
  */
 export function defaultPrefetchJwks(): boolean {
-  // oxlint-disable-next-line typescript/prefer-optional-chain -- `process?.env` throws where `process` is undeclared.
   return typeof process === "undefined" || process.env["NODE_ENV"] !== "test";
 }
 
 export function defaultExpose(): boolean {
   return (
-    // oxlint-disable-next-line typescript/prefer-optional-chain -- `process?.env` throws where `process` is undeclared.
     typeof process !== "undefined" && process.env["NODE_ENV"] === "development"
   );
 }

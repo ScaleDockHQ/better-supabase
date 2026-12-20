@@ -134,6 +134,7 @@ export function createOfflineBlockQuery<
           // The connection dropped mid-read: keep the last data, show no error.
           held = true;
           state.set({
+            // oxlint-disable-next-line typescript/no-unnecessary-condition -- false positive: BlockDataOf<C, K> reduces to never inside this generic body, so data reads as undefined; at runtime it holds the last read (1 finding, tsgolint 7.1.2000)
             status: state.get().data === undefined ? "idle" : "success",
           });
 

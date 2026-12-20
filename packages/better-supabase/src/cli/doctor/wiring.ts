@@ -343,10 +343,7 @@ export const WIRING_RULES: readonly Rule[] = [
     check: (context) => {
       const sql = context.sqlFiles;
 
-      if (
-        sql === undefined ||
-        !sql.some((file) => MAINTENANCE_JOBS.test(file.text))
-      ) {
+      if (!sql?.some((file) => MAINTENANCE_JOBS.test(file.text))) {
         return [];
       }
 

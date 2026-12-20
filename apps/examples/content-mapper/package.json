@@ -7,7 +7,7 @@
   "scripts": {
     "gen": "better-supabase gen",
     "gen:check": "better-supabase gen --check",
-    "lint": "oxlint",
+    "lint": "oxlint -c oxlint.untyped.config.ts",
     "start": "node src/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --runExternalCode --noEmit"
@@ -20,7 +20,7 @@
     "@better-supabase/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "oxlint": "catalog:",
-    "typescript": "catalog:ts71",
+    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }

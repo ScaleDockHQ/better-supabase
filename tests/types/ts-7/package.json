@@ -7,6 +7,6 @@
   },
   "devDependencies": {
     "@better-supabase/types-shared": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:ts70"
   }
 }

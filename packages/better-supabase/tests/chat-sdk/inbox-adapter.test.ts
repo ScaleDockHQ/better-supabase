@@ -312,9 +312,9 @@ describe("inboxAdapter", () => {
 
     const sends = call.mock.calls
       .filter(([, fn]) => fn === "send_inbox_message")
-      .map(([, , args]) => args["input"]);
+      .map(([, , args]) => args.input);
 
-    expect(sends.map((args) => [args["body"], args["format"]])).toEqual([
+    expect(sends.map((args) => [args.body, args.format])).toEqual([
       ["**hi**", "markdown"],
       ["plain", "text"],
       ["raw", "text"],
@@ -336,7 +336,7 @@ describe("inboxAdapter", () => {
 
     const typing = call.mock.calls
       .filter(([, fn]) => fn === "set_typing")
-      .map(([, , args]) => args["typing"]);
+      .map(([, , args]) => args.typing);
 
     expect(typing).toEqual([true, false]);
   });
@@ -736,11 +736,11 @@ describe("inboxAdapter optional methods", () => {
 
     const sends = call.mock.calls
       .filter(([, fn]) => fn === "send_inbox_message")
-      .map(([, , args]) => args["input"]);
+      .map(([, , args]) => args.input);
 
     expect(sends[0]).toMatchObject({ body: "thanks", reply_to: "m1" });
-    expect(sends[1]["metadata"]).toMatchObject({ card });
-    expect(sends[2]["metadata"]).toMatchObject({ card });
+    expect(sends[1].metadata).toMatchObject({ card });
+    expect(sends[2].metadata).toMatchObject({ card });
   });
 
   it("describes a channel and rejects other ids", async () => {

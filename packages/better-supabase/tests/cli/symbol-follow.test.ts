@@ -86,6 +86,7 @@ describe("config edits through the symbol tier", () => {
               end: shared.length,
             }),
             typeOf: () => undefined,
+            failure: () => undefined,
             close: () => {},
           },
         },

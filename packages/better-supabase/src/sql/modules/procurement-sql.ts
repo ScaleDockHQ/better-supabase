@@ -126,7 +126,7 @@ export function userPartySql(
 ): string | undefined {
   const contacts = linked(ctx, "contacts");
 
-  if (contacts === undefined || !contacts.has("people", "user")) {
+  if (!contacts?.has("people", "user")) {
     return undefined;
   }
 

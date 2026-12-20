@@ -127,7 +127,7 @@
   "/[locale]/(app)/assistant/guardrails/page": {
     "raw": 1605981,
     "gzip": 512797,
-    "brotli": 445915
+    "brotli": 447122
   },
   "/[locale]/(app)/assistant/page": {
     "raw": 1577268,
@@ -236,7 +236,7 @@
   },
   "/[locale]/(app)/cases/page": {
     "raw": 1674057,
-    "gzip": 536253,
+    "gzip": 536250,
     "brotli": 466814
   },
   "/[locale]/(app)/change-requests/page": {
@@ -821,7 +821,7 @@
   },
   "/[locale]/(app)/people/hiring/page": {
     "raw": 1663161,
-    "gzip": 532988,
+    "gzip": 532985,
     "brotli": 463905
   },
   "/[locale]/(app)/people/leave/[id]/page": {
@@ -831,7 +831,7 @@
   },
   "/[locale]/(app)/people/leave/page": {
     "raw": 1659611,
-    "gzip": 532780,
+    "gzip": 532778,
     "brotli": 463494
   },
   "/[locale]/(app)/people/onboarding/page": {
@@ -841,7 +841,7 @@
   },
   "/[locale]/(app)/people/page": {
     "raw": 1660908,
-    "gzip": 533562,
+    "gzip": 533560,
     "brotli": 464323
   },
   "/[locale]/(app)/people/time/page": {
@@ -872,7 +872,7 @@
   "/[locale]/(app)/projects/page": {
     "raw": 1955686,
     "gzip": 628583,
-    "brotli": 543710
+    "brotli": 545074
   },
   "/[locale]/(app)/projects/portfolio/page": {
     "raw": 1319237,
@@ -986,7 +986,7 @@
   },
   "/[locale]/(app)/settings/domains/page": {
     "raw": 1663019,
-    "gzip": 533688,
+    "gzip": 533686,
     "brotli": 464372
   },
   "/[locale]/(app)/settings/flags/page": {
@@ -1016,7 +1016,7 @@
   },
   "/[locale]/(app)/settings/jobs/runs/page": {
     "raw": 1633866,
-    "gzip": 524155,
+    "gzip": 524151,
     "brotli": 456180
   },
   "/[locale]/(app)/settings/marketplace/[resource]/page": {
@@ -1061,7 +1061,7 @@
   },
   "/[locale]/(app)/settings/option-sets/page": {
     "raw": 1661456,
-    "gzip": 533139,
+    "gzip": 533136,
     "brotli": 463911
   },
   "/[locale]/(app)/settings/organization/page": {
@@ -1151,7 +1151,7 @@
   },
   "/[locale]/(app)/settings/webhooks/incoming/page": {
     "raw": 1664071,
-    "gzip": 534772,
+    "gzip": 534769,
     "brotli": 465361
   },
   "/[locale]/(app)/settings/webhooks/page": {
@@ -1186,7 +1186,7 @@
   },
   "/[locale]/(app)/shop/collections/page": {
     "raw": 1654276,
-    "gzip": 530423,
+    "gzip": 530422,
     "brotli": 461723
   },
   "/[locale]/(app)/shop/donations/[id]/page": {
@@ -1216,7 +1216,7 @@
   },
   "/[locale]/(app)/shop/inventory/page": {
     "raw": 1637017,
-    "gzip": 525198,
+    "gzip": 525196,
     "brotli": 457074
   },
   "/[locale]/(app)/shop/kitchen/board/page": {
@@ -1251,7 +1251,7 @@
   },
   "/[locale]/(app)/shop/passes/page": {
     "raw": 1653647,
-    "gzip": 530364,
+    "gzip": 530362,
     "brotli": 461626
   },
   "/[locale]/(app)/shop/products/[id]/page": {
@@ -1346,7 +1346,7 @@
   },
   "/[locale]/(app)/workflows/page": {
     "raw": 1648128,
-    "gzip": 528948,
+    "gzip": 528945,
     "brotli": 460364
   },
   "/[locale]/(app)/workflows/runs/[run]/page": {
@@ -1466,7 +1466,7 @@
   },
   "/[locale]/islands/page": {
     "raw": 1135287,
-    "gzip": 358171,
+    "gzip": 357267,
     "brotli": 310809
   },
   "/_global-error/page": {

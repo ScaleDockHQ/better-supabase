@@ -151,7 +151,7 @@ describe("webhook", () => {
       inbox: "i1",
       tenant: "org",
     });
-    expect(Object.keys(args?.["headers"] ?? {})).toEqual([
+    expect(Object.keys(args?.headers ?? {})).toEqual([
       "content-type",
       "x-slack-signature",
     ]);
@@ -268,7 +268,7 @@ describe("inboundHandler", () => {
     const statuses = () =>
       call.mock.calls
         .filter(([, fn]) => fn === "set_inbound_event_status")
-        .map(([, , args]) => args["status"]);
+        .map(([, , args]) => args.status);
 
     return {
       chat,
@@ -433,7 +433,7 @@ describe("inboundHandler", () => {
       ([, fn]) => fn === "record_inbound",
     )?.[2];
 
-    expect(recorded?.["input"]).toMatchObject({
+    expect(recorded?.input).toMatchObject({
       inbox_id: "i1",
       thread_id: "slack:C1:1.2",
       contact: { external_id: "U1", name: "Ada" },
@@ -518,7 +518,7 @@ describe("inboundHandler", () => {
       { type: "image" },
       { adapter: "slack", threadId: "t" },
     );
-    expect(call.mock.calls[0]?.[2]["input"]).toMatchObject({
+    expect(call.mock.calls[0]?.[2].input).toMatchObject({
       contact: { name: "ada", email: "a@x.test" },
       message: { files: [{ path: "org/a.png" }] },
     });

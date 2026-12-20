@@ -272,6 +272,7 @@ export function prunePlan(
  * keeps one folder per stack.
  */
 export function stacksFolder(env?: CliEnv, home: string = homedir()): string {
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- false positive: CliEnv[PROCESS_ENV] is optional and tsc reads it as possibly undefined (1 finding, tsgolint 7.1.2000)
   const named = env?.[PROCESS_ENV]?.["SUPABASE_HOME"];
 
   return named === undefined || named === ""

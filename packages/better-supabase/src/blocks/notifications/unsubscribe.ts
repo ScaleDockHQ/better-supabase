@@ -157,7 +157,7 @@ function unpackScope(value: unknown): UnsubscribeScope | undefined {
 
   const address = packed["a"];
 
-  if (address === undefined || !address.includes("@")) {
+  if (!address?.includes("@")) {
     return undefined;
   }
 

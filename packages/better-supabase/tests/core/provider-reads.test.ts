@@ -113,7 +113,7 @@ describe("providerReads: fieldViews", () => {
       body: [{ id: ID, name: "Ada", fields }],
     }));
 
-    const result = await db["customers"].list({ limit: 5 });
+    const result = await db.customers.list({ limit: 5 });
 
     expect(requests.at(-1)?.path).toBe("/rest/v1/customers_visible");
     expect(requests.at(-1)?.params.get("select")).toContain("fields:_fields");
@@ -127,7 +127,7 @@ describe("providerReads: fieldViews", () => {
       () => ({ body: [{ id: ID, name: "Ada" }] }),
     );
 
-    const result = await db["customers"].list({ limit: 5 });
+    const result = await db.customers.list({ limit: 5 });
 
     expect(requests.at(-1)?.path).toBe("/rest/v1/customers_visible");
     expect(requests.at(-1)?.params.get("select")).not.toContain("fields");
@@ -202,7 +202,7 @@ describe("providerReads: readLogged", () => {
   it("refuses a read that names no ids instead of logging every row", async () => {
     const { db, requests } = connect(provider, { purpose: "treatment" });
 
-    const result = await db["customers"].list({ limit: 5 });
+    const result = await db.customers.list({ limit: 5 });
 
     expect(result.error).toMatchObject({ kind: "invalid_request" });
     expect(requests).toHaveLength(0);

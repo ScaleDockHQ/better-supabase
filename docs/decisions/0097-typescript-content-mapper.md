@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-24
 - Summary: `gen.contentMapper` serves the schema types through a TypeScript 7.1 content mapper; the `ts71` catalog pins the beta for tests only
+- Amended by: 1291
 
 ## Context
 
