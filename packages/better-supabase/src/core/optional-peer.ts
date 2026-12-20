@@ -1,7 +1,8 @@
-// Resolved via package.json "imports" so React Native / Hermes takes the
-// static fallback without dynamic import() syntax while all other runtimes
-// keep the native dynamic import.
-export { importOptionalPeer } from "#optional-peer";
+// The build rewrites this import to the package's `#optional-peer` import, so
+// React Native and Hermes get the fallback without a dynamic import() while
+// every other runtime keeps the native one. Source runs (scripts, tests) load
+// the runtime file directly, because nothing is built yet.
+export { importOptionalPeer } from "./optional-peer-runtime.ts";
 
 /**
  * Runs `load` once and shares the promise. A rejection is not kept, so the next

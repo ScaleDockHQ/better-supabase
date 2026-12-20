@@ -54,6 +54,8 @@ const config: KnipConfig = {
         "src/*/index.ts",
         "src/*/*/index.ts",
         "src/react/{server,session}.ts",
+        // React Native reaches the fallback through the `#optional-peer` import.
+        "src/core/optional-peer-native.ts",
         "scripts/*.ts",
         // The @workflow/vitest runtime suite has its own config and runs through
         // `pnpm test:workflow`.
