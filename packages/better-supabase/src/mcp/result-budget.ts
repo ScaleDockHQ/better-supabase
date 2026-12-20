@@ -119,24 +119,33 @@ const pointer = (path: string, key: string | number): string =>
 
 /** The longest prefix of `text` whose JSON fits in `maxBytes`. */
 function cutString(text: string, maxBytes: number): string {
+  // Each code unit costs at least one byte, plus the two JSON quotes. Plain
+  // ASCII without escapes fits this bound exactly.
+  const prefix = text.slice(0, Math.max(0, maxBytes - 2));
+
+  if (bytesOf(prefix) <= maxBytes) {
+    return prefix;
+  }
+
   let low = 0;
-  let high = text.length;
+  let high = prefix.length;
 
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
 
-    if (bytesOf(text.slice(0, middle)) <= maxBytes) {
-      low = middle;
+    // A lone high surrogate costs six escaped bytes, more than the complete
+    // pair. Measure only whole code points so prefix sizes stay monotone.
+    const end =
+      (text.codePointAt(middle - 1) ?? 0) > 0xff_ff ? middle + 1 : middle;
+
+    if (bytesOf(text.slice(0, end)) <= maxBytes) {
+      low = end;
     } else {
       high = middle - 1;
     }
   }
 
-  const code = text.codePointAt(low - 1) ?? 0;
-  // Never end on the first half of a surrogate pair.
-  const end = code >= 0xd8_00 && code <= 0xdb_ff ? low - 1 : low;
-
-  return text.slice(0, Math.max(end, 0));
+  return text.slice(0, low);
 }
 
 function fitInto(
@@ -144,16 +153,15 @@ function fitInto(
   maxBytes: number,
   path: string,
   cuts: ValueCut[],
+  bytes = bytesOf(value),
 ): unknown {
-  const bytes = bytesOf(value);
-
   if (bytes <= maxBytes) {
     return value;
   }
 
   if (isObject(value)) {
     // The members it shortened report themselves.
-    return fitObject(value, maxBytes, path, cuts);
+    return fitObject(value, bytes - maxBytes, path, cuts);
   }
 
   let fitted: unknown;
@@ -205,12 +213,12 @@ function fitArray(
  */
 function fitObject(
   value: Readonly<Record<string, unknown>>,
-  maxBytes: number,
+  overBy: number,
   path: string,
   cuts: ValueCut[],
 ): Record<string, unknown> {
   const result: Record<string, unknown> = { ...value };
-  let excess = bytesOf(value) - maxBytes;
+  let excess = overBy;
 
   const largest = Object.keys(value)
     .map((key) => ({ key, size: bytesOf(value[key]) }))
@@ -226,6 +234,7 @@ function fitObject(
       Math.max(size - excess, 2),
       pointer(path, key),
       cuts,
+      size,
     );
 
     excess -= size - bytesOf(shorter);
@@ -245,15 +254,18 @@ export function fitValue(
   value: unknown,
   maxBytes: number,
 ): { readonly value: unknown; readonly cuts: readonly ValueCut[] } {
-  if (bytesOf(value) <= maxBytes) {
+  const text = JSON.stringify(value ?? null, jsonReplacer);
+  const bytes = encoder.encode(text).length;
+
+  if (bytes <= maxBytes) {
     return { value, cuts: [] };
   }
 
   // Cut the JSON form, so dates and other values the replacer rewrites are
   // measured and shortened as they are sent.
-  const json: unknown = JSON.parse(JSON.stringify(value ?? null, jsonReplacer));
+  const json: unknown = JSON.parse(text);
   const cuts: ValueCut[] = [];
-  const fitted = fitInto(json, maxBytes, "", cuts);
+  const fitted = fitInto(json, maxBytes, "", cuts, bytes);
 
   return {
     value: fitted,
