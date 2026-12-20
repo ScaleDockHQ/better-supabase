@@ -1848,6 +1848,7 @@ export const ERROR_CODES = [
   {"code":"TIME_ENTRY_INVOICED","message":"this entry is on an invoice; void the invoice to delete it"},
   {"code":"TIME_ENTRY_NOT_FOUND","message":"no such entry of yours"},
   {"code":"TIME_ENTRY_OVERLAP","message":"this time overlaps another entry"},
+  {"code":"TIME_FORBIDDEN","message":"not allowed to track time here"},
   {"code":"TIME_HOURS_APPROVAL_DECIDED","message":"the approval was already answered"},
   {"code":"TIME_HOURS_APPROVAL_ENTRY_STATE","message":"some entries are unknown, not billable, already billed or already sent for approval"},
   {"code":"TIME_HOURS_APPROVAL_INVALID","message":"name the time entries to send"},

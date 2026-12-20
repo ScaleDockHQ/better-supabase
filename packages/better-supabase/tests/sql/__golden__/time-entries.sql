@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:220e45e8fad90ab809f19e2aa8bf7444b21f2a3f96f08fd5fa6e5e893f17744a
+-- @bsb-hash sha256:60b3091a83bf10e451b4f5a948ebf680ea16d96f85dab5b31fafa20a82c6fd83
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -248,6 +248,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."time_entries" x
     where x."tenant_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -284,7 +287,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
@@ -298,7 +302,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
@@ -1294,7 +1299,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'
@@ -1410,7 +1415,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:23d31ff583a7db4e4709c8dda9cf3fedb9281ba71aa036f29b04c536f31b3b16
+-- @bsb-hash sha256:246354c9a64b791e303b2530f999f5d9fcbe8a9a90af1b06548de0351fd31fa1
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1657,6 +1662,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."time_entries" x
     where x."tenant_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -1693,7 +1701,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
@@ -1707,7 +1716,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
@@ -2730,7 +2740,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'
@@ -2859,7 +2869,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:1219bf82a31118f5b00ad8926970a25d035d64afa29a4dc90b42999a3604a9af
+-- @bsb-hash sha256:b6ed4e885810308a68f2133c1e7356374c2478c2b68468be1cbe62c877b20493
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3111,6 +3121,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."time_entries" x
     where x."tenant_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -3147,7 +3160,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "app_private"."time_entries" x
-  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "app_private"."running_timer"(uuid) from public, anon;
 grant execute on function "app_private"."running_timer"(uuid) to authenticated, service_role;
@@ -3161,7 +3175,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "app_private"."time_entries" x
-  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "app_private"."running_timers"(uuid) from public, anon;
 grant execute on function "app_private"."running_timers"(uuid) to authenticated, service_role;
@@ -4157,7 +4172,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'
@@ -4273,7 +4288,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:fc43402c0385f14640d390a7785544a90ec05403b5391d7ecc45631e2690643c
+-- @bsb-hash sha256:47d6f75672427ad0fb1379ba2a1a7c536bb922d30c0d759a67698c16f7657e8c
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4520,6 +4535,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."time_entries" x
     where x."tenant_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -4556,7 +4574,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
@@ -4570,7 +4589,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
@@ -5566,7 +5586,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'
@@ -5856,7 +5876,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:5694799da524c044666c9ff1a1bd27bec98db4b1f4e907baf9bbc285483456a4
+-- @bsb-hash sha256:8e9fc81205779e2dd19f869e5a3f7b5af3fc1f912d15effe972cb6d861fe00f7
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6087,6 +6107,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."time_entries" x
     where x."tenant_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -6123,7 +6146,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
@@ -6137,7 +6161,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
-  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."tenant_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
@@ -7133,7 +7158,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."tenant_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'
@@ -7249,7 +7274,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_088_time_entries.sql
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:2a39a112fc81e5f0b1a614cea3cc2c12137e8dc6d6db54343d22838a86c7a8de
+-- @bsb-hash sha256:131a0fb7a5ed4b1070e091a3a5bc59d858dd3a7f2de5bcda5c67cbdd57c05f34
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7496,6 +7521,9 @@ begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
+  if v_me is null or not coalesce(better_supabase.can('tenant', stop_timer.tenant, 'time_entries.track'), false) then
+    raise exception 'not allowed to track time here' using errcode = '42501', hint = 'TIME_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."time_entries" x
     where x."org_id" = stop_timer.tenant and x."user_id" = v_me and x."ended_at" is null
       and (stop_timer.entry is null or x."id" = stop_timer.entry)
@@ -7532,7 +7560,8 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") from "better_supabase"."time_entries" x
-  where x."org_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."org_id" = running_timer.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timer.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timer"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timer"(uuid) to authenticated, service_role;
@@ -7546,7 +7575,8 @@ security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'userId', x."user_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'startedAt', x."started_at", 'endedAt', x."ended_at", 'seconds', case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 'billable', x."billable", 'rate', x."rate"::text, 'rateCurrency', x."rate_currency", 'note', x."note", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'archivedAt', x."archived_at") order by x."started_at" desc), '[]'::jsonb) from "better_supabase"."time_entries" x
-  where x."org_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null;
+  where x."org_id" = running_timers.tenant and x."user_id" = auth.uid() and x."ended_at" is null
+    and coalesce(better_supabase.can('tenant', running_timers.tenant, 'time_entries.track'), false);
 $$;
 revoke execute on function "better_supabase"."running_timers"(uuid) from public, anon;
 grant execute on function "better_supabase"."running_timers"(uuid) to authenticated, service_role;
@@ -8542,7 +8572,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."org_id", 'time_entries.read'), false))) then
     raise exception 'timesheet not found' using errcode = 'P0002', hint = 'TIME_ENTRIES_TIMESHEET_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_sheet."user_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_sheet."org_id", 'time_entries.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce(v_sheet."user_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_sheet."org_id", 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', v_sheet."org_id", 'time_entries.manage'), false)) then
     raise exception 'not allowed to withdraw this timesheet' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
   update "better_supabase"."approval_requests" x set "status" = 'cancelled'

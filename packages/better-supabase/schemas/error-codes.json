@@ -7317,6 +7317,10 @@
     "message": "this time overlaps another entry"
   },
   {
+    "code": "TIME_FORBIDDEN",
+    "message": "not allowed to track time here"
+  },
+  {
     "code": "TIME_HOURS_APPROVAL_DECIDED",
     "message": "the approval was already answered"
   },
