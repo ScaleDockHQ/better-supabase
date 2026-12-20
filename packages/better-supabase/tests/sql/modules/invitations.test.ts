@@ -635,11 +635,12 @@ describe("an inviter whose account is deleted", () => {
     const sql = body({});
 
     expect(sql).toContain(
-      `if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+      `if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
     new."revoked_at" := now();`,
     );
     expect(sql).toContain(
-      `create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."invitations"`,
+      `create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."invitations"
+  for each row when (old."invited_by" is not null and new."invited_by" is null)`,
     );
   });
 

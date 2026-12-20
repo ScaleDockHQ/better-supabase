@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:4ab4f6a784a5684d62cbf829be05bd768758e423ee9d94be682fbf6762dbb370
+-- @bsb-hash sha256:d51e89809a8ea2d2262e6d9042b34411a76263aab12e4c93c6620183b3c87b8e
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,7 +36,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+  if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
     new."revoked_at" := now();
   end if;
   return new;
@@ -44,7 +44,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."revoke_orphaned_invitation"() from public, anon, authenticated;
 create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."invitations"
-  for each row execute function "better_supabase"."revoke_orphaned_invitation"();
+  for each row when (old."invited_by" is not null and new."invited_by" is null)
+  execute function "better_supabase"."revoke_orphaned_invitation"();
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;
 grant select on "better_supabase"."invitations" to authenticated;
@@ -99,7 +100,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+  if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
     new."revoked_at" := now();
   end if;
   return new;
@@ -107,7 +108,8 @@ end;
 $$;
 revoke execute on function "better_supabase"."revoke_orphaned_platform_invitation"() from public, anon, authenticated;
 create trigger "bsb_platform_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."platform_invitations"
-  for each row execute function "better_supabase"."revoke_orphaned_platform_invitation"();
+  for each row when (old."invited_by" is not null and new."invited_by" is null)
+  execute function "better_supabase"."revoke_orphaned_platform_invitation"();
 alter table "better_supabase"."platform_invitations" enable row level security;
 revoke all on "better_supabase"."platform_invitations" from public, anon, authenticated;
 grant select on "better_supabase"."platform_invitations" to authenticated;

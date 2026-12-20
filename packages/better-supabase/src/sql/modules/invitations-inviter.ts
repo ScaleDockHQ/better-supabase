@@ -18,8 +18,8 @@ export function inviterRemovedSql(
 
   const open = ["acceptedAt", "declinedAt", "revokedAt"]
     .filter((logical) => t.has(logical))
-    .map((logical) => ` and new.${c(logical)} is null`)
-    .join("");
+    .map((logical) => `new.${c(logical)} is null`)
+    .join(" and ");
 
   const revoke = t.has("revokedAt")
     ? `new.${c("revokedAt")} := now();`
@@ -32,7 +32,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if old.${c("invitedBy")} is not null and new.${c("invitedBy")} is null${open} then
+  if ${open} then
     ${revoke}
   end if;
   return new;
@@ -41,6 +41,7 @@ $$;
 ${triggerGrant(`${fn}()`)}
 drop trigger if exists ${trigger} on ${t.table};
 create trigger ${trigger} before update of ${c("invitedBy")} on ${t.table}
-  for each row execute function ${fn}();
+  for each row when (old.${c("invitedBy")} is not null and new.${c("invitedBy")} is null)
+  execute function ${fn}();
 `;
 }

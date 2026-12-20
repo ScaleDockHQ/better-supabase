@@ -6635,7 +6635,7 @@ CREATE OR REPLACE FUNCTION better_supabase.revoke_orphaned_invitation()
   SET search_path TO ''
   AS $function$
 begin
-  if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+  if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
     new."revoked_at" := now();
   end if;
   return new;
@@ -6648,7 +6648,7 @@ CREATE OR REPLACE FUNCTION better_supabase.revoke_orphaned_platform_invitation()
   SET search_path TO ''
   AS $function$
 begin
-  if old."invited_by" is not null and new."invited_by" is null and new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+  if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
     new."revoked_at" := now();
   end if;
   return new;
@@ -8836,11 +8836,13 @@ CREATE UNIQUE INDEX approval_requests_pending_tenant_idx ON better_supabase.appr
 CREATE TRIGGER bsb_invitation_inviter_removed
   BEFORE UPDATE OF invited_by ON better_supabase.invitations
   FOR EACH ROW
+  WHEN (((old.invited_by IS NOT NULL) AND (new.invited_by IS NULL)))
   EXECUTE FUNCTION better_supabase.revoke_orphaned_invitation();
 
 CREATE TRIGGER bsb_platform_invitation_inviter_removed
   BEFORE UPDATE OF invited_by ON better_supabase.platform_invitations
   FOR EACH ROW
+  WHEN (((old.invited_by IS NOT NULL) AND (new.invited_by IS NULL)))
   EXECUTE FUNCTION better_supabase.revoke_orphaned_platform_invitation();
 
 REVOKE ALL ON FUNCTION "api"."client_may_use"(text, text) FROM PUBLIC;

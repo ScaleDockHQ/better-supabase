@@ -324,7 +324,7 @@ on conflict (name) do update
 -- ==== permissions
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:377b66b19229fd37440a982e8eb2c27a75cd8f695c340ff49d965a35217729fd
+-- @bsb-hash sha256:2a0eb58345b0480cce901dd5343e11cd07348ec8dbba8a3e1c9a7e3d1263608d
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -422,6 +422,19 @@ as $$
   select array[scope]
 $$;
 
+-- Whether the OAuth client client_id may use scope (authorization.delegation.clients,
+-- blocks.permissions.clients). A client the map doesn't name uses the '*'
+-- entry, or the mapped scopes when there is none, so a raw per-permission
+-- scope grants a client nothing until the app lists it.
+create or replace function better_supabase.client_may_use(client text, scope text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(true, false)
+$$;
+
 -- False when the token is narrower than the permission: an interactive-only
 -- key outside a user's own session, a permission cap (bsb_permission_cap)
 -- without the key, an API key (api_key) or a delegated token whose scopes
@@ -465,6 +478,8 @@ as $$
         end) s(scope)
       cross join lateral unnest(better_supabase.scope_permissions(s.scope)) k(key)
       where s.scope <> ''
+        and (coalesce(jwt ->> 'client_id', '') = ''
+          or better_supabase.client_may_use(jwt ->> 'client_id', s.scope))
         and better_supabase.permission_matches(k.key, cap_allows.permission)
     )
   end
@@ -922,6 +937,8 @@ revoke execute on function better_supabase.permission_matches(text, text) from p
 grant execute on function better_supabase.permission_matches(text, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.scope_permissions(text) from public;
 grant execute on function better_supabase.scope_permissions(text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.client_may_use(text, text) from public;
+grant execute on function better_supabase.client_may_use(text, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.cap_allows(text) from public;
 grant execute on function better_supabase.cap_allows(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.interactive_session() from public;
@@ -2658,7 +2675,7 @@ on conflict (name) do update
 -- ==== invitations
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:be626d451813bf4259114a57964f678b84f764ad01e9c609a9609acb247a7665
+-- @bsb-hash sha256:21634f74a9be3f38faf7411daaec667d4424b525e3147254542ea30be0d61394
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2690,6 +2707,23 @@ create trigger bsb_updated_at before update on "better_supabase"."invitations"
 create index invitations_invited_by_idx on "better_supabase"."invitations" ("invited_by");
 create index invitations_accepted_by_idx on "better_supabase"."invitations" ("accepted_by");
 
+
+create or replace function "better_supabase"."revoke_orphaned_invitation"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new."accepted_at" is null and new."declined_at" is null and new."revoked_at" is null then
+    new."revoked_at" := now();
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_orphaned_invitation"() from public, anon, authenticated;
+create trigger "bsb_invitation_inviter_removed" before update of "invited_by" on "better_supabase"."invitations"
+  for each row when (old."invited_by" is not null and new."invited_by" is null)
+  execute function "better_supabase"."revoke_orphaned_invitation"();
 alter table "better_supabase"."invitations" enable row level security;
 revoke all on "better_supabase"."invitations" from public, anon, authenticated;
 grant select on "better_supabase"."invitations" to authenticated;
